@@ -20,9 +20,14 @@ import {
 } from '@/lib/academicCredits';
 import { saveCourseAiTipToLocalCache } from '@/lib/aiClient';
 import {
+  SCHEDULE_NOTICE_APPLIED_EVENT,
+  type ScheduleNoticeAppliedEventDetail,
+} from '@/lib/underlayReveal';
+import {
   addRemoteTimetableCourse,
   deleteRemoteCourseReview,
   deleteRemoteTimetableCourse,
+  deleteRemoteTimetableCourseSlots,
   ensureRemoteTimetablePlanId,
   replaceRemoteTimetablePlanAtomic,
   submitRemoteCourseReview,
@@ -33,7 +38,8 @@ import { enqueueOfflineMutation } from '@/lib/offlineSyncQueue';
 import { buildScheduleNoticeCoursePatch } from '@/lib/scheduleNoticeParser';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { atomicReplaceTimetablePlan } from '@/lib/timetableMatcher';
-import { courseSlotsOverlap } from '@/lib/timetableSpan';
+import { confirmTimetableMutation, createTimetableMutationQueue } from '@/lib/timetableMutationQueue';
+import { courseSlotsOverlap, getCourseCoveredPeriods } from '@/lib/timetableSpan';
 import type {
   GraduationSettings,
   PlanCode,
@@ -43,6 +49,38 @@ import type {
 } from '@/types/komanavi';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAVE_ERROR = '時間割を保存できませんでした。通信状況を確認し、もう一度操作してください。';
+
+type CourseMutation =
+  | { type: 'update'; id: string; patch: Partial<TimetableCourse> }
+  | { type: 'delete'; id: string }
+  | { type: 'swap'; id: string; patch: Partial<TimetableCourse>; otherId: string; otherPatch: Partial<TimetableCourse> };
+
+function applyCourseMutation(courses: TimetableCourse[], mutation: CourseMutation) {
+  if (!courses.some((course) => course.id === mutation.id)) return null;
+  if (mutation.type === 'delete') return courses.filter((course) => course.id !== mutation.id);
+  if (mutation.type === 'swap' && !courses.some((course) => course.id === mutation.otherId)) return null;
+  return courses.map((course) => {
+    if (course.id === mutation.id) return { ...course, ...mutation.patch };
+    if (mutation.type === 'swap' && course.id === mutation.otherId) return { ...course, ...mutation.otherPatch };
+    return course;
+  });
+}
+
+function requiresSlotReplacement(mutation: CourseMutation) {
+  if (mutation.type !== 'update') return mutation.type === 'swap';
+  return mutation.patch.day !== undefined || mutation.patch.period !== undefined || mutation.patch.spanPeriods !== undefined;
+}
+
+function createCourseMutationScope(userId: string | null, uni: UniversityName) {
+  return {
+    userId,
+    uni,
+    enqueue: createTimetableMutationQueue<PlanCode>(),
+    confirmed: new Map<PlanCode, { rendered: TimetableCourse[]; courses: TimetableCourse[] }>(),
+    deletedTempIds: new Set<string>(),
+  };
+}
 
 type StateSetter<T> = (value: T | ((prev: T) => T)) => void;
 
@@ -108,6 +146,11 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
 
   const latestRef = useRef(params);
   latestRef.current = params;
+
+  const mutationScopeRef = useRef<ReturnType<typeof createCourseMutationScope> | null>(null);
+  if (mutationScopeRef.current?.userId !== sessionUserId || mutationScopeRef.current?.uni !== uni) {
+    mutationScopeRef.current = createCourseMutationScope(sessionUserId, uni);
+  }
 
   const importingPlanRef = useRef(false);
   const importContextRef = useRef({ uni, sessionUserId, activePlan });
@@ -218,9 +261,20 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
         [targetPlan]: [...(prev[targetPlan] ?? []).filter((x) => !courseSlotsOverlap(x, course)), newCourse],
       }));
       const remotePlanId = curRemotePlanIds[targetPlan];
-      if (!curTutorialLiveRef.current && curSessionUserId && remotePlanId) {
-        void addRemoteTimetableCourse(remotePlanId, newCourse).then((created) => {
+      const scope = mutationScopeRef.current;
+      const syncCreatedCourse = (resolvedPlanId: string) => {
+        void addRemoteTimetableCourse(resolvedPlanId, newCourse).then((created) => {
           if (!created) return;
+          if (scope?.deletedTempIds.has(tempId)) {
+            scope.deletedTempIds.delete(tempId);
+            const createdIds = created.remoteSlotIds ?? [created.id];
+            void deleteRemoteTimetableCourse(createdIds, {
+              planId: resolvedPlanId,
+              day: newCourse.day,
+              periods: getCourseCoveredPeriods(newCourse),
+            });
+            return;
+          }
           curSetPlans((prev) => ({
             ...prev,
             [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
@@ -230,6 +284,9 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
             ),
           }));
         });
+      };
+      if (!curTutorialLiveRef.current && curSessionUserId && remotePlanId) {
+        syncCreatedCourse(remotePlanId);
       } else if (!curTutorialLiveRef.current && curSessionUserId && isSupabaseConfigured && !remotePlanId) {
         void ensureRemoteTimetablePlanId({
           userId: curSessionUserId,
@@ -238,17 +295,7 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
         }).then((resolvedId) => {
           if (!resolvedId) return;
           curSetRemotePlanIds((prev) => (prev[targetPlan] === resolvedId ? prev : { ...prev, [targetPlan]: resolvedId }));
-          void addRemoteTimetableCourse(resolvedId, newCourse).then((created) => {
-            if (!created) return;
-            curSetPlans((prev) => ({
-              ...prev,
-              [targetPlan]: (prev[targetPlan] ?? []).map((c) =>
-                c.id === tempId
-                  ? { ...c, id: created.id, ...(created.remoteSlotIds ? { remoteSlotIds: created.remoteSlotIds } : {}) }
-                  : c
-              ),
-            }));
-          });
+          syncCreatedCourse(resolvedId);
         });
       }
       return tempId;
@@ -298,10 +345,17 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
           ...(payload.newCourse.sourceUrl ? { syllabusUrl: payload.newCourse.sourceUrl } : {}),
           reviews: [],
         };
-        handleAddSingleCourse(newCourseInput, targetPlan);
+        const createdCourseId = handleAddSingleCourse(newCourseInput, targetPlan);
         curSetScheduleNoticeDraft(null);
         if (payload.closeDmOnApply) curSetActiveDmId(null);
         curSwitchChapter(1);
+        if (typeof window !== 'undefined') {
+          const detail: ScheduleNoticeAppliedEventDetail = {
+            appliedCount: 1,
+            courseId: createdCourseId,
+          };
+          window.dispatchEvent(new CustomEvent(SCHEDULE_NOTICE_APPLIED_EVENT, { detail }));
+        }
         return;
       }
 
@@ -353,6 +407,13 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
       curSetScheduleNoticeDraft(null);
       if (payload.closeDmOnApply) curSetActiveDmId(null);
       curSwitchChapter(1);
+      if (typeof window !== 'undefined') {
+        const detail: ScheduleNoticeAppliedEventDetail = {
+          appliedCount: 1,
+          courseId: targetCourse.id,
+        };
+        window.dispatchEvent(new CustomEvent(SCHEDULE_NOTICE_APPLIED_EVENT, { detail }));
+      }
     },
     [handleAddSingleCourse]
   );
@@ -370,6 +431,7 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
           plans: curPlans,
           uni: startUni,
           remotePlanIds: curRemotePlanIds,
+          remotePlanIdsRef: curRemotePlanIdsRef,
           sessionUserId: startSessionUserId,
           showToast: curShowToast,
           showTutorial: curShowTutorial,
@@ -397,35 +459,55 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
 
         let savedCourses = stamped;
         if (startSessionUserId && isSupabaseConfigured && !curShowTutorial) {
-          const planId =
-            curRemotePlanIds[targetPlan] ??
-            (await ensureRemoteTimetablePlanId({
+          const scope = mutationScopeRef.current;
+          if (stamped.length === 0 && scope) {
+            for (const c of curPlans[targetPlan] ?? []) {
+              if (!UUID_RE.test(c.id)) scope.deletedTempIds.add(c.id);
+            }
+          }
+          const runRemoteReplace = async (): Promise<boolean> => {
+            const planId =
+              curRemotePlanIdsRef.current[targetPlan] ??
+              curRemotePlanIds[targetPlan] ??
+              (await ensureRemoteTimetablePlanId({
+                userId: startSessionUserId,
+                uni: startUni,
+                planCode: targetPlan,
+              }));
+            if (!planId) {
+              curShowToast('時間割を同期できませんでした。もう一度試してください');
+              return false;
+            }
+            if (planId !== curRemotePlanIdsRef.current[targetPlan]) {
+              curSetRemotePlanIds((prev) => (prev[targetPlan] === planId ? prev : { ...prev, [targetPlan]: planId }));
+            }
+            const result = await replaceRemoteTimetablePlanAtomic({
+              planId,
+              nextCourses: stamped,
               userId: startSessionUserId,
               uni: startUni,
               planCode: targetPlan,
-            }));
-          if (!planId) {
-            curShowToast('時間割を同期できませんでした。もう一度試してください');
-            return false;
+            });
+            if (!result.ok) {
+              curShowToast(result.error);
+              return false;
+            }
+            if (result.resolvedPlanId && result.resolvedPlanId !== planId) {
+              curSetRemotePlanIds((prev) => ({ ...prev, [targetPlan]: result.resolvedPlanId }));
+            }
+            savedCourses = stamped.map((course) => curApplySyncedPlanSlotIds(course, result.idBySlot));
+            return true;
+          };
+
+          let remoteOk = false;
+          if (scope) {
+            await scope.enqueue(targetPlan, async () => {
+              remoteOk = await runRemoteReplace();
+            });
+          } else {
+            remoteOk = await runRemoteReplace();
           }
-          if (planId !== curRemotePlanIds[targetPlan]) {
-            curSetRemotePlanIds((prev) => (prev[targetPlan] === planId ? prev : { ...prev, [targetPlan]: planId }));
-          }
-          const result = await replaceRemoteTimetablePlanAtomic({
-            planId,
-            nextCourses: stamped,
-            userId: startSessionUserId,
-            uni: startUni,
-            planCode: targetPlan,
-          });
-          if (!result.ok) {
-            curShowToast(result.error);
-            return false;
-          }
-          if (result.resolvedPlanId && result.resolvedPlanId !== planId) {
-            curSetRemotePlanIds((prev) => ({ ...prev, [targetPlan]: result.resolvedPlanId }));
-          }
-          savedCourses = stamped.map((course) => curApplySyncedPlanSlotIds(course, result.idBySlot));
+          if (!remoteOk) return false;
         }
 
         const current = importContextRef.current;
@@ -779,19 +861,75 @@ export function useTimetableActions(params: UseTimetableActionsParams) {
     const {
       plans: curPlans,
       activePlan: curActivePlan,
+      uni: curUni,
+      remotePlanIds: curRemotePlanIds,
+      remotePlanIdsRef: curRemotePlanIdsRef,
       tutorialLiveRef: curTutorialLiveRef,
       sessionUserId: curSessionUserId,
       setPlans: curSetPlans,
+      setRemotePlanIds: curSetRemotePlanIds,
+      showToast: curShowToast,
     } = latestRef.current;
 
-    const targetCourse = (curPlans[curActivePlan] ?? []).find((c) => c.id === courseId);
+    const targetPlan = curActivePlan;
+    const scope = mutationScopeRef.current;
+    const targetCourse = (curPlans[targetPlan] ?? []).find((c) => c.id === courseId);
     const ids = (targetCourse?.remoteSlotIds ?? [courseId]).filter((id) => UUID_RE.test(id));
+    if (!UUID_RE.test(courseId) && scope) {
+      scope.deletedTempIds.add(courseId);
+    }
+
     curSetPlans((prev) => ({
       ...prev,
-      [curActivePlan]: prev[curActivePlan].filter((c) => c.id !== courseId),
+      [targetPlan]: (prev[targetPlan] ?? []).filter((c) => c.id !== courseId),
     }));
-    if (!curTutorialLiveRef.current && curSessionUserId && UUID_RE.test(courseId)) {
-      void deleteRemoteTimetableCourse(ids.length > 1 ? ids : courseId);
+
+    if (!curTutorialLiveRef.current && curSessionUserId && isSupabaseConfigured) {
+      const runDelete = async () => {
+        const planId =
+          curRemotePlanIdsRef.current[targetPlan] ??
+          curRemotePlanIds[targetPlan] ??
+          (await ensureRemoteTimetablePlanId({
+            userId: curSessionUserId,
+            uni: curUni,
+            planCode: targetPlan,
+          }));
+        if (planId && planId !== curRemotePlanIdsRef.current[targetPlan]) {
+          curSetRemotePlanIds((prev) => (prev[targetPlan] === planId ? prev : { ...prev, [targetPlan]: planId }));
+        }
+        const slotFallback =
+          targetCourse && planId
+            ? {
+                planId,
+                day: targetCourse.day,
+                periods: getCourseCoveredPeriods(targetCourse),
+              }
+            : undefined;
+
+        let ok = true;
+        if (ids.length > 0) {
+          ok = await deleteRemoteTimetableCourse(ids, slotFallback);
+        } else if (slotFallback) {
+          ok = await deleteRemoteTimetableCourseSlots(slotFallback);
+        }
+
+        if (!ok && targetCourse) {
+          curSetPlans((prev) => {
+            const list = prev[targetPlan] ?? [];
+            if (list.some((c) => c.id === targetCourse.id || courseSlotsOverlap(c, targetCourse))) {
+              return prev;
+            }
+            return { ...prev, [targetPlan]: [...list, targetCourse] };
+          });
+          curShowToast('講義を削除できませんでした。通信状況を確認し、もう一度お試しください。');
+        }
+      };
+
+      if (scope) {
+        void scope.enqueue(targetPlan, runDelete);
+      } else {
+        void runDelete();
+      }
     }
   }, []);
 

@@ -50,6 +50,8 @@ type AdminModerationViewProps = Pick<
   | 'handleBanUser'
   | 'handleAddUserStrike'
   | 'handleResetStrikes'
+  | 'handleCreateOfficialPost'
+  | 'handleTogglePostHotPin'
 >;
 
 export interface AdminWorkspaceViewProps extends AdminModerationViewProps {
@@ -212,6 +214,8 @@ export default function AdminWorkspaceView({
   handleBanUser,
   handleAddUserStrike,
   handleResetStrikes,
+  handleCreateOfficialPost,
+  handleTogglePostHotPin,
 }: AdminWorkspaceViewProps) {
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[var(--kn-bg)] text-[var(--kn-text-primary)]">
@@ -261,14 +265,14 @@ export default function AdminWorkspaceView({
               <button
                 type="button"
                 onClick={() => void refreshAllSections()}
-                className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
+                className="kn-press px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
               >
                 更新
               </button>
               <button
                 type="button"
                 onClick={() => void handleSignOutAdmin()}
-                className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0"
+                className="kn-press px-2.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0"
               >
                 ログアウト
               </button>
@@ -291,14 +295,14 @@ export default function AdminWorkspaceView({
             <button
               type="button"
               onClick={() => setUniPickerOpen(true)}
-              className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-xs font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
+              className="kn-press px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-xs font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0"
             >
               検索
             </button>
             <button
               type="button"
               onClick={() => openAppForUniversity(selectedAdminUniId)}
-              className="kn-press min-h-[36px] px-3.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+              className="kn-press px-3.5 py-1.5 rounded-xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
             >
               アプリへ ›
             </button>
@@ -353,7 +357,7 @@ export default function AdminWorkspaceView({
                 }}
                 type="button"
                 onClick={() => switchTab(idx)}
-                className={`kn-press min-h-[36px] px-3 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                className={`kn-press px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -382,7 +386,7 @@ export default function AdminWorkspaceView({
             }`}
           >
             <span className="min-w-0 break-words">{feedback.text}</span>
-            <button type="button" onClick={() => setFeedback(null)} className="kn-press min-h-[36px] px-2 text-[12px] font-bold underline whitespace-nowrap shrink-0">
+            <button type="button" onClick={() => setFeedback(null)} className="kn-press text-[11px] font-bold underline whitespace-nowrap shrink-0">
               閉じる
             </button>
           </div>
@@ -476,6 +480,8 @@ export default function AdminWorkspaceView({
             handleAddUserStrike={handleAddUserStrike}
             handleBanUser={handleBanUser}
             handleDeleteContentAndPurge={handleDeleteContentAndPurge}
+            handleCreateOfficialPost={handleCreateOfficialPost}
+            handleTogglePostHotPin={handleTogglePostHotPin}
           />
 
           {/* SLIDE 2: SUPPORT TICKETS */}
@@ -493,7 +499,7 @@ export default function AdminWorkspaceView({
                         key={st}
                         type="button"
                         onClick={() => setTicketFilter(st)}
-                        className={`kn-press min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        className={`kn-press px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           ticketFilter === st
                             ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -553,21 +559,21 @@ export default function AdminWorkspaceView({
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'in_progress')}
-                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0"
+                            className="kn-press px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0"
                           >
                             調査中
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'resolved')}
-                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap shrink-0"
+                            className="kn-press px-3 py-1.5 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap shrink-0"
                           >
                             完了
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleUpdateTicket(t.id, 'closed')}
-                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] text-xs font-semibold whitespace-nowrap shrink-0"
+                            className="kn-press px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-muted)] text-xs font-semibold whitespace-nowrap shrink-0"
                           >
                             クローズ
                           </button>

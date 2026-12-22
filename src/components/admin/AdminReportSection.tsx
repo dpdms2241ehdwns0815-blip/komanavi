@@ -16,6 +16,8 @@ export interface TakedownReportRow {
   created_at: string;
 }
 
+import type { OfficialBadgeLabel } from '@/types/komanavi';
+
 export interface ReportedPostRow {
   id: string;
   university_id?: string | null;
@@ -25,6 +27,10 @@ export interface ReportedPostRow {
   images?: unknown;
   report_count: number;
   is_blinded: boolean;
+  is_official?: boolean;
+  official_badge?: OfficialBadgeLabel | null;
+  hot_pinned?: boolean;
+  hot_pin_until?: string | null;
   created_at: string;
 }
 
@@ -115,7 +121,7 @@ export default function AdminReportSection({
                         key={st}
                         type="button"
                         onClick={() => setReportFilter(st)}
-                        className={`kn-press min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        className={`kn-press px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           reportFilter === st
                             ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'kn-report-surface-subtle kn-report-text-secondary hover:bg-[var(--kn-surface-hover)]'
@@ -148,14 +154,14 @@ export default function AdminReportSection({
                             <button
                               type="button"
                               onClick={() => void handleTakedownDecision(row.id, 'resolved')}
-                              className="kn-press flex-1 min-h-[36px] rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap"
+                              className="kn-press flex-1 py-1.5 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap"
                             >
                               対応完了
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleTakedownDecision(row.id, 'rejected')}
-                              className="kn-press flex-1 min-h-[36px] rounded-xl kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap"
+                              className="kn-press flex-1 py-1.5 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap"
                             >
                               問題なし
                             </button>
@@ -193,7 +199,7 @@ export default function AdminReportSection({
                             <button
                               type="button"
                               onClick={() => void handleTogglePostBlind(p.id, !p.is_blinded)}
-                              className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
+                              className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
                             >
                               {p.is_blinded ? '解除' : '非表示'}
                             </button>
@@ -201,7 +207,7 @@ export default function AdminReportSection({
                               type="button"
                               disabled={modBusyKey !== null}
                               onClick={() => void handleDeleteContentAndPurge('post', p.id)}
-                              className="kn-press min-h-[36px] px-3 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                              className="kn-press px-2.5 py-1 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                             >
                               完全削除(R2)
                             </button>
@@ -212,7 +218,7 @@ export default function AdminReportSection({
                                 onClick={() =>
                                   void handleBanUser(p.author_id!, { targetType: 'post', targetId: p.id })
                                 }
-                                className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 削除＋永久BAN
                               </button>
@@ -249,7 +255,7 @@ export default function AdminReportSection({
                               <button
                                 type="button"
                                 onClick={() => void handleToggleFeedBlind(f.id, !f.is_blinded)}
-                                className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
+                                className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
                               >
                                 {f.is_blinded ? '解除' : '非表示'}
                               </button>
@@ -257,7 +263,7 @@ export default function AdminReportSection({
                                 type="button"
                                 disabled={modBusyKey !== null}
                                 onClick={() => void handleDeleteContentAndPurge('feed', f.id)}
-                                className="kn-press min-h-[36px] px-3 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                className="kn-press px-2.5 py-1 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 完全削除(R2)
                               </button>
@@ -268,7 +274,7 @@ export default function AdminReportSection({
                                   onClick={() =>
                                     void handleBanUser(f.author_id!, { targetType: 'feed', targetId: f.id })
                                   }
-                                  className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                  className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                                 >
                                   削除＋永久BAN
                                 </button>
@@ -306,7 +312,7 @@ export default function AdminReportSection({
                               <button
                                 type="button"
                                 onClick={() => void handleToggleGroupBlind(g.id, !g.is_blinded)}
-                                className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
+                                className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
                               >
                                 {g.is_blinded ? '解除' : '非表示'}
                               </button>
@@ -314,7 +320,7 @@ export default function AdminReportSection({
                                 type="button"
                                 disabled={modBusyKey !== null}
                                 onClick={() => void handleDeleteContentAndPurge('group', g.id)}
-                                className="kn-press min-h-[36px] px-3 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                className="kn-press px-2.5 py-1 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-status-danger)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 完全削除(R2)
                               </button>
@@ -325,7 +331,7 @@ export default function AdminReportSection({
                                   onClick={() =>
                                     void handleBanUser(g.host_user_id!, { targetType: 'group', targetId: g.id })
                                   }
-                                  className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                  className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                                 >
                                   削除＋永久BAN
                                 </button>
@@ -361,14 +367,14 @@ export default function AdminReportSection({
                             <button
                               type="button"
                               onClick={() => void handleAddUserStrike(u.user_id)}
-                              className="kn-press min-h-[36px] px-3 rounded-lg crayon-yellow-badge text-[11px] font-bold font-num tabular-nums whitespace-nowrap shrink-0"
+                              className="kn-press px-2.5 py-1 rounded-lg crayon-yellow-badge text-[11px] font-bold font-num tabular-nums whitespace-nowrap shrink-0"
                             >
                               +1
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleResetStrikes(u.user_id)}
-                              className="kn-press min-h-[36px] px-3 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0"
+                              className="kn-press px-2.5 py-1 rounded-lg kn-report-surface hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0"
                             >
                               解除
                             </button>
@@ -376,7 +382,7 @@ export default function AdminReportSection({
                               type="button"
                               disabled={modBusyKey !== null}
                               onClick={() => void handleBanUser(u.user_id)}
-                              className="kn-press min-h-[36px] px-3 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                              className="kn-press px-2.5 py-1 rounded-lg bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                             >
                               永久BAN
                             </button>
@@ -411,7 +417,7 @@ export default function AdminReportSection({
                             })
                             .finally(() => setCooldownBusy(false));
                         }}
-                        className="kn-press min-h-[36px] px-3.5 rounded-xl kn-report-surface-subtle hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                        className="kn-press px-3 py-2 rounded-xl kn-report-surface-subtle hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
                         照会
                       </button>
@@ -432,7 +438,7 @@ export default function AdminReportSection({
                             })
                             .finally(() => setCooldownBusy(false));
                         }}
-                        className="kn-press min-h-[36px] px-3.5 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                        className="kn-press px-3 py-2 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
                         解除
                       </button>

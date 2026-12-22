@@ -223,6 +223,72 @@ interface WorkerEncodeResponse {
 }
 
 const WORKER_SCRIPT = `
+let workerSupportsWebp = null;
+async function encodeCanvas(canvas, quality) {
+  if (workerSupportsWebp !== false) {
+    const webp = await canvas.convertToBlob({ type: 'image/webp', quality });
+    if (webp && webp.type === 'image/webp' && webp.size > 0) {
+      workerSupportsWebp = true;
+      return { blob: webp, fellBackToJpeg: false };
+    }
+    workerSupportsWebp = false;
+  }
+  const jpg = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+  return { blob: jpg, fellBackToJpeg: true };
+}
+
+async function decodeAndDraw(blob, maxSide, preferPreResize) {
+  let bitmap;
+  if (preferPreResize) {
+    try {
+      bitmap = await createImageBitmap(blob, {
+        imageOrientation: 'from-image',
+        resizeWidth: maxSide,
+        resizeQuality: 'high',
+      });
+    } catch (_) {
+      try {
+        bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      } catch (_) {
+        bitmap = await createImageBitmap(blob);
+      }
+    }
+  } else {
+    try {
+      bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    } catch (_) {
+      try {
+        bitmap = await createImageBitmap(blob, {
+          imageOrientation: 'from-image',
+          resizeWidth: maxSide,
+          resizeQuality: 'high',
+        });
+      } catch (_) {
+        bitmap = await createImageBitmap(blob);
+      }
+    }
+  }
+
+  const longest = Math.max(bitmap.width, bitmap.height);
+  const scale = longest > maxSide ? maxSide / longest : 1;
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    throw new Error('OffscreenCanvas 2d context unavailable');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return { canvas, w, h };
+}
+
 self.onmessage = async (event) => {
   const { id, blob, steps, hardCapBytes } = event.data;
   try {
@@ -232,96 +298,38 @@ self.onmessage = async (event) => {
     let fellBackToJpeg = false;
 
     const preferPreResize = blob && typeof blob.size === 'number' && blob.size >= 1500000;
+    let cachedMaxSide = -1;
+    let cachedCanvas = null;
+    let cachedW = 0;
+    let cachedH = 0;
+
     for (const step of steps) {
-      let bitmap;
-      if (preferPreResize) {
-        try {
-          bitmap = await createImageBitmap(blob, {
-            imageOrientation: 'from-image',
-            resizeWidth: step.maxSide,
-            resizeQuality: 'high',
-          });
-        } catch (_) {
-          try {
-            bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-          } catch (_) {
-            bitmap = await createImageBitmap(blob);
-          }
-        }
-      } else {
-        try {
-          bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-        } catch (_) {
-          try {
-            bitmap = await createImageBitmap(blob, {
-              imageOrientation: 'from-image',
-              resizeWidth: step.maxSide,
-              resizeQuality: 'high',
-            });
-          } catch (_) {
-            bitmap = await createImageBitmap(blob);
-          }
-        }
+      if (!cachedCanvas || cachedMaxSide !== step.maxSide) {
+        const rendered = await decodeAndDraw(blob, step.maxSide, preferPreResize);
+        cachedMaxSide = step.maxSide;
+        cachedCanvas = rendered.canvas;
+        cachedW = rendered.w;
+        cachedH = rendered.h;
       }
 
-      const longest = Math.max(bitmap.width, bitmap.height);
-      const scale = longest > step.maxSide ? step.maxSide / longest : 1;
-      const w = Math.max(1, Math.round(bitmap.width * scale));
-      const h = Math.max(1, Math.round(bitmap.height * scale));
-
-      const canvas = new OffscreenCanvas(w, h);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        bitmap.close();
-        throw new Error('OffscreenCanvas 2d context unavailable');
-      }
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(bitmap, 0, 0, w, h);
-      bitmap.close();
-
-      let encoded = await canvas.convertToBlob({ type: 'image/webp', quality: step.quality });
-      if (encoded.type !== 'image/webp') {
-        fellBackToJpeg = true;
-        encoded = await canvas.convertToBlob({ type: 'image/jpeg', quality: step.quality });
-      }
-      bestBlob = encoded;
-      bestW = w;
-      bestH = h;
-      if (encoded.size <= hardCapBytes) break;
+      const res = await encodeCanvas(cachedCanvas, step.quality);
+      if (res.fellBackToJpeg) fellBackToJpeg = true;
+      bestBlob = res.blob;
+      bestW = cachedW;
+      bestH = cachedH;
+      if (res.blob && res.blob.size <= hardCapBytes) break;
     }
 
     if (bestBlob && bestBlob.size > hardCapBytes) {
       for (const ratio of [0.72, 0.52, 0.36]) {
         const downMax = Math.max(96, Math.round(steps[steps.length - 1].maxSide * ratio));
-        let bitmap;
-        try {
-          bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: downMax, resizeQuality: 'high' });
-        } catch (_) {
-          bitmap = await createImageBitmap(blob);
-        }
-        const longest = Math.max(bitmap.width, bitmap.height);
-        const scale = longest > downMax ? downMax / longest : 1;
-        const w = Math.max(1, Math.round(bitmap.width * scale));
-        const h = Math.max(1, Math.round(bitmap.height * scale));
-        const canvas = new OffscreenCanvas(w, h);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { bitmap.close(); break; }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(bitmap, 0, 0, w, h);
-        bitmap.close();
-        let encoded = await canvas.convertToBlob({ type: 'image/webp', quality: 0.5 });
-        if (encoded.type !== 'image/webp') {
-          fellBackToJpeg = true;
-          encoded = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.5 });
-        }
-        bestBlob = encoded;
-        bestW = w;
-        bestH = h;
-        if (encoded.size <= hardCapBytes) break;
+        const rendered = await decodeAndDraw(blob, downMax, true);
+        const res = await encodeCanvas(rendered.canvas, 0.5);
+        if (res.fellBackToJpeg) fellBackToJpeg = true;
+        bestBlob = res.blob;
+        bestW = rendered.w;
+        bestH = rendered.h;
+        if (res.blob && res.blob.size <= hardCapBytes) break;
       }
     }
     if (!bestBlob) throw new Error('Encoding produced empty blob');
@@ -339,9 +347,21 @@ self.onmessage = async (event) => {
 `;
 
 let sharedWorker: Worker | null = null;
+let sharedWorkerScriptUrl: string | null = null;
 let workerUnavailable = false;
 let consecutiveWorkerTimeouts = 0;
 let nextWorkerReqId = 1;
+let mainThreadSupportsWebp: boolean | null = null;
+
+function revokeSharedWorkerScriptUrl(): void {
+  if (!sharedWorkerScriptUrl) return;
+  try {
+    URL.revokeObjectURL(sharedWorkerScriptUrl);
+  } catch {
+    // Ignore revoke errors
+  }
+  sharedWorkerScriptUrl = null;
+}
 
 function getOrCreateWorker(): Worker | null {
   if (workerUnavailable) return null;
@@ -357,10 +377,11 @@ function getOrCreateWorker(): Worker | null {
   try {
     const scriptBlob = new Blob([WORKER_SCRIPT], { type: 'application/javascript' });
     const url = URL.createObjectURL(scriptBlob);
+    sharedWorkerScriptUrl = url;
     sharedWorker = new Worker(url);
-    URL.revokeObjectURL(url);
     return sharedWorker;
   } catch {
+    revokeSharedWorkerScriptUrl();
     workerUnavailable = true;
     return null;
   }
@@ -382,31 +403,58 @@ async function encodeWithWorker(
   const steps = buildAdaptiveSchedule(spec);
 
   return new Promise((resolve) => {
-    const recycleTimedOutWorker = () => {
-      consecutiveWorkerTimeouts += 1;
-      // Only disable the worker for the rest of the session after repeated consecutive timeouts (3+),
-      // so a single slow 48MP decode does not permanently kill offscreen encoding for the session.
-      if (consecutiveWorkerTimeouts >= 3) {
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener('message', onMsg);
+      worker.removeEventListener('error', onErr);
+      worker.removeEventListener('messageerror', onErr);
+    };
+
+    const recycleTimedOutWorker = (disableForSession: boolean) => {
+      if (disableForSession) {
         workerUnavailable = true;
+      } else {
+        consecutiveWorkerTimeouts += 1;
+        if (consecutiveWorkerTimeouts >= 2) {
+          workerUnavailable = true;
+        }
       }
       try {
         worker.terminate();
       } catch {
         // Ignore terminate errors
       }
-      if (sharedWorker === worker) sharedWorker = null;
+      if (sharedWorker === worker) {
+        sharedWorker = null;
+        revokeSharedWorkerScriptUrl();
+      }
+    };
+
+    const onErr = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      // Worker failed to start/execute (e.g. CSP or WebView blob worker error):
+      // immediately fall back to main-thread Canvas instead of waiting for timeout.
+      recycleTimedOutWorker(true);
+      resolve(null);
     };
 
     const timeout = setTimeout(() => {
-      worker.removeEventListener('message', onMsg);
-      recycleTimedOutWorker();
+      if (settled) return;
+      settled = true;
+      cleanup();
+      recycleTimedOutWorker(false);
       resolve(null);
-    }, 3_500);
+    }, 2_500);
 
     const onMsg = (ev: MessageEvent<WorkerEncodeResponse & { id?: number }>) => {
-      if (ev.data?.id !== reqId) return;
-      clearTimeout(timeout);
-      worker.removeEventListener('message', onMsg);
+      if (ev.data?.id !== reqId || settled) return;
+      settled = true;
+      cleanup();
+      revokeSharedWorkerScriptUrl();
       consecutiveWorkerTimeouts = 0;
       if (!ev.data.ok || !ev.data.buffer || !ev.data.mimeType) {
         // Keep the worker alive for future standard images if only this input failed to decode (e.g. HEIC).
@@ -423,12 +471,18 @@ async function encodeWithWorker(
     };
 
     worker.addEventListener('message', onMsg);
-    worker.postMessage({
-      id: reqId,
-      blob: sourceBlob,
-      steps,
-      hardCapBytes: spec.hardCapBytes,
-    });
+    worker.addEventListener('error', onErr);
+    worker.addEventListener('messageerror', onErr);
+    try {
+      worker.postMessage({
+        id: reqId,
+        blob: sourceBlob,
+        steps,
+        hardCapBytes: spec.hardCapBytes,
+      });
+    } catch {
+      onErr();
+    }
   });
 }
 
@@ -478,6 +532,23 @@ async function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
   });
 }
 
+async function encodeCanvasBestEffort(
+  canvas: HTMLCanvasElement,
+  quality: number
+): Promise<{ blob: Blob; fellBackToJpeg: boolean }> {
+  if (mainThreadSupportsWebp !== false) {
+    const webp = await canvasToBlobAsync(canvas, 'image/webp', quality);
+    if (webp && webp.type === 'image/webp' && webp.size > 0) {
+      mainThreadSupportsWebp = true;
+      return { blob: webp, fellBackToJpeg: false };
+    }
+    mainThreadSupportsWebp = false;
+  }
+  const jpg = await canvasToBlobAsync(canvas, 'image/jpeg', quality);
+  if (!jpg) throw new Error('Canvas encoding returned null');
+  return { blob: jpg, fellBackToJpeg: true };
+}
+
 async function encodeWithMainThreadCanvas(
   sourceBlob: Blob,
   spec: TierSpec
@@ -498,15 +569,19 @@ async function encodeWithMainThreadCanvas(
   const canBitmap = typeof createImageBitmap === 'function';
   const preferPreResize = sourceBlob.size >= 1_500_000;
   let fallbackImg: HTMLImageElement | null = null;
+  let cachedCanvas: HTMLCanvasElement | null = null;
+  let cachedMaxSide = -1;
+  let cachedW = 0;
+  let cachedH = 0;
 
-  for (const step of steps) {
+  const renderForMaxSide = async (maxSide: number): Promise<{ canvas: HTMLCanvasElement; width: number; height: number }> => {
     let bitmap: ImageBitmap | null = null;
     if (canBitmap) {
       if (preferPreResize) {
         try {
           bitmap = await createImageBitmap(sourceBlob, {
             imageOrientation: 'from-image',
-            resizeWidth: step.maxSide,
+            resizeWidth: maxSide,
             resizeQuality: 'high',
           });
         } catch {
@@ -523,7 +598,7 @@ async function encodeWithMainThreadCanvas(
           try {
             bitmap = await createImageBitmap(sourceBlob, {
               imageOrientation: 'from-image',
-              resizeWidth: step.maxSide,
+              resizeWidth: maxSide,
               resizeQuality: 'high',
             });
           } catch {
@@ -544,7 +619,7 @@ async function encodeWithMainThreadCanvas(
       srcH = fallbackImg.naturalHeight || fallbackImg.height;
     }
 
-    const { width, height } = computeScaledDimensions(srcW, srcH, step.maxSide);
+    const { width, height } = computeScaledDimensions(srcW, srcH, maxSide);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -563,48 +638,65 @@ async function encodeWithMainThreadCanvas(
     } else if (fallbackImg) {
       ctx.drawImage(fallbackImg, 0, 0, width, height);
     }
+    return { canvas, width, height };
+  };
 
-    let encoded = await canvasToBlobAsync(canvas, 'image/webp', step.quality);
-    if (!encoded || encoded.type !== 'image/webp') {
-      fellBackToJpeg = true;
-      encoded = await canvasToBlobAsync(canvas, 'image/jpeg', step.quality);
-    }
-    if (!encoded) throw new Error('Canvas encoding returned null');
-
-    bestBlob = encoded;
-    bestMime = encoded.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-    bestW = width;
-    bestH = height;
-
-    if (encoded.size <= spec.hardCapBytes) break;
-  }
-
-  if (bestBlob && bestBlob.size > spec.hardCapBytes) {
-    const lastMax = steps[steps.length - 1]?.maxSide ?? spec.maxSide;
-    if (!fallbackImg) fallbackImg = await loadImageFromBlob(sourceBlob);
-    const baseW = fallbackImg.naturalWidth || fallbackImg.width || bestW;
-    const baseH = fallbackImg.naturalHeight || fallbackImg.height || bestH;
-    for (const ratio of [0.72, 0.52, 0.36]) {
-      const { width, height } = computeScaledDimensions(baseW, baseH, Math.max(96, Math.round(lastMax * ratio)));
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) break;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(fallbackImg, 0, 0, width, height);
-      let encoded = await canvasToBlobAsync(canvas, 'image/webp', 0.5);
-      if (!encoded || encoded.type !== 'image/webp') {
-        fellBackToJpeg = true;
-        encoded = await canvasToBlobAsync(canvas, 'image/jpeg', 0.5);
+  try {
+    for (const step of steps) {
+      if (!cachedCanvas || cachedMaxSide !== step.maxSide) {
+        if (cachedCanvas) {
+          cachedCanvas.width = 0;
+          cachedCanvas.height = 0;
+        }
+        const rendered = await renderForMaxSide(step.maxSide);
+        cachedCanvas = rendered.canvas;
+        cachedMaxSide = step.maxSide;
+        cachedW = rendered.width;
+        cachedH = rendered.height;
       }
-      if (!encoded) break;
-      bestBlob = encoded;
-      bestMime = encoded.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-      bestW = width;
-      bestH = height;
-      if (encoded.size <= spec.hardCapBytes) break;
+
+      const res = await encodeCanvasBestEffort(cachedCanvas, step.quality);
+      if (res.fellBackToJpeg) fellBackToJpeg = true;
+
+      bestBlob = res.blob;
+      bestMime = res.blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      bestW = cachedW;
+      bestH = cachedH;
+
+      if (res.blob.size <= spec.hardCapBytes) break;
+    }
+
+    if (bestBlob && bestBlob.size > spec.hardCapBytes) {
+      const lastMax = steps[steps.length - 1]?.maxSide ?? spec.maxSide;
+      if (!fallbackImg) fallbackImg = await loadImageFromBlob(sourceBlob);
+      const baseW = fallbackImg.naturalWidth || fallbackImg.width || bestW;
+      const baseH = fallbackImg.naturalHeight || fallbackImg.height || bestH;
+      for (const ratio of [0.72, 0.52, 0.36]) {
+        const { width, height } = computeScaledDimensions(baseW, baseH, Math.max(96, Math.round(lastMax * ratio)));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(fallbackImg, 0, 0, width, height);
+        const res = await encodeCanvasBestEffort(canvas, 0.5).catch(() => null);
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!res) break;
+        if (res.fellBackToJpeg) fellBackToJpeg = true;
+        bestBlob = res.blob;
+        bestMime = res.blob.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+        bestW = width;
+        bestH = height;
+        if (res.blob.size <= spec.hardCapBytes) break;
+      }
+    }
+  } finally {
+    if (cachedCanvas) {
+      cachedCanvas.width = 0;
+      cachedCanvas.height = 0;
     }
   }
 
@@ -622,6 +714,45 @@ async function encodeWithMainThreadCanvas(
   };
 }
 
+async function probeImageDimensions(blob: Blob): Promise<{ width: number; height: number } | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      const dims = { width: bmp.width, height: bmp.height };
+      bmp.close();
+      return dims.width > 0 && dims.height > 0 ? dims : null;
+    } catch {
+      try {
+        const bmp = await createImageBitmap(blob);
+        const dims = { width: bmp.width, height: bmp.height };
+        bmp.close();
+        return dims.width > 0 && dims.height > 0 ? dims : null;
+      } catch {
+        // Fallback below
+      }
+    }
+  }
+  try {
+    const img = await loadImageFromBlob(blob);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    return width > 0 && height > 0 ? { width, height } : null;
+  } catch {
+    return null;
+  }
+}
+
+const canvasNormalizedBlobs = new WeakSet<Blob>();
+
+/**
+ * Marks a Blob/File that was just rendered through an HTMLCanvasElement (already EXIF-stripped
+ * and orientation-normalized) so downstream `processImageForUpload` can fast-path it if it
+ * already fits the target tier's `maxSide` and `hardCapBytes`.
+ */
+export function markCanvasNormalizedBlob(blob: Blob): void {
+  canvasNormalizedBlobs.add(blob);
+}
+
 /**
  * Full 2-tier image processing pipeline (main + thumbnail) wrapped in the OOM-safe concurrency queue.
  */
@@ -635,7 +766,11 @@ export async function processImageForUpload(
 
   return enqueueImageTask(async () => {
     let sourceBlob = fileOrBlob;
-    if (typeof window !== 'undefined') {
+    const isPreNormalized = canvasNormalizedBlobs.has(fileOrBlob);
+    const rawMime = (sourceBlob.type || '').split(';', 1)[0].trim().toLowerCase();
+    const isAlreadyStandardRaster =
+      isPreNormalized || rawMime === 'image/webp' || rawMime === 'image/jpeg' || rawMime === 'image/png';
+    if (typeof window !== 'undefined' && !isAlreadyStandardRaster) {
       try {
         const fileName = typeof File !== 'undefined' && fileOrBlob instanceof File ? fileOrBlob.name : undefined;
         const { verifyAndResolveImageBlob } = await import('./imageFileSupport');
@@ -652,11 +787,42 @@ export async function processImageForUpload(
     }
 
     let usedWorker = false;
-    let mainEncoded = await encodeWithWorker(sourceBlob, mainSpec);
-    if (mainEncoded) {
-      usedWorker = true;
-    } else {
-      mainEncoded = await encodeWithMainThreadCanvas(sourceBlob, mainSpec);
+    let mainEncoded: {
+      blob: Blob;
+      contentType: 'image/webp' | 'image/jpeg';
+      width: number;
+      height: number;
+      fellBackToJpeg: boolean;
+    } | null = null;
+
+    // Fast path: if the blob was already canvas-rendered by the preview editor into WebP or JPEG
+    // within this tier's byte cap & maxSide, avoid decoding and re-encoding it a second time.
+    const currentMime = (sourceBlob.type || '').split(';', 1)[0].trim().toLowerCase();
+    if (
+      isPreNormalized &&
+      (currentMime === 'image/webp' || currentMime === 'image/jpeg') &&
+      sourceBlob.size > 0 &&
+      sourceBlob.size <= mainSpec.hardCapBytes
+    ) {
+      const dims = await probeImageDimensions(sourceBlob);
+      if (dims && Math.max(dims.width, dims.height) <= mainSpec.maxSide) {
+        mainEncoded = {
+          blob: sourceBlob,
+          contentType: currentMime === 'image/webp' ? 'image/webp' : 'image/jpeg',
+          width: dims.width,
+          height: dims.height,
+          fellBackToJpeg: currentMime === 'image/jpeg',
+        };
+      }
+    }
+
+    if (!mainEncoded) {
+      mainEncoded = await encodeWithWorker(sourceBlob, mainSpec);
+      if (mainEncoded) {
+        usedWorker = true;
+      } else {
+        mainEncoded = await encodeWithMainThreadCanvas(sourceBlob, mainSpec);
+      }
     }
 
     const encodeThumb = async () => {

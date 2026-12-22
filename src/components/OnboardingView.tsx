@@ -330,7 +330,7 @@ export function OnboardingView(props: OnboardingViewProps) {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loginLoading) return;
-    if (isTurnstileConfigured(true) && !turnstileToken) {
+    if (isTurnstileConfigured() && !turnstileToken) {
       setLoginError('セキュリティ確認を完了してください');
       return;
     }
@@ -341,7 +341,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     setLoginLoading(false);
     if (!res.ok) {
       // Turnstile tokens are single-use; auto-reset immediately so retry has a fresh token
-      if (isTurnstileConfigured(true)) {
+      if (isTurnstileConfigured()) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }
@@ -514,7 +514,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       }
     }
     if (otpSending || resendLeft > 0) return;
-    if (isTurnstileConfigured(true) && !turnstileToken) {
+    if (isTurnstileConfigured() && !turnstileToken) {
       setOtpError('セキュリティ確認を完了してください');
       return;
     }
@@ -542,7 +542,7 @@ export function OnboardingView(props: OnboardingViewProps) {
       : await requestUniversityEmailOtp(cleanEmail, props.uni, turnstileToken);
     setOtpSending(false);
     // Turnstile tokens are single-use; immediately load a fresh token for resend or final signup
-    if (isTurnstileConfigured(true)) {
+    if (isTurnstileConfigured()) {
       setTurnstileToken(null);
       setTurnstileResetSignal((n) => n + 1);
     }
@@ -672,7 +672,7 @@ export function OnboardingView(props: OnboardingViewProps) {
     const pwRes = await setUniversityAccountPassword(signupPassword, props.email, turnstileToken, props.uni);
     setCompletingSignup(false);
     if (!pwRes.ok) {
-      if (isTurnstileConfigured(true)) {
+      if (isTurnstileConfigured()) {
         setTurnstileToken(null);
         setTurnstileResetSignal((n) => n + 1);
       }

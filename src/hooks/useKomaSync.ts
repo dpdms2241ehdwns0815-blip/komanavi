@@ -160,12 +160,15 @@ export function useKomaSync(
       });
       return syncGuardRef.current.isCurrent(reqSeq, uid, effectiveActiveUid);
     };
+    const adminPreviewUni = p.isAdminUser ? p.adminPreviewUniRef.current : null;
     p.setRemoteSyncInFlight(true);
     try {
-      const [remote, remoteBlockedIds, remoteIncomingIce] = await Promise.all([
-        fetchRemoteWorkspace(uid, fallbackUni),
+      const [remote, remoteBlockedIds, remoteIncomingIce, remoteInAppNotifs, remoteMyNote] = await Promise.all([
+        fetchRemoteWorkspace(uid, fallbackUni, adminPreviewUni),
         fetchBlockedAuthorsRemote(uid),
         fetchIncomingIcebreakerRequests(uid),
+        fetchInAppNotifications(uid),
+        fetchMyStatusNoteRemote(uid),
       ]);
       if (!isCurrentSync()) return;
       const cur = latestRef.current;
@@ -190,7 +193,10 @@ export function useKomaSync(
       const qaSeedMod = IS_DEMO_SEED_ENABLED ? await import('@/data/seed') : null;
       if (!isCurrentSync()) return;
       if (remote.boardDirectory.length > 0) cur.setBoardDirectory(remote.boardDirectory);
-      cur.setRemoteNotices(remote.notices);
+      const currentAdminPreviewUni = cur.isAdminUser ? cur.adminPreviewUniRef.current : null;
+      if (currentAdminPreviewUni === adminPreviewUni) {
+        cur.setRemoteNotices(remote.notices);
+      }
       const persistedHiddenIds = loadHiddenPostIds(uid);
       cur.hiddenPostIdsRef.current = persistedHiddenIds;
       cur.setHiddenPostIds(persistedHiddenIds);
@@ -213,11 +219,6 @@ export function useKomaSync(
       }
       if (remote.syllabusCourses.length > 0) cur.setSyllabusCourses(remote.syllabusCourses);
 
-      const [remoteInAppNotifs, remoteMyNote] = await Promise.all([
-        fetchInAppNotifications(uid),
-        fetchMyStatusNoteRemote(uid),
-      ]);
-      if (!isCurrentSync()) return;
       const postNotif = latestRef.current;
       if (remoteMyNote) {
         postNotif.setMyNote(remoteMyNote.body);

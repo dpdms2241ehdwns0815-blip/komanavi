@@ -228,6 +228,16 @@ export interface CampusGroupRoom {
   campusSpot: string;
   scheduleLabel: string;
   genderPolicy: CampusGroupGenderPolicy;
+  sameGenderEligible?: boolean;
+  hostGender?: string;
+  hostFaculty?: string;
+  hostYear?: string;
+  campus?: string;
+  purposeCategory?: string;
+  recentJoins24h?: number;
+  recentMessages24h?: number;
+  lastActivityAt?: string;
+  deleted?: boolean;
   minMembers: number;
   maxMembers: number; // 0 represents unlimited capacity when isUnlimited === true
   isUnlimited?: boolean;

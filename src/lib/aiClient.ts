@@ -128,14 +128,24 @@ export async function generateWithPreferredAi(params: {
         },
         ...(Object.keys(guestHeaders).length > 0 ? { headers: guestHeaders } : {}),
       });
-      const edgeRes = params.fastTier
-        ? await Promise.race([
-            invokePromise,
-            new Promise<{ data: null; error: Error }>((resolve) =>
-              setTimeout(() => resolve({ data: null, error: new Error('FAST_EDGE_TIMEOUT') }), 4500)
-            ),
-          ])
-        : await invokePromise;
+      const timeoutMs = params.fastTier ? 4_500 : 25_000;
+      const edgeRes =
+        typeof setTimeout === 'function'
+          ? await (() => {
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              return Promise.race([
+                invokePromise,
+                new Promise<{ data: null; error: Error }>((resolve) => {
+                  timer = setTimeout(
+                    () => resolve({ data: null, error: new Error(params.fastTier ? 'FAST_EDGE_TIMEOUT' : 'EDGE_TIMEOUT') }),
+                    timeoutMs
+                  );
+                }),
+              ]).finally(() => {
+                if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
+              });
+            })()
+          : await invokePromise;
       const { data, error } = edgeRes;
       const payload = data as { ok?: boolean; text?: string; error?: string } | null;
       if (!error && payload?.ok && payload.text) {

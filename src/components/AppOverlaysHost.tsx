@@ -13,6 +13,7 @@ import type { GuestEntryPopupVariant } from '@/components/GuestEntryPopup';
 import { FIRST_RELEASE_FEATURE_FLAGS, isAdsEnabled } from '@/config/appMode';
 import { GUEST_TUTORIAL_STEP_META, INTERACTIVE_TUTORIAL_STEP_META } from '@/data/tutorialStepMeta';
 import { closeAllOverlays } from '@/lib/overlayNavigation';
+import { TIMETABLE_OCR_IMPORTED_EVENT } from '@/lib/underlayReveal';
 import { saveGuestSessionState } from '@/lib/guestSession';
 import {
   initializeNativeAdMob,
@@ -39,7 +40,7 @@ type AppOverlaysHostProps = Record<string, any> & {
 };
 
 export function AppOverlaysHost(props: AppOverlaysHostProps) {
-  const { tutorialLiveActive, tutorialLiveStepIdx, activeChapter, tutorialCompletedSteps, doodleIdx, customPhotoUrl, isGuest, clearPendingRecovery, tutorialStepRef, setTutorialLiveStepIdx, switchChapter, recoverStepContext, setTutorialCompletedSteps, endTutorialTour, tutorialCompleteBanner, setTutorialCompleteBanner, courseSearchOpen, uni, faculty, activePlan, requireAuthGate, courseSearchQuery, courseSearchTargetCode, courseSearchTargetProfessor, courseCatalog, catalogAvailability, byokAiProvider, byokGeminiKey, sessionUserId, email, isAdminUser, showToast, setCourseSearchOpen, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setFocusMyPageSection, setShowMyPage, handleAddSingleCourse, setSearchTriggeredImportOpen, handleAddCourseReview, handleDeleteCourseReview, handleUpdateCourseTips, setLegalCenterState, searchTriggeredImportOpen, year, assignedCampus, plans, setCourseSearchQuery, handleReplaceActivePlanCourses, acJpUpgradeModalOpen, acJpUpgradeReason, setAcJpUpgradeModalOpen, setAcJpUpgradeReason, setEmail, setVerificationTier, setProvisionalStatus, setAcJpUpgradeDeadline, syncFromSupabase, showMyPage, guestAdmissionYear, handleChangeGuestProfileMeta, handleRequestRegisterFromGuest, verificationTier, provisionalStatus, provisionalReadOnly, openAcJpUpgradeModal, handleAdminChangeUni, nickname, exp, peerDriftPts, accountRoleMode, saveByokProvider, sharingDisplay, permPush, permStorage, permClipboard, permCamera, permMicrophone, permCalendar, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, syncStatusLabel, remoteSynced, blockedAuthors, handleCloseMyPage, handleOpenRankSheet, handleToggleAccountRoleMode, saveByokApiKey, rollRandomDoodle, handleSelectDoodle, handleUploadProfilePhoto, handleRemoveProfilePhoto, handleSaveNickname, focusMyPageSection, handleClearMyPageFocusSection, handleChangeFaculty, handleChangeYear, selectedCampus, campusData, mapRadiusMeters, sharingPending, handleToggleLocationSharing, changeSharing, handleTogglePush, handleToggleStorage, handleToggleClipboard, handleToggleCamera, handleToggleMicrophone, handleToggleCalendar, handleToggleFirstPeriodReminder, handleToggleAcademicNoticePush, handleToggleConveniencePushKind, aiLiveSimEnabled, handleToggleAiLiveSim, handleOpenLegalCenter, pendingSyncCount, handleExportBackup, handleImportBackup, handleClearBlockedAuthors, handleLogout, handleDeleteAccount, requestTutorialIntro, handleQrFriendAdded, showRankSheet, lastRankDelta, setShowRankSheet, showAttModal, setShowAttModal, showTutorial, suppressTutorialLockPopupRef, setShowTutorial, tourSnapshot, tutorialLiveRef, setTutorialLiveActive, setTutorialSeen, isGuestRef, maybeOpenPostTutorialGuestPopup, maybeOpenInitialSetup, showNotificationInbox, visibleNotifications, handleNotificationGroupInviteAccepted, handleMarkAllNotificationsRead, handleDeleteNotificationItem, handleClearAllNotifications, handleSelectNotificationItem, handleCloseNotificationInbox, legalCenterState, handleSubmitTakedownReport, scheduleNoticeDraft, setScheduleNoticeDraft, handleApplyScheduleNoticePayload, guestEntryPopup, setGuestEntryPopup, handleChooseAuthFromGuest, handleEnterGuest, handleContinueGuest, showInitialSetup, favoriteStations, favoriteLines, explicitCampusOverrideRef, setSelectedCampus, setFaculty, setYear, handleToggleFavoriteStation, handleToggleFavoriteLine, handleAddCustomTransitFavorite, handleReplaceTransitFavorites, setFirstPeriodReminder, setAcademicNoticePush, handleCompleteInitialSetup, authGate, setAuthGate, openAuthFromGuest, migrationConflict, chooseServerTimetable, chooseAddGuestAsSeparatePlan, foregroundPushBanner, setForegroundPushBanner, applyPushNavigation, splashPhase } = props;
+  const { tutorialLiveActive, tutorialLiveStepIdx, activeChapter, tutorialCompletedSteps, doodleIdx, customPhotoUrl, isGuest, clearPendingRecovery, tutorialStepRef, setTutorialLiveStepIdx, switchChapter, recoverStepContext, setTutorialCompletedSteps, endTutorialTour, tutorialCompleteBanner, setTutorialCompleteBanner, courseSearchOpen, uni, faculty, activePlan, requireAuthGate, courseSearchQuery, courseSearchTargetCode, courseSearchTargetProfessor, courseCatalog, catalogAvailability, byokAiProvider, byokGeminiKey, sessionUserId, email, isAdminUser, isMasterEmail, showToast, setCourseSearchOpen, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setFocusMyPageSection, setShowMyPage, handleAddSingleCourse, setSearchTriggeredImportOpen, handleAddCourseReview, handleDeleteCourseReview, handleUpdateCourseTips, setLegalCenterState, searchTriggeredImportOpen, year, assignedCampus, plans, setCourseSearchQuery, handleReplaceActivePlanCourses, acJpUpgradeModalOpen, acJpUpgradeReason, setAcJpUpgradeModalOpen, setAcJpUpgradeReason, setEmail, setVerificationTier, setProvisionalStatus, setAcJpUpgradeDeadline, syncFromSupabase, showMyPage, guestAdmissionYear, handleChangeGuestProfileMeta, handleRequestRegisterFromGuest, verificationTier, provisionalStatus, provisionalReadOnly, openAcJpUpgradeModal, handleAdminChangeUni, nickname, exp, peerDriftPts, accountRoleMode, saveByokProvider, sharingDisplay, permPush, permStorage, permClipboard, permCamera, permMicrophone, permCalendar, firstPeriodReminder, academicNoticePush, conveniencePushPrefs, syncStatusLabel, remoteSynced, blockedAuthors, handleCloseMyPage, handleOpenRankSheet, handleToggleAccountRoleMode, saveByokApiKey, rollRandomDoodle, handleSelectDoodle, handleUploadProfilePhoto, handleRemoveProfilePhoto, handleSaveNickname, focusMyPageSection, handleClearMyPageFocusSection, handleChangeFaculty, handleChangeYear, selectedCampus, campusData, mapRadiusMeters, sharingPending, handleToggleLocationSharing, changeSharing, handleTogglePush, handleToggleStorage, handleToggleClipboard, handleToggleCamera, handleToggleMicrophone, handleToggleCalendar, handleToggleFirstPeriodReminder, handleToggleAcademicNoticePush, handleToggleConveniencePushKind, aiLiveSimEnabled, handleToggleAiLiveSim, handleOpenLegalCenter, pendingSyncCount, handleExportBackup, handleImportBackup, handleClearBlockedAuthors, handleLogout, handleDeleteAccount, requestTutorialIntro, handleQrFriendAdded, showRankSheet, lastRankDelta, setShowRankSheet, showAttModal, setShowAttModal, showTutorial, suppressTutorialLockPopupRef, setShowTutorial, tourSnapshot, tutorialLiveRef, setTutorialLiveActive, setTutorialSeen, isGuestRef, maybeOpenPostTutorialGuestPopup, maybeOpenInitialSetup, showNotificationInbox, visibleNotifications, handleNotificationGroupInviteAccepted, handleMarkAllNotificationsRead, handleDeleteNotificationItem, handleClearAllNotifications, handleSelectNotificationItem, handleCloseNotificationInbox, legalCenterState, handleSubmitTakedownReport, scheduleNoticeDraft, setScheduleNoticeDraft, handleApplyScheduleNoticePayload, guestEntryPopup, setGuestEntryPopup, handleChooseAuthFromGuest, handleEnterGuest, handleContinueGuest, showInitialSetup, favoriteStations, favoriteLines, explicitCampusOverrideRef, setSelectedCampus, setFaculty, setYear, handleToggleFavoriteStation, handleToggleFavoriteLine, handleAddCustomTransitFavorite, handleReplaceTransitFavorites, setFirstPeriodReminder, setAcademicNoticePush, handleCompleteInitialSetup, authGate, setAuthGate, openAuthFromGuest, migrationConflict, chooseServerTimetable, chooseAddGuestAsSeparatePlan, foregroundPushBanner, setForegroundPushBanner, applyPushNavigation, splashPhase } = props;
   const { open, variant, initialSubStep } = guestEntryPopup;
   const { title, reasonText } = authGate;
   const { onboarded } = props;
@@ -64,7 +65,7 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
                 const chapterChanged = targetChap !== activeChapter;
                 tutorialStepRef.current = prevIdx;
                 setTutorialLiveStepIdx(prevIdx);
-                closeAllOverlays();
+                closeAllOverlays({ excludeTags: ['tutorial-hud'] });
                 switchChapter(targetChap, 360);
                 if (targetStep?.needsRecovery && typeof window !== 'undefined') {
                   recoverStepContext(targetStep.id, { delayMs: chapterChanged ? 380 : 0 });
@@ -73,7 +74,13 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
               onMarkStepCompleted={(stepId) => {
                 setTutorialCompletedSteps((prev) => (prev.includes(stepId) ? prev : [...prev, stepId]));
               }}
-              onRecoverStepContext={(stepId, targetId) => recoverStepContext(stepId, { targetId })}
+              onRecoverStepContext={(stepId, targetId) => {
+                if (stepId === 'course_search' && targetId === 'tutorial-course-card') {
+                  setCourseSearchOpen(true);
+                  return;
+                }
+                recoverStepContext(stepId, { targetId });
+              }}
               onCompleteStepAndNext={() => {
                 clearPendingRecovery();
                 const metaList = isGuest ? GUEST_TUTORIAL_STEP_META : INTERACTIVE_TUTORIAL_STEP_META;
@@ -90,7 +97,7 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
                     Boolean(curStep?.keepOverlayOnAdvance) &&
                     nextStep?.chapterIdx === curStep?.chapterIdx;
                   if (!shouldKeepOverlay) {
-                    closeAllOverlays();
+                    closeAllOverlays({ excludeTags: ['tutorial-hud'] });
                   }
                   tutorialStepRef.current = nextIdx;
                   setTutorialLiveStepIdx(nextIdx);
@@ -135,6 +142,7 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
           currentUserId={sessionUserId}
           userEmail={email}
           isAdminUser={isAdminUser}
+          isMasterUser={Boolean(isMasterEmail)}
           onToast={showToast}
           onClose={() => {
             setCourseSearchOpen(false);
@@ -178,6 +186,11 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
             setCourseSearchTargetCode(null);
             setCourseSearchOpen(true);
           }}
+          onImportComplete={() => {
+            if (activeChapter === 1 && typeof window !== 'undefined') {
+              window.dispatchEvent(new Event(TIMETABLE_OCR_IMPORTED_EVENT));
+            }
+          }}
           onClose={() => setSearchTriggeredImportOpen(false)}
           onApplyCourses={async (imported, matchedCatalogItems) => {
             const saved = await handleReplaceActivePlanCourses(imported, matchedCatalogItems);
@@ -216,9 +229,9 @@ export function AppOverlaysHost(props: AppOverlaysHostProps) {
           onChangeGuestProfileMeta={handleChangeGuestProfileMeta}
           onRequestRegisterFromGuest={handleRequestRegisterFromGuest}
           isAdminUser={!isGuest && isAdminUser}
-          verificationTier={verificationTier}
-          provisionalStatus={provisionalStatus}
-          provisionalReadOnly={provisionalReadOnly}
+          verificationTier={isMasterEmail ? 'verified_student' : verificationTier}
+          provisionalStatus={isMasterEmail ? 'approved' : provisionalStatus}
+          provisionalReadOnly={isMasterEmail ? false : provisionalReadOnly}
           onOpenAcJpUpgrade={openAcJpUpgradeModal}
           onAdminChangeUni={!isGuest && isAdminUser ? handleAdminChangeUni : undefined}
           nickname={nickname}

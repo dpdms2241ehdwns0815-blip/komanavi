@@ -182,7 +182,7 @@ export function PasswordResetModal({
                           setForgotPwCode('');
                           setForgotPwError(null);
                         }}
-                        className="min-h-[36px] inline-flex items-center text-[12px] font-bold underline underline-offset-2 text-[var(--kn-status-success)] kn-press"
+                        className="text-[11px] font-bold underline underline-offset-2 text-[var(--kn-status-success)] kn-press"
                       >
                         メールアドレスを変更
                       </button>
@@ -190,7 +190,7 @@ export function PasswordResetModal({
                         type="button"
                         disabled={forgotPwSending || forgotPwResendLeft > 0 || (isTurnstileConfigured() && !forgotPwTurnstileToken)}
                         onClick={() => void triggerSendPasswordResetCode()}
-                        className="min-h-[36px] inline-flex items-center text-[12px] font-bold font-num tabular-nums underline underline-offset-2 text-[var(--kn-status-success)] disabled:opacity-50 kn-press"
+                        className="text-[11px] font-bold font-num tabular-nums underline underline-offset-2 text-[var(--kn-status-success)] disabled:opacity-50 kn-press"
                       >
                         {forgotPwSending
                           ? '送信中...'
@@ -221,7 +221,7 @@ export function PasswordResetModal({
                       <button
                         type="button"
                         onClick={() => void tryClipboardAutoPaste('reset')}
-                        className="min-h-[36px] px-3 py-1 kn-btn-secondary !rounded-full !text-[12px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 kn-press"
+                        className="px-2.5 py-1 kn-btn-secondary !rounded-full !text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 kn-press"
                       >
                         <AppIcon name="clipboard" className="w-3.5 h-3.5" />
                         <span>貼り付け</span>

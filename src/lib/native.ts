@@ -1,5 +1,6 @@
 
 
+import { showAppToast } from '@/lib/appToast';
 import { App } from '@capacitor/app';
 import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -277,7 +278,8 @@ export function exportTimetableIcs(uniName: string, courses: TimetableCourse[], 
     content: lines.join('\r\n'),
     filename: 'komanavi-timetable.ics',
     mimeType: 'text/calendar;charset=utf-8',
-    showNativeToast: true,
+  }).then((saved) => {
+    showAppToast(saved ? '時間割ファイルを保存しました' : '時間割ファイルを保存できませんでした');
   });
 }
 

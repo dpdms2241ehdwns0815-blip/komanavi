@@ -24,6 +24,7 @@ interface ImageEditorCropStageProps {
   naturalWidth: number;
   naturalHeight: number;
   rotationDeg: 0 | 90 | 180 | 270;
+  rotationPending?: boolean;
   crop: NormalizedCropRect;
   aspect: ImageAspectPreset;
   allowAspectPresets: ImageAspectPreset[];
@@ -54,6 +55,7 @@ export function ImageEditorCropStage({
   imageUrl,
   naturalWidth,
   naturalHeight,
+  rotationPending = false,
   crop,
   aspect,
   allowAspectPresets,
@@ -71,6 +73,7 @@ export function ImageEditorCropStage({
 }: Omit<ImageEditorCropStageProps, 'rotationDeg'> & { rotationDeg?: 0 | 90 | 180 | 270 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const decodedImgCacheRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 312, h: 400 });
   const dragRef = useRef<{
     pointerId: number;
@@ -112,10 +115,10 @@ export function ImageEditorCropStage({
   // Paint full rotated image + existing annotations onto preview canvas so crop matches final output
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !imageUrl) return;
+    if (!canvas || !imageUrl || rotationPending) return;
     let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
+
+    const paint = (img: HTMLImageElement) => {
       if (cancelled || !canvasRef.current) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = Math.max(1, Math.round(displayW * dpr));
@@ -125,38 +128,58 @@ export function ImageEditorCropStage({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = cw;
-      srcCanvas.height = ch;
-      const sCtx = srcCanvas.getContext('2d');
-      if (sCtx) {
-        sCtx.drawImage(img, 0, 0, cw, ch);
-        ctx.clearRect(0, 0, cw, ch);
-        ctx.drawImage(srcCanvas, 0, 0);
-        paintAnnotationsOnCanvas({
-          ctx,
-          sourceCanvas: srcCanvas,
-          crop: FULL_CROP_RECT,
-          outW: cw,
-          outH: ch,
-          strokes,
-          mosaics,
-          texts,
-          stickers,
-        });
-        srcCanvas.width = 0;
-        srcCanvas.height = 0;
-      } else {
-        ctx.drawImage(img, 0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      const hasAnyAnnotations =
+        strokes.length > 0 || mosaics.length > 0 || texts.length > 0 || stickers.length > 0;
+      if (!hasAnyAnnotations) return;
+
+      let mosaicSource: HTMLCanvasElement = canvas;
+      if (mosaics.length > 0) {
+        mosaicSource = document.createElement('canvas');
+        mosaicSource.width = cw;
+        mosaicSource.height = ch;
+        const sCtx = mosaicSource.getContext('2d');
+        sCtx?.drawImage(canvas, 0, 0);
+      }
+      paintAnnotationsOnCanvas({
+        ctx,
+        sourceCanvas: mosaicSource,
+        crop: FULL_CROP_RECT,
+        outW: cw,
+        outH: ch,
+        strokes,
+        mosaics,
+        texts,
+        stickers,
+      });
+      if (mosaicSource !== canvas) {
+        mosaicSource.width = 0;
+        mosaicSource.height = 0;
       }
     };
-    img.src = imageUrl;
+
+    const cached = decodedImgCacheRef.current;
+    if (cached && cached.url === imageUrl && cached.img.complete && cached.img.naturalWidth > 0) {
+      paint(cached.img);
+    } else {
+      const img = new Image();
+      img.onload = () => {
+        decodedImgCacheRef.current = { url: imageUrl, img };
+        paint(img);
+      };
+      img.src = imageUrl;
+    }
     return () => {
       cancelled = true;
     };
-  }, [imageUrl, displayW, displayH, strokes, mosaics, texts, stickers]);
+  }, [imageUrl, rotationPending, displayW, displayH, strokes, mosaics, texts, stickers]);
 
   const startDrag = (handle: CropHandle, e: React.PointerEvent) => {
+    if (rotationPending) return;
     e.preventDefault();
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -458,9 +481,10 @@ export function ImageEditorCropStage({
 
           <button
             type="button"
+            disabled={rotationPending}
             onClick={onApply}
             aria-label="適用"
-            className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-colors smooth-tap shrink-0"
+            className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/10 disabled:opacity-40 transition-colors smooth-tap shrink-0"
           >
             <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12.5l4.5 4.5L19 7.5" />

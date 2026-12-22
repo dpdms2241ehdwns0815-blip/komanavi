@@ -5,7 +5,15 @@ import {
 } from '@/lib/boardPostMeta';
 import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
 import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
-import type { PostComment, PostItem } from '@/types/komanavi';
+import type { OfficialBadgeLabel, PostComment, PostItem } from '@/types/komanavi';
+
+const VALID_OFFICIAL_BADGES = new Set<OfficialBadgeLabel>(['公式ガイド', '学校紹介', '運営お知らせ']);
+
+export function normalizeOfficialBadge(raw?: string | null): OfficialBadgeLabel | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim() as OfficialBadgeLabel;
+  return VALID_OFFICIAL_BADGES.has(trimmed) ? trimmed : undefined;
+}
 
 export interface MaskedPostRowInput {
   id: string;
@@ -27,6 +35,10 @@ export interface MaskedPostRowInput {
   like_count?: number | null;
   report_count?: number | null;
   is_blinded?: boolean | null;
+  is_official?: boolean | null;
+  official_badge?: string | null;
+  hot_pinned?: boolean | null;
+  hot_pin_until?: string | null;
   created_at: string;
 }
 
@@ -115,6 +127,7 @@ export function mapMaskedCommentRow(params: {
   return {
     id: row.id,
     author,
+    ...(safeAuthorId ? { authorId: safeAuthorId } : {}),
     ...(isAnon ? {} : { authorRankBadge: rankBadge }),
     ...(isOp ? { isOp: true } : {}),
     isMine,
@@ -150,24 +163,36 @@ export function mapMaskedPostRow(params: {
     includeRankInAnonAuthor,
   } = params;
 
-  const isAnon = Boolean(row.is_anonymous);
-  const safeAuthorId = isAnon ? null : row.author_id ?? null;
+  const isOfficial = Boolean(row.is_official);
+  const officialBadge = isOfficial ? (normalizeOfficialBadge(row.official_badge) ?? '公式ガイド') : undefined;
+  const hotPinned = Boolean(row.hot_pinned);
+  const hotPinUntil = typeof row.hot_pin_until === 'string' ? row.hot_pin_until : null;
+
+  const isAnon = isOfficial ? false : Boolean(row.is_anonymous);
+  const safeAuthorId = isAnon || isOfficial ? null : row.author_id ?? null;
   const lookup = safeAuthorId ? authorMap?.get(safeAuthorId) : undefined;
-  const exp = isAnon ? 0 : row.author_exp_points ?? lookup?.exp ?? 0;
+  const exp = isAnon || isOfficial ? 0 : row.author_exp_points ?? lookup?.exp ?? 0;
   const rank = getRankForExp(exp);
   const rankBadge = `Lv.${rank.lv} ${rank.label}`;
 
-  const isMine =
-    typeof row.is_mine === 'boolean'
+  const isMine = isOfficial
+    ? false
+    : typeof row.is_mine === 'boolean'
       ? row.is_mine
       : Boolean(currentUserId && row.author_id && row.author_id === currentUserId);
-  const safeNickname = isAnon ? null : lookup?.nickname ?? row.author_nickname ?? '在学生';
+  const safeNickname = isOfficial
+    ? 'コマナビ'
+    : isAnon
+      ? null
+      : lookup?.nickname ?? row.author_nickname ?? '在学生';
 
-  const author = isAnon
-    ? '匿名'
-    : includeRankInAnonAuthor
-      ? `${safeNickname} · Lv.${rank.lv}`
-      : safeNickname || '在学生';
+  const author = isOfficial
+    ? 'コマナビ'
+    : isAnon
+      ? '匿名'
+      : includeRankInAnonAuthor
+        ? `${safeNickname} · Lv.${rank.lv}`
+        : safeNickname || '在学生';
 
   const minutesAgo = Math.max(0, Math.floor((Date.now() - new Date(row.created_at).getTime()) / 60_000));
   const images = normalizeBoardPostImages(row.images);
@@ -189,7 +214,9 @@ export function mapMaskedPostRow(params: {
     board: boardName,
     author,
     ...(safeAuthorId ? { authorId: safeAuthorId } : {}),
-    ...(isAnon ? {} : { authorRankBadge: rankBadge }),
+    ...(isAnon || isOfficial ? {} : { authorRankBadge: rankBadge }),
+    ...(isOfficial ? { isOfficial: true, officialBadge } : {}),
+    ...(hotPinned ? { hotPinned: true, hotPinUntil } : {}),
     anon: isAnon,
     isMine,
     time: formatTime(row.created_at),

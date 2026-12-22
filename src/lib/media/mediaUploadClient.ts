@@ -75,8 +75,133 @@ const privateChatInFlight = new Map<string, Promise<string | null>>();
 const privateChatProgressListeners = new Map<string, Set<(pct: number) => void>>();
 const missingPrivateThumbKeys = new Set<string>();
 const expiredPrivateChatKeys = new Set<string>();
+const CHAT_MEDIA_STATUS_SESSION_KEY = 'komanavi_chat_media_status_v1';
+const MAX_PERSISTED_STATUS_KEYS = 300;
+let statusHydratedForUser: string | null = null;
+const MAX_CONCURRENT_PRIVATE_FETCHES = 4;
+let activePrivateFetches = 0;
+const privateFetchQueue: Array<() => void> = [];
+let cachedSessionPromise: Promise<{ token: string; userId: string | null } | null> | null = null;
+let cachedSessionResolvedAt = 0;
 let lastKnownChatUserId: string | null = null;
 let privateChatCacheEpoch = 0;
+
+function deriveOriginalFromThumbKey(thumbKey: string): string | null {
+  if (!isThumbObjectKey(thumbKey)) return null;
+  const replaced = thumbKey.replace(/(_thumb|-thumb)(\.[a-z0-9]+)$/i, '$2');
+  return replaced !== thumbKey ? replaced : null;
+}
+
+function hydrateChatMediaStatusOnce(userId?: string | null): void {
+  if (!userId || typeof window === 'undefined' || statusHydratedForUser === userId) return;
+  statusHydratedForUser = userId;
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_MEDIA_STATUS_SESSION_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      userId?: string;
+      expired?: string[];
+      missingThumbs?: string[];
+    };
+    if (parsed?.userId !== userId) return;
+    if (Array.isArray(parsed.expired)) {
+      for (const k of parsed.expired.slice(-MAX_PERSISTED_STATUS_KEYS)) {
+        if (typeof k === 'string' && k) expiredPrivateChatKeys.add(k);
+      }
+    }
+    if (Array.isArray(parsed.missingThumbs)) {
+      for (const k of parsed.missingThumbs.slice(-MAX_PERSISTED_STATUS_KEYS)) {
+        if (typeof k === 'string' && k) missingPrivateThumbKeys.add(k);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+}
+
+function persistChatMediaStatus(userId?: string | null): void {
+  if (!userId || typeof window === 'undefined') return;
+  try {
+    const payload = {
+      userId,
+      expired: Array.from(expiredPrivateChatKeys).slice(-MAX_PERSISTED_STATUS_KEYS),
+      missingThumbs: Array.from(missingPrivateThumbKeys).slice(-MAX_PERSISTED_STATUS_KEYS),
+    };
+    window.sessionStorage.setItem(CHAT_MEDIA_STATUS_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function runWithPrivateFetchSlot<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      activePrivateFetches += 1;
+      void fn().then(resolve, reject).finally(() => {
+        activePrivateFetches = Math.max(0, activePrivateFetches - 1);
+        const next = privateFetchQueue.shift();
+        if (next) next();
+      });
+    };
+    if (activePrivateFetches < MAX_CONCURRENT_PRIVATE_FETCHES) {
+      start();
+    } else {
+      privateFetchQueue.push(start);
+    }
+  });
+}
+
+function getSharedSupabaseSessionInfo(): Promise<{ token: string; userId: string | null } | null> {
+  const now = Date.now();
+  if (cachedSessionPromise && now - cachedSessionResolvedAt < 4_000) {
+    return cachedSessionPromise;
+  }
+  cachedSessionResolvedAt = now;
+  const p = getSupabaseSessionInfo().then((info) => {
+    if (!info && cachedSessionPromise === p) {
+      cachedSessionPromise = null;
+      cachedSessionResolvedAt = 0;
+    }
+    return info;
+  }).catch(() => {
+    if (cachedSessionPromise === p) {
+      cachedSessionPromise = null;
+      cachedSessionResolvedAt = 0;
+    }
+    return null;
+  });
+  cachedSessionPromise = p;
+  return p;
+}
+
+function touchPrivateChatMemoryCache(key: string): string | null {
+  const hit = privateChatBlobCache.get(key);
+  if (!hit) return null;
+  privateChatBlobCache.delete(key);
+  privateChatBlobCache.set(key, hit);
+  return hit;
+}
+
+export function invalidatePrivateChatMediaUrl(keyOrRef?: string | null): void {
+  if (!keyOrRef) return;
+  const objectKey = normalizePrivateChatObjectKey(keyOrRef);
+  const candidates = objectKey
+    ? [objectKey, deriveChatThumbObjectKey(objectKey)].filter((k): k is string => Boolean(k))
+    : [keyOrRef, `${SUPABASE_CHAT_KEY_PREFIX}${keyOrRef}`];
+  for (const key of candidates) {
+    const existing = privateChatBlobCache.get(key);
+    if (existing) {
+      privateChatBlobCache.delete(key);
+      if (existing.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(existing);
+        } catch {
+          // Ignore revoke failure
+        }
+      }
+    }
+  }
+}
 
 function notifyPrivateChatProgress(objectKey: string, pct: number): void {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
@@ -92,7 +217,17 @@ function notifyPrivateChatProgress(objectKey: string, pct: number): void {
 }
 
 function storeInPrivateChatMemoryCache(objectKey: string, objUrl: string): void {
-  if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
+  const existing = privateChatBlobCache.get(objectKey);
+  if (existing) {
+    privateChatBlobCache.delete(objectKey);
+    if (existing !== objUrl && existing.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(existing);
+      } catch {
+        // Ignore revoke failures
+      }
+    }
+  } else if (privateChatBlobCache.size >= MAX_PRIVATE_CHAT_BLOB_CACHE) {
     const oldest = privateChatBlobCache.entries().next().value;
     if (oldest) {
       privateChatBlobCache.delete(oldest[0]);
@@ -117,6 +252,10 @@ export function isPrivateChatMediaExpired(rawRef?: string | null): boolean {
 export function clearPrivateChatMediaUrlCache(): void {
   privateChatCacheEpoch += 1;
   lastKnownChatUserId = null;
+  statusHydratedForUser = null;
+  cachedSessionPromise = null;
+  cachedSessionResolvedAt = 0;
+  privateFetchQueue.length = 0;
   missingPrivateThumbKeys.clear();
   expiredPrivateChatKeys.clear();
   for (const url of privateChatBlobCache.values()) {
@@ -127,6 +266,7 @@ export function clearPrivateChatMediaUrlCache(): void {
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.removeItem('komanavi_sb_signed_v1');
+      window.sessionStorage.removeItem(CHAT_MEDIA_STATUS_SESSION_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -171,20 +311,20 @@ export function getCachedPrivateChatMediaUrlSync(
 ): string | null {
   if (!keyOrRef) return null;
   if (keyOrRef.startsWith(SUPABASE_CHAT_KEY_PREFIX)) {
-    return privateChatBlobCache.get(keyOrRef) ?? null;
+    return touchPrivateChatMemoryCache(keyOrRef);
   }
   const objectKey = normalizePrivateChatObjectKey(keyOrRef);
   if (!objectKey) {
-    return privateChatBlobCache.get(`${SUPABASE_CHAT_KEY_PREFIX}${keyOrRef}`) ?? null;
+    return touchPrivateChatMemoryCache(`${SUPABASE_CHAT_KEY_PREFIX}${keyOrRef}`);
   }
   if (options?.preferThumb) {
     const thumbKey = deriveChatThumbObjectKey(objectKey);
     if (thumbKey) {
-      const thumbHit = privateChatBlobCache.get(thumbKey);
+      const thumbHit = touchPrivateChatMemoryCache(thumbKey);
       if (thumbHit) return thumbHit;
     }
   }
-  return privateChatBlobCache.get(objectKey) ?? null;
+  return touchPrivateChatMemoryCache(objectKey);
 }
 
 export async function getCachedSupabaseChatMediaUrlDisk(
@@ -431,7 +571,7 @@ async function fetchPrivateChatObjectKey(
       }
     }
 
-    const session = await getSupabaseSessionInfo();
+    const session = await getSharedSupabaseSessionInfo();
     if (!session || epoch !== privateChatCacheEpoch) return null;
     if (session.userId) lastKnownChatUserId = session.userId;
 
@@ -446,20 +586,49 @@ async function fetchPrivateChatObjectKey(
       }
     }
 
+    const fetchController = typeof AbortController === 'function' ? new AbortController() : null;
+    const fetchTimer =
+      fetchController && typeof setTimeout === 'function'
+        ? setTimeout(() => fetchController.abort(), 12_000)
+        : undefined;
     try {
-      notifyPrivateChatProgress(objectKey, 18);
-      const resp = await fetch(`${MEDIA_API_BASE}/media/chat/${encodeURIComponent(objectKey)}`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${session.token}` },
-        cache: 'no-store',
+      const usePostProxy = process.env.NEXT_PUBLIC_MEDIA_CHAT_POST_PROXY === '1';
+      const resp = await runWithPrivateFetchSlot(async () => {
+        if (epoch !== privateChatCacheEpoch) return null;
+        notifyPrivateChatProgress(objectKey, 18);
+        if (usePostProxy) {
+          return fetch(`${MEDIA_API_BASE}/media/chat`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${session.token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ key: objectKey }),
+            cache: 'no-store',
+            ...(fetchController ? { signal: fetchController.signal } : {}),
+          });
+        }
+        return fetch(`${MEDIA_API_BASE}/media/chat/${encodeURIComponent(objectKey)}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${session.token}` },
+          cache: 'no-store',
+          ...(fetchController ? { signal: fetchController.signal } : {}),
+        });
       });
+      if (!resp) return null;
       if (!resp.ok || epoch !== privateChatCacheEpoch) {
         if (resp.status === 404) {
           if (isThumbObjectKey(objectKey)) {
             missingPrivateThumbKeys.add(objectKey);
+            const origMissing = resp.headers?.get?.('x-media-original-missing') === '1';
+            if (origMissing) {
+              const origKey = deriveOriginalFromThumbKey(objectKey);
+              if (origKey) expiredPrivateChatKeys.add(origKey);
+            }
           } else {
             expiredPrivateChatKeys.add(objectKey);
           }
+          persistChatMediaStatus(session.userId);
         }
         return null;
       }
@@ -518,6 +687,8 @@ async function fetchPrivateChatObjectKey(
       return objUrl;
     } catch {
       return null;
+    } finally {
+      if (fetchTimer !== undefined && typeof clearTimeout === 'function') clearTimeout(fetchTimer);
     }
   })();
 
@@ -548,7 +719,12 @@ export async function resolvePrivateChatMediaUrl(
   options?: { preferThumb?: boolean; userId?: string | null; onProgress?: (pct: number) => void }
 ): Promise<string | null> {
   if (!keyOrRef) return null;
-  if (options?.userId) lastKnownChatUserId = options.userId;
+  if (options?.userId) {
+    lastKnownChatUserId = options.userId;
+    hydrateChatMediaStatusOnce(options.userId);
+  } else if (lastKnownChatUserId) {
+    hydrateChatMediaStatusOnce(lastKnownChatUserId);
+  }
   const isR2Ref = keyOrRef.startsWith(R2_CHAT_KEY_PREFIX) || keyOrRef.startsWith('chat/');
   if (!isR2Ref || !isMediaWorkerConfigured()) return null;
 
@@ -556,8 +732,18 @@ export async function resolvePrivateChatMediaUrl(
     ? keyOrRef.slice(R2_CHAT_KEY_PREFIX.length)
     : keyOrRef;
 
+  if (expiredPrivateChatKeys.has(objectKey)) {
+    return null;
+  }
+
   if (options?.preferThumb) {
     const thumbKey = deriveChatThumbObjectKey(objectKey);
+    if (thumbKey) {
+      const cachedThumb = touchPrivateChatMemoryCache(thumbKey);
+      if (cachedThumb) return cachedThumb;
+    }
+    const cachedOriginal = touchPrivateChatMemoryCache(objectKey);
+    if (cachedOriginal) return cachedOriginal;
     if (thumbKey && !missingPrivateThumbKeys.has(thumbKey)) {
       const thumbUrl = await fetchPrivateChatObjectKey(thumbKey, {
         persistThumb: true,

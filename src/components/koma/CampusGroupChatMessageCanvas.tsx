@@ -1,12 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import type { CampusOpenChatMessage, CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaAvatarPeerHint } from '@/components/koma/komaShared';
-import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
+import { evaluateChatScrollEvent } from '@/lib/chatScrollPin';
 
-type ChatRoomViewKey = 'AppIcon' | 'CHAT_DISPATCH_PHASE_PCT' | 'CachedNativeImg' | 'ChatFloatingDatePill' | 'ChatInlineDateDivider' | 'ChatSentPhotoThumb' | 'ChatUploadingPhotoBubble' | 'GroupAvatarTile' | 'ModalPortal' | 'OPEN_CHAT_QUICK_REACTIONS' | 'OPEN_CHAT_WAVE_BARS' | 'OpenChatComposer' | 'UserAvatar' | 'actionError' | 'activeRoom' | 'activeRoomPeerHints' | 'activeRoomSortedMessages' | 'activeRoomWallpaper' | 'blockedUserSet' | 'chatDrawerAsideRef' | 'chatDrawerBackdropRef' | 'chatDrawerOpen' | 'chatDrawerSettingsRef' | 'chatEndRef' | 'chatError' | 'chatNowMs' | 'chatScrollRef' | 'chatSearchOpen' | 'chatSearchQuery' | 'chatSwipeRef' | 'chatToolDrag' | 'chatToolModal' | 'chatToolSheet' | 'computeMessageClusters' | 'currentRemoteRoomId' | 'drawerSwipeRef' | 'expandedChatParticipantsRoomId' | 'floatingDateLabel' | 'floatingDateVisible' | 'formatChatBubbleTime' | 'formatChatDateDividerLabel' | 'formatFileSizeLabel' | 'getChatDateBucketKey' | 'getChatMediaSignedUrl' | 'getOpenChatReplyPreview' | 'getStandaloneEmojiSizeClass' | 'handleChatScroll' | 'handleChatTouchMove' | 'handleCreatePoll' | 'handleCreateScheduleOrLightning' | 'handleDirectJoin' | 'handleLeaveRoom' | 'handleRateManner' | 'handleRetryOpenChatMessage' | 'handleSaveManagerSettings' | 'handleSendOpenChat' | 'handleSendOpenChatAttachment' | 'handleToggleJoinSchedule' | 'handleUpdateRoomCover' | 'handleVotePoll' | 'hapticLight' | 'isAndroidNativeApp' | 'isClubManager' | 'isDirectPlayableMediaUrl' | 'isGroupAutoArchived' | 'isOpenChatNearBottom' | 'isOpenChatNearBottomRef' | 'isStandaloneEmojiMessage' | 'jumpOpenChatSearchMatch' | 'mutedGroupRoomIds' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'onBlockUser' | 'onOpenMemberProfile' | 'onShareToFeed' | 'onToast' | 'openChatAudioElRef' | 'openChatComposerFocusRef' | 'openChatContextMenuMsgId' | 'openChatEffectiveLimit' | 'openChatHighlightedMsgId' | 'openChatLocallyBlockedIds' | 'openChatLongPressTimerRef' | 'openChatLongPressTriggeredRef' | 'openChatMediaFailedMap' | 'openChatMediaProgressMap' | 'openChatMeetupPin' | 'openChatMsgRefs' | 'openChatNewCount' | 'openChatPlayingVoiceId' | 'openChatPrependAnchorRef' | 'openChatProgrammaticScrollUntilRef' | 'openChatRecordSec' | 'openChatRecording' | 'openChatReplyTarget' | 'openChatSearchIdx' | 'openChatSearchMatchIds' | 'openChatSearchMatchSet' | 'openChatSendTypingRef' | 'openChatTapRef' | 'openChatTypingPeer' | 'openChatUploadingPhotos' | 'openChatUserScrolledUpRef' | 'openChatViewerMedia' | 'openChatVoiceSpeed' | 'openImagePreview' | 'openOpenChatMediaBubble' | 'parseMeetupText' | 'pinOpenChatMessageAsAnnouncement' | 'pinnedGroupRoomIds' | 'pinnedOpenChatMsgIdsRef' | 'practice' | 'remoteUserId' | 'replySwipe' | 'requestShareGroupInvite' | 'resolveCampusMemberAvatar' | 'resolveChatMediaDisplayUrl' | 'resolvedOpenChatMediaMap' | 'retryOpenChatMediaRef' | 'roomCoverUploading' | 'roomWallpaperInputRef' | 'saveMediaUrlFile' | 'saving' | 'scrollOpenChatToBottom' | 'scrollToOpenChatMessage' | 'setActiveRoomId' | 'setActiveRoomWallpaper' | 'setChatDrawerOpen' | 'setChatSearchOpen' | 'setChatSearchQuery' | 'setChatToolModal' | 'setDetailRoomId' | 'setExpandedChatParticipantsRoomId' | 'setIsOpenChatNearBottom' | 'setManagerRoomId' | 'setOpenChatContextMenuMsgId' | 'setOpenChatLocallyBlockedIds' | 'setOpenChatMeetupPin' | 'setOpenChatNewCount' | 'setOpenChatReplyTarget' | 'setOpenChatUploadingPhotos' | 'setOpenChatViewerMedia' | 'setOpenChatVisibleLimit' | 'setOpenChatVoiceSpeed' | 'setPendingConfirm' | 'setShowMannerPicker' | 'setTgAttachTab' | 'setToolNoticeDraft' | 'setToolPollOpts' | 'setToolPollQ' | 'setToolSchDay' | 'setToolSchLoc' | 'setToolSchMax' | 'setToolSchMonth' | 'setToolSchTime' | 'setToolSchTitle' | 'setToolSchWeekday' | 'showMannerPicker' | 'startOpenChatVoiceRecording' | 'stopOpenChatVoiceRecording' | 'tgAttachTab' | 'toggleGroupMute' | 'toggleGroupPin' | 'toggleOpenChatReaction' | 'toggleOpenChatVoicePlay' | 'toolNoticeDraft' | 'toolPollOpts' | 'toolPollQ' | 'toolSchDay' | 'toolSchLoc' | 'toolSchMax' | 'toolSchMonth' | 'toolSchTime' | 'toolSchTitle' | 'toolSchWeekday' | 'uni' | 'userId' | 'wallpaperScope';
+type ChatRoomViewKey = 'AppIcon' | 'CHAT_DISPATCH_PHASE_PCT' | 'CachedNativeImg' | 'ChatFloatingDatePill' | 'ChatInlineDateDivider' | 'ChatSentPhotoThumb' | 'ChatUploadingPhotoBubble' | 'GroupAvatarTile' | 'ModalPortal' | 'OPEN_CHAT_QUICK_REACTIONS' | 'OPEN_CHAT_WAVE_BARS' | 'OpenChatComposer' | 'UserAvatar' | 'actionError' | 'activeRoom' | 'activeRoomPeerHints' | 'activeRoomSortedMessages' | 'activeRoomWallpaper' | 'blockedUserSet' | 'chatDrawerAsideRef' | 'chatDrawerBackdropRef' | 'chatDrawerOpen' | 'chatDrawerSettingsRef' | 'chatEndRef' | 'chatError' | 'chatNowMs' | 'chatScrollRef' | 'chatSearchOpen' | 'chatSearchQuery' | 'chatSwipeRef' | 'chatToolDrag' | 'chatToolModal' | 'chatToolSheet' | 'computeMessageClusters' | 'currentRemoteRoomId' | 'drawerSwipeRef' | 'expandedChatParticipantsRoomId' | 'floatingDateLabel' | 'floatingDateVisible' | 'formatChatBubbleTime' | 'formatChatDateDividerLabel' | 'formatFileSizeLabel' | 'getChatDateBucketKey' | 'getChatMediaSignedUrl' | 'getOpenChatReplyPreview' | 'getStandaloneEmojiSizeClass' | 'handleChatScroll' | 'handleChatTouchMove' | 'handleCreatePoll' | 'handleCreateScheduleOrLightning' | 'handleDirectJoin' | 'handleLeaveRoom' | 'handleRateManner' | 'handleRetryOpenChatMessage' | 'handleSaveManagerSettings' | 'handleSendOpenChat' | 'handleSendOpenChatAttachment' | 'handleToggleJoinSchedule' | 'handleUnsendOpenChatMessage' | 'handleUpdateRoomCover' | 'handleVotePoll' | 'hapticLight' | 'isAndroidNativeApp' | 'isClubManager' | 'isDirectPlayableMediaUrl' | 'isGroupAutoArchived' | 'isOpenChatNearBottom' | 'isOpenChatNearBottomRef' | 'isStandaloneEmojiMessage' | 'jumpOpenChatSearchMatch' | 'mutedGroupRoomIds' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'onBlockUser' | 'onOpenMemberProfile' | 'onShareToFeed' | 'onToast' | 'openChatAudioElRef' | 'openChatComposerFocusRef' | 'openChatContextMenuMsgId' | 'openChatEffectiveLimit' | 'openChatEntryPinToBottomRef' | 'openChatHighlightedMsgId' | 'openChatLastUserScrollGestureAtRef' | 'openChatLocallyBlockedIds' | 'openChatLongPressTimerRef' | 'openChatLongPressTriggeredRef' | 'openChatMediaFailedMap' | 'openChatMediaProgressMap' | 'openChatMeetupPin' | 'openChatMsgRefs' | 'openChatNewCount' | 'openChatPlayingVoiceId' | 'openChatPrependAnchorRef' | 'openChatProgrammaticScrollUntilRef' | 'openChatRecordSec' | 'openChatRecording' | 'openChatReplyTarget' | 'openChatSearchIdx' | 'openChatSearchMatchIds' | 'openChatSearchMatchSet' | 'openChatSendTypingRef' | 'openChatTapRef' | 'openChatTouchStartYRef' | 'openChatTypingPeer' | 'openChatUploadingPhotos' | 'openChatUserScrolledUpRef' | 'openChatUserTouchActiveRef' | 'openChatViewerMedia' | 'openChatVoiceSpeed' | 'openImagePreview' | 'openOpenChatMediaBubble' | 'parseMeetupText' | 'pinOpenChatMessageAsAnnouncement' | 'pinnedGroupRoomIds' | 'pinnedOpenChatMsgIdsRef' | 'practice' | 'remoteUserId' | 'repinOpenChatBottomIfPinned' | 'replySwipe' | 'requestShareGroupInvite' | 'resolveCampusMemberAvatar' | 'resolveChatMediaDisplayUrl' | 'resolvedOpenChatMediaMap' | 'retryOpenChatMediaRef' | 'roomCoverUploading' | 'roomWallpaperInputRef' | 'saveMediaUrlFile' | 'saving' | 'scrollOpenChatToBottom' | 'scrollToOpenChatMessage' | 'setActionError' | 'setActiveRoomId' | 'setActiveRoomWallpaper' | 'setChatDrawerOpen' | 'setChatError' | 'setChatSearchOpen' | 'setChatSearchQuery' | 'setChatToolModal' | 'setDetailRoomId' | 'setExpandedChatParticipantsRoomId' | 'setIsOpenChatNearBottom' | 'setManagerRoomId' | 'setOpenChatContextMenuMsgId' | 'setOpenChatLocallyBlockedIds' | 'setOpenChatMeetupPin' | 'setOpenChatNewCount' | 'setOpenChatReplyTarget' | 'setOpenChatUploadingPhotos' | 'setOpenChatViewerMedia' | 'setOpenChatVisibleLimit' | 'setOpenChatVoiceSpeed' | 'setPendingConfirm' | 'setRefreshKey' | 'setShowMannerPicker' | 'setTgAttachTab' | 'setToolNoticeDraft' | 'setToolPollOpts' | 'setToolPollQ' | 'setToolSchDay' | 'setToolSchLoc' | 'setToolSchMax' | 'setToolSchMonth' | 'setToolSchTime' | 'setToolSchTitle' | 'setToolSchWeekday' | 'showMannerPicker' | 'startOpenChatVoiceRecording' | 'stopOpenChatVoiceRecording' | 'tgAttachTab' | 'toggleGroupMute' | 'toggleGroupPin' | 'toggleOpenChatReaction' | 'toggleOpenChatVoicePlay' | 'toolNoticeDraft' | 'toolPollOpts' | 'toolPollQ' | 'toolSchDay' | 'toolSchLoc' | 'toolSchMax' | 'toolSchMonth' | 'toolSchTime' | 'toolSchTitle' | 'toolSchWeekday' | 'uni' | 'userId' | 'wallpaperScope';
 type OpenChatComposerPropsForView = {
   draftKey: string;
   myDoodleIdx: number;
@@ -55,7 +55,10 @@ export function CampusGroupChatMessageCanvas({
   values: ChatRoomViewValues;
   activeRoom: CampusGroupRoom;
 }) {
-  const { AppIcon, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, OPEN_CHAT_WAVE_BARS, UserAvatar, activeRoomPeerHints, activeRoomSortedMessages, blockedUserSet, chatEndRef, chatNowMs, chatScrollRef, chatSearchQuery, computeMessageClusters, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleRetryOpenChatMessage, handleToggleJoinSchedule, handleVotePoll, hapticLight, isAndroidNativeApp, isDirectPlayableMediaUrl, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, myAvatarUrl, myDoodleIdx, myName, userId, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatHighlightedMsgId, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatTapRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatVoiceSpeed, openOpenChatMediaBubble, parseMeetupText, remoteUserId, replySwipe, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, saveMediaUrlFile, scrollOpenChatToBottom, scrollToOpenChatMessage, setIsOpenChatNearBottom, setOpenChatContextMenuMsgId, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, toggleOpenChatReaction, toggleOpenChatVoicePlay } = values;
+  const { AppIcon, CachedNativeImg, ChatFloatingDatePill, ChatInlineDateDivider, ChatSentPhotoThumb, ChatUploadingPhotoBubble, OPEN_CHAT_WAVE_BARS, UserAvatar, activeRoomPeerHints, activeRoomSortedMessages, blockedUserSet, chatEndRef, chatNowMs, chatScrollRef, chatSearchQuery, computeMessageClusters, floatingDateLabel, floatingDateVisible, formatChatBubbleTime, formatChatDateDividerLabel, formatFileSizeLabel, getChatDateBucketKey, getChatMediaSignedUrl, getOpenChatReplyPreview, getStandaloneEmojiSizeClass, handleChatScroll, handleChatTouchMove, handleRetryOpenChatMessage, handleToggleJoinSchedule, handleVotePoll, hapticLight, isAndroidNativeApp, isDirectPlayableMediaUrl, isOpenChatNearBottom, isOpenChatNearBottomRef, isStandaloneEmojiMessage, myAvatarUrl, myDoodleIdx, myName, userId, openChatAudioElRef, openChatComposerFocusRef, openChatContextMenuMsgId, openChatEffectiveLimit, openChatEntryPinToBottomRef, openChatHighlightedMsgId, openChatLastUserScrollGestureAtRef, openChatLocallyBlockedIds, openChatLongPressTimerRef, openChatLongPressTriggeredRef, openChatMediaFailedMap, openChatMediaProgressMap, openChatMeetupPin, openChatMsgRefs, openChatNewCount, openChatPlayingVoiceId, openChatPrependAnchorRef, openChatProgrammaticScrollUntilRef, openChatReplyTarget, openChatSearchIdx, openChatSearchMatchIds, openChatSearchMatchSet, openChatTapRef, openChatTouchStartYRef, openChatTypingPeer, openChatUploadingPhotos, openChatUserScrolledUpRef, openChatUserTouchActiveRef, openChatVoiceSpeed, openOpenChatMediaBubble, parseMeetupText, remoteUserId, repinOpenChatBottomIfPinned, replySwipe, resolveCampusMemberAvatar, resolveChatMediaDisplayUrl, resolvedOpenChatMediaMap, retryOpenChatMediaRef, saveMediaUrlFile, scrollOpenChatToBottom, scrollToOpenChatMessage, setIsOpenChatNearBottom, setOpenChatContextMenuMsgId, setOpenChatMeetupPin, setOpenChatNewCount, setOpenChatReplyTarget, setOpenChatVisibleLimit, setOpenChatVoiceSpeed, toggleOpenChatReaction, toggleOpenChatVoicePlay } = values;
+  const prevScrollMetricsRef = useRef<{ roomId: string; top: number; height: number } | null>(null);
+  const isDraggingUpRef = useRef(false);
+
   return (
     <>
       {/* Message Canvas — Transparent over Continuous Background */}
@@ -63,48 +66,116 @@ export function CampusGroupChatMessageCanvas({
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={chatScrollRef}
-          onTouchStart={() => {
+          onTouchStartCapture={(e) => {
+            openChatUserTouchActiveRef.current = true;
+            isDraggingUpRef.current = false;
+            openChatTouchStartYRef.current = e.touches[0]?.clientY ?? null;
             openChatProgrammaticScrollUntilRef.current = 0;
+            openChatLastUserScrollGestureAtRef.current = Date.now();
           }}
-          onWheel={() => {
+          onTouchMoveCapture={(e) => {
+            openChatLastUserScrollGestureAtRef.current = Date.now();
+            const curY = e.touches[0]?.clientY;
+            if (curY !== undefined) {
+              if (openChatTouchStartYRef.current === null) {
+                openChatTouchStartYRef.current = curY;
+              } else if (curY - openChatTouchStartYRef.current > 6) {
+                isDraggingUpRef.current = true;
+                openChatEntryPinToBottomRef.current = false;
+                openChatUserScrolledUpRef.current = true;
+                isOpenChatNearBottomRef.current = false;
+                openChatProgrammaticScrollUntilRef.current = 0;
+              } else if (openChatTouchStartYRef.current - curY > 6) {
+                isDraggingUpRef.current = false;
+              }
+            }
+            handleChatTouchMove();
+          }}
+          onTouchEndCapture={() => {
+            openChatUserTouchActiveRef.current = false;
+            isDraggingUpRef.current = false;
+            openChatTouchStartYRef.current = null;
+            openChatLastUserScrollGestureAtRef.current = Date.now();
+          }}
+          onTouchCancelCapture={() => {
+            openChatUserTouchActiveRef.current = false;
+            isDraggingUpRef.current = false;
+            openChatTouchStartYRef.current = null;
+          }}
+          onPointerDownCapture={() => {
             openChatProgrammaticScrollUntilRef.current = 0;
+            openChatLastUserScrollGestureAtRef.current = Date.now();
+          }}
+          onWheel={(e) => {
+            openChatProgrammaticScrollUntilRef.current = 0;
+            openChatLastUserScrollGestureAtRef.current = Date.now();
+            if (e.deltaY < 0) {
+              openChatEntryPinToBottomRef.current = false;
+              openChatUserScrolledUpRef.current = true;
+              isOpenChatNearBottomRef.current = false;
+            }
+          }}
+          onLoadCapture={() => {
+            repinOpenChatBottomIfPinned();
+            window.requestAnimationFrame(repinOpenChatBottomIfPinned);
+          }}
+          onLoadedMetadataCapture={() => {
+            repinOpenChatBottomIfPinned();
+            window.requestAnimationFrame(repinOpenChatBottomIfPinned);
           }}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-            const nearBottom = distanceFromBottom <= 160;
-            if (nearBottom) {
+            const prev =
+              prevScrollMetricsRef.current?.roomId === activeRoom.id
+                ? prevScrollMetricsRef.current
+                : null;
+            const result = evaluateChatScrollEvent({
+              scrollTop: el.scrollTop,
+              scrollHeight: el.scrollHeight,
+              clientHeight: el.clientHeight,
+              prevScrollTop: prev?.top ?? null,
+              prevScrollHeight: prev?.height ?? null,
+              isTouchActive: openChatUserTouchActiveRef.current,
+              isDraggingUp: isDraggingUpRef.current,
+              nowMs: Date.now(),
+              lastUserGestureAtMs: openChatLastUserScrollGestureAtRef.current,
+              programmaticScrollUntilMs: openChatProgrammaticScrollUntilRef.current,
+              currentShowJumpToBottom: !isOpenChatNearBottom,
+            });
+            prevScrollMetricsRef.current = {
+              roomId: activeRoom.id,
+              top: el.scrollTop,
+              height: el.scrollHeight,
+            };
+            if (result.clearProgrammaticGuard) {
               openChatProgrammaticScrollUntilRef.current = 0;
-              isOpenChatNearBottomRef.current = true;
-              openChatUserScrolledUpRef.current = false;
-              if (!isOpenChatNearBottom) setIsOpenChatNearBottom(true);
-              if (openChatNewCount !== 0) setOpenChatNewCount(0);
-            } else if (Date.now() >= openChatProgrammaticScrollUntilRef.current) {
+            }
+            if (result.pinnedToBottom === false) {
               isOpenChatNearBottomRef.current = false;
               openChatUserScrolledUpRef.current = true;
-              if (isOpenChatNearBottom) setIsOpenChatNearBottom(false);
+              openChatEntryPinToBottomRef.current = false;
+            } else if (result.pinnedToBottom === true) {
+              isOpenChatNearBottomRef.current = true;
+              openChatUserScrolledUpRef.current = false;
+              if (result.resetUnreadCount && openChatNewCount !== 0) {
+                setOpenChatNewCount(0);
+              }
+            }
+            const nextNearBottom = !result.showJumpToBottom;
+            if (nextNearBottom !== isOpenChatNearBottom) {
+              setIsOpenChatNearBottom(nextNearBottom);
             }
             handleChatScroll();
           }}
-          onTouchMove={handleChatTouchMove}
           onClick={() => setOpenChatContextMenuMsgId(null)}
-          className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-1.5 bg-transparent"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar p-4 bg-transparent"
         >
-        <div className="flex justify-center pb-1">
-          <span className="px-3 py-1 kn-tag bg-ink-primary/[0.05] text-[var(--kn-text-secondary)]">
-            メンバー同士で日程や投票を作成できます
-          </span>
-        </div>
+        <div className="space-y-1.5">
         {(() => {
           if (activeRoomSortedMessages.length === 0) {
             return (
-              <div className="py-6">
-                <EmptyStateCard
-                  icon="message"
-                  title="まだメッセージがありません"
-                  borderless
-                  className="py-8 bg-surface-card/85 shadow-[var(--kn-shadow-xs)]"
-                />
+              <div className="py-10 text-center text-[12px] text-[var(--kn-text-muted)]">
+                まだメッセージがありません
               </div>
             );
           }
@@ -150,7 +221,7 @@ export function CampusGroupChatMessageCanvas({
                       }
                       setOpenChatVisibleLimit((prev) => prev + 40);
                     }}
-                    className="min-h-[36px] px-3.5 py-1.5 kn-control bg-surface-card/90 border border-[var(--kn-border-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press smooth-tap"
+                    className="px-3.5 py-1 kn-control bg-surface-card/90 border border-[var(--kn-border-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press smooth-tap"
                   >
                     以前のメッセージを表示（残り<span className="font-num tabular-nums">{windowed.hiddenCount}</span>件）
                   </button>
@@ -229,7 +300,7 @@ export function CampusGroupChatMessageCanvas({
                           type="button"
                           disabled={ended || full || !activeRoom.joined}
                           onClick={() => handleToggleJoinSchedule(activeRoom, sch.id)}
-                          className={`min-h-[36px] px-3.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
+                          className={`px-3.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
                             ended
                               ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
                               : joinedSch
@@ -449,6 +520,7 @@ export function CampusGroupChatMessageCanvas({
                         failed={Boolean(openChatMediaFailedMap[msg.mediaUrl])}
                         maxW={280}
                         maxH={320}
+                        onErrorRetry={msg.mediaUrl ? () => retryOpenChatMediaRef(msg.mediaUrl!) : undefined}
                       />
                     </button>
                     {msg.text && !msg.text.startsWith('[写真]') && msg.text !== 'メディアを送信しました' && (
@@ -516,7 +588,7 @@ export function CampusGroupChatMessageCanvas({
                                 url: downloadUrl,
                                 filename: msg.fileName || 'video.mp4',
                                 mimeType: msg.mimeType || 'video/mp4',
-                                showNativeToast: true,
+                                feedback: 'file',
                               });
                               return;
                             }
@@ -525,7 +597,7 @@ export function CampusGroupChatMessageCanvas({
                               if (downloadUrl) window.open(downloadUrl, '_blank', 'noopener,noreferrer');
                             }
                           }}
-                          className="min-h-[36px] inline-flex items-center px-1.5 font-bold text-[var(--kn-link)] underline shrink-0"
+                          className="font-bold text-[var(--kn-link)] underline shrink-0"
                         >
                           保存
                         </a>
@@ -584,7 +656,7 @@ export function CampusGroupChatMessageCanvas({
                           url: resolved,
                           filename: msg.fileName || 'attachment',
                           mimeType: msg.mimeType,
-                          showNativeToast: true,
+                          feedback: 'file',
                         });
                         return;
                       }
@@ -662,15 +734,11 @@ export function CampusGroupChatMessageCanvas({
                         setOpenChatVoiceSpeed(next);
                         if (openChatAudioElRef.current) openChatAudioElRef.current.playbackRate = next;
                       }}
-                      className="min-w-[36px] min-h-[36px] -mr-1 inline-flex items-center justify-center shrink-0 kn-press smooth-tap"
+                      className={`px-1.5 py-0.5 kn-tag font-num tabular-nums shrink-0 kn-press smooth-tap ${
+                        darkBg ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
+                      }`}
                     >
-                      <span
-                        className={`px-1.5 py-0.5 kn-tag font-num tabular-nums ${
-                          darkBg ? 'bg-white/20 text-white' : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                        }`}
-                      >
-                        {openChatVoiceSpeed}x
-                      </span>
+                      {openChatVoiceSpeed}x
                     </button>
                   </div>
                 );
@@ -824,7 +892,7 @@ export function CampusGroupChatMessageCanvas({
                               e.stopPropagation();
                               handleRetryOpenChatMessage(activeRoom, msg);
                             }}
-                            className="min-h-[36px] px-2.5 py-1 kn-control crayon-pink-badge text-[11px] font-bold kn-press smooth-tap"
+                            className="px-1.5 py-0.5 kn-control crayon-pink-badge text-[11px] font-bold kn-press smooth-tap"
                           >
                             再送
                           </button>
@@ -950,12 +1018,13 @@ export function CampusGroupChatMessageCanvas({
         )}
         <div ref={chatEndRef} />
         </div>
+        </div>
         {!isOpenChatNearBottom && (
           <button
             type="button"
             onClick={() => scrollOpenChatToBottom('smooth')}
             aria-label="最新メッセージへ移動"
-            className="absolute right-4 bottom-3 z-20 min-h-[36px] px-3.5 py-1.5 kn-control bg-surface-card/95 border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] text-[12px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1 kn-press smooth-tap"
+            className="absolute right-4 bottom-3 z-20 px-3 py-1.5 kn-control bg-surface-card/95 border border-[var(--kn-border-subtle)] shadow-[var(--kn-shadow-sm)] text-[11px] font-bold text-[var(--kn-text-primary)] inline-flex items-center gap-1 kn-press smooth-tap"
           >
             {openChatNewCount > 0 ? (
               <>

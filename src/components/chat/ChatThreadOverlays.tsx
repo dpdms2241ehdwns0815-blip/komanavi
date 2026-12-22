@@ -1,10 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import { ChatPhotoLightbox } from '@/components/chat/ChatPhotoLightbox';
 import { TelegramAttachBottomDock, TelegramAttachSheetHeader, TelegramGalleryPanel } from '@/components/chat/TelegramGalleryPanel';
 import { AppIcon } from '@/components/AppIcon';
 import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
-import { CampusMapAdapter } from '@/components/map/CampusMapAdapter';
+import {
+  CampusMapAdapter,
+  resolveConfiguredMapProvider,
+  type MapProvider,
+} from '@/components/map/CampusMapAdapter';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
@@ -29,7 +34,14 @@ export function ChatThreadOverlays({
   props,
   state,
 }: { props: RichChatThreadViewProps; state: ChatThreadOverlayState }) {
-  const { bindVideo, canManagePinnedAnnouncement, closeImagePreview, composerFocusRef, confirmImagePreview, contextMenuMsgId, defaultMapCenter, deviceGalleryPhotos, drawerFiles, drawerInviteOpen, drawerVoices, fileInputRef, galleryPermissionRequired, groupStagedPhotos, getReplyPreviewText, handleCaptureTgCameraFrame, handleSendPendingPhoto, handleSendTgPhotos, handleToggleTgDevicePhoto, imagePreviewTask, loadingGallery, localMessages, mapPickerOpen, mapPickerSheet, meetupViewerMapRef, meetupViewerSheet, myReactions, normalizeReactionEmoji, openImagePreview, openMediaBubble, pendingPhoto, pendingQualityMode, photoUploadError, pickedPin, pickedPinLabel, QUICK_REACTIONS, requestGalleryAccess, resolvedMediaMap, setContextMenuMsgId, setCustomSpotDraft, setDrawerInviteOpen, setDrawerOpen, setGroupStagedPhotos, setLocallyBlockedIds, setMapPickerOpen, setPendingPhoto, setPendingQualityMode, setPickedPin, setPickedPinLabel, setPinnedAnnouncementMessage, setReplyTarget, setSpotDrawerOpen, setTgAttachTab, setTgCaption, setTgStagedPhotos, setViewer, setViewingMeetupPin, startVoiceRecording, tgAttachSheet, tgAttachTab, tgCameraReady, tgCaption, tgPhotoInputRef, tgStagedPhotos, tgStagedUploadError, toggleReaction, uploading, viewer, viewingMeetupPin } = state;
+  const { bindVideo, canManagePinnedAnnouncement, closeImagePreview, composerFocusRef, confirmImagePreview, contextMenuMsgId, defaultMapCenter, deviceGalleryPhotos, drawerFiles, drawerInviteOpen, drawerVoices, fileInputRef, galleryPermissionRequired, groupStagedPhotos, getReplyPreviewText, handleCaptureTgCameraFrame, handleSendPendingPhoto, handleSendTgPhotos, handleToggleTgDevicePhoto, hasMoreGallery, imagePreviewTask, loadingGallery, loadingMoreGallery, loadMoreGalleryPhotos, localMessages, mapPickerOpen, mapPickerSheet, meetupViewerMapRef, meetupViewerSheet, myReactions, normalizeReactionEmoji, openImagePreview, openMediaBubble, partialGalleryAccess, pendingPhoto, pendingQualityMode, photoUploadError, pickedPin, pickedPinLabel, QUICK_REACTIONS, requestGalleryAccess, resolvedMediaMap, setContextMenuMsgId, setCustomSpotDraft, setDrawerInviteOpen, setDrawerOpen, setGroupStagedPhotos, setLocallyBlockedIds, setMapPickerOpen, setPendingPhoto, setPendingQualityMode, setPickedPin, setPickedPinLabel, setPinnedAnnouncementMessage, setReplyTarget, setSpotDrawerOpen, setTgAttachTab, setTgCaption, setTgStagedPhotos, setViewer, setViewingMeetupPin, startVoiceRecording, tgAttachSheet, tgAttachTab, tgCameraReady, tgCaption, tgPhotoInputRef, tgStagedPhotos, tgStagedUploadError, toggleReaction, totalGalleryCount, uploading, viewer, viewingMeetupPin } = state;
+  const [mapPickerEngine, setMapPickerEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
+  const [meetupViewerMapEngine, setMeetupViewerMapEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
+
+  const isNativeMapPicker = mapPickerEngine === 'google-native';
+  const effectiveMapPickerFullscreen = mapPickerSheet.isFullscreen || isNativeMapPicker;
+  const isNativeMeetupViewer = meetupViewerMapEngine === 'google-native';
+  const effectiveMeetupViewerFullscreen = meetupViewerSheet.isFullscreen || isNativeMeetupViewer;
 
   return (
     <>
@@ -55,6 +67,7 @@ export function ChatThreadOverlays({
                     async (edited) => {
                       const nextFile = edited[0];
                       if (!nextFile) return;
+                      const prevPreviewUrl = pendingPhoto.previewUrl;
                       const staged = await prepareStagedChatPhoto(nextFile, 'edit');
                       setPendingPhoto({
                         file: staged.file,
@@ -62,6 +75,15 @@ export function ChatThreadOverlays({
                         width: staged.width,
                         height: staged.height,
                       });
+                      if (prevPreviewUrl && prevPreviewUrl !== staged.previewUrl && prevPreviewUrl.startsWith('blob:')) {
+                        setTimeout(() => {
+                          try {
+                            URL.revokeObjectURL(prevPreviewUrl);
+                          } catch {
+                            // Ignore revoke failures
+                          }
+                        }, 1_000);
+                      }
                     },
                     {
                       title: '写真の調整',
@@ -71,7 +93,7 @@ export function ChatThreadOverlays({
                     }
                   )
                 }
-                className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
+                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
               >
                 編集
               </button>
@@ -124,11 +146,11 @@ export function ChatThreadOverlays({
               </div>
               {photoUploadError && (
                 <div role="alert" className="px-1 text-[12px] font-semibold text-[var(--kn-status-danger)] flex items-center justify-between gap-2">
-                  <span className="truncate">{photoUploadError}</span>
+                  <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{photoUploadError}</span>
                   <button
                     type="button"
                     onClick={() => void handleSendPendingPhoto()}
-                    className="shrink-0 min-h-[36px] px-3.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[12px] kn-press smooth-tap"
+                    className="shrink-0 px-3 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[11px] kn-press smooth-tap"
                   >
                     再試行
                   </button>
@@ -161,7 +183,10 @@ export function ChatThreadOverlays({
       {/* Telegram-Style Half-Screen Unified Attachment Sheet with Solid White Floating Islands */}
       {tgAttachTab && (
         <ModalPortal>
-          <div ref={tgAttachSheet.overlayRef} className={getExpandableSheetOverlayClass(tgAttachSheet.isFullscreen, 'z-50')}>
+          <div
+            ref={tgAttachSheet.overlayRef}
+            className={getExpandableSheetOverlayClass(tgAttachSheet.isFullscreen, 'z-50')}
+          >
             <div
               onClick={tgAttachSheet.animateClose}
               className="absolute inset-0 kn-overlay-scrim anim-fade"
@@ -173,9 +198,7 @@ export function ChatThreadOverlays({
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
-                `kn-attach-size rounded-t-[24px] ${
-                  tgAttachTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
-                }`
+                'kn-attach-size rounded-t-[24px]'
               )} shadow-2xl`}
             >
               <TelegramAttachSheetHeader
@@ -200,6 +223,11 @@ export function ChatThreadOverlays({
                     stagedPhotos={tgStagedPhotos}
                     deviceGalleryPhotos={deviceGalleryPhotos}
                     loadingGallery={loadingGallery}
+                    loadingMoreGallery={loadingMoreGallery}
+                    hasMoreGallery={hasMoreGallery}
+                    totalGalleryCount={totalGalleryCount}
+                    partialGalleryAccess={partialGalleryAccess}
+                    onLoadMoreGallery={() => void loadMoreGalleryPhotos()}
                     permissionRequired={galleryPermissionRequired}
                     cameraReady={tgCameraReady}
                     bindVideo={bindVideo}
@@ -386,6 +414,7 @@ export function ChatThreadOverlays({
                     setPin={setPickedPin}
                     setLabel={setPickedPinLabel}
                     isFullscreen={tgAttachSheet.isFullscreen}
+                    hasBottomDock
                     send={() => {
                       const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
                       props.onSendMessage({ from: 'me', text, mediaType: 'text' });
@@ -413,20 +442,35 @@ export function ChatThreadOverlays({
       {/* KomaNavi Map Meetup Pin Picker Modal (Unlimited pan/zoom across map; close via ✕) */}
       {mapPickerOpen && (
         <ModalPortal>
-          <div ref={mapPickerSheet.overlayRef} className={getExpandableSheetOverlayClass(mapPickerSheet.isFullscreen, 'z-50')}>
-            <div onClick={mapPickerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+          <div
+            ref={mapPickerSheet.overlayRef}
+            className={getExpandableSheetOverlayClass(effectiveMapPickerFullscreen, 'z-50')}
+          >
+            {!isNativeMapPicker && (
+              <div onClick={mapPickerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+            )}
             <div
               ref={mapPickerSheet.sheetRef}
-              {...mapPickerSheet.bodyHandlers}
+              {...(isNativeMapPicker ? {} : mapPickerSheet.bodyHandlers)}
               data-no-chapter-swipe="strict"
-              className={`${getExpandableSheetFrameClass(mapPickerSheet.isFullscreen, mapPickerSheet.hasSheetInteracted, 'kn-attach-size')} p-4 space-y-2.5 shadow-2xl`}
+              className={
+                isNativeMapPicker
+                  ? 'relative min-h-0 w-full max-w-full h-full max-h-full bg-transparent rounded-none border-0 flex flex-col overflow-hidden'
+                  : `${getExpandableSheetFrameClass(mapPickerSheet.isFullscreen, mapPickerSheet.hasSheetInteracted, 'kn-attach-size')} p-4 space-y-2.5 shadow-2xl`
+              }
             >
               <div
                 ref={mapPickerSheet.headerDragZoneRef}
-                {...mapPickerSheet.headerHandlers}
-                className="shrink-0 cursor-grab active:cursor-grabbing select-none"
+                {...(isNativeMapPicker ? {} : mapPickerSheet.headerHandlers)}
+                className={
+                  isNativeMapPicker
+                    ? 'shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] px-4 pt-[max(10px,var(--sat))] pb-2.5 select-none'
+                    : 'shrink-0 cursor-grab active:cursor-grabbing select-none'
+                }
               >
-                <SheetGrabberBar grabberProps={mapPickerSheet.grabberProps} isFullscreen={mapPickerSheet.isFullscreen} />
+                {!isNativeMapPicker && (
+                  <SheetGrabberBar grabberProps={mapPickerSheet.grabberProps} isFullscreen={mapPickerSheet.isFullscreen} />
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h4 className="text-[14px] font-bold text-[var(--kn-text-primary)] flex items-center gap-1.5">
@@ -437,7 +481,7 @@ export function ChatThreadOverlays({
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={mapPickerSheet.animateClose}
+                    onClick={isNativeMapPicker ? () => setMapPickerOpen(false) : mapPickerSheet.animateClose}
                     className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
@@ -445,15 +489,24 @@ export function ChatThreadOverlays({
                 </div>
               </div>
 
-              <ChatLocationPicker center={defaultMapCenter} pin={pickedPin} label={pickedPinLabel}
-                  setPin={setPickedPin} setLabel={setPickedPinLabel}
-                  send={() => {
-                    const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
-                    props.onSendMessage({ from: 'me', text, mediaType: 'text' });
-                    setPickedPinLabel('');
-                    setCustomSpotDraft(''); setMapPickerOpen(false); setSpotDrawerOpen(false);
-                  }}
-                />
+              <ChatLocationPicker
+                center={defaultMapCenter}
+                pin={pickedPin}
+                label={pickedPinLabel}
+                setPin={setPickedPin}
+                setLabel={setPickedPinLabel}
+                isFullscreen={effectiveMapPickerFullscreen}
+                hasBottomDock={false}
+                onEngineChange={setMapPickerEngine}
+                send={() => {
+                  const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
+                  props.onSendMessage({ from: 'me', text, mediaType: 'text' });
+                  setPickedPinLabel('');
+                  setCustomSpotDraft('');
+                  setMapPickerOpen(false);
+                  setSpotDrawerOpen(false);
+                }}
+              />
             </div>
           </div>
         </ModalPortal>
@@ -462,20 +515,35 @@ export function ChatThreadOverlays({
       {/* Meetup Pin Viewer Modal (KomaNavi Map — vertical/pinch swipe pans/zooms map freely) */}
       {viewingMeetupPin && (
         <ModalPortal>
-          <div ref={meetupViewerSheet.overlayRef} className={getExpandableSheetOverlayClass(meetupViewerSheet.isFullscreen, 'z-50')}>
-            <div onClick={meetupViewerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+          <div
+            ref={meetupViewerSheet.overlayRef}
+            className={getExpandableSheetOverlayClass(effectiveMeetupViewerFullscreen, 'z-50')}
+          >
+            {!isNativeMeetupViewer && (
+              <div onClick={meetupViewerSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
+            )}
             <div
               ref={meetupViewerSheet.sheetRef}
-              {...meetupViewerSheet.bodyHandlers}
+              {...(isNativeMeetupViewer ? {} : meetupViewerSheet.bodyHandlers)}
               data-no-chapter-swipe="strict"
-              className={`${getExpandableSheetFrameClass(meetupViewerSheet.isFullscreen, meetupViewerSheet.hasSheetInteracted, 'h-[76dvh]')} p-4 space-y-3 shadow-2xl`}
+              className={
+                isNativeMeetupViewer
+                  ? 'relative min-h-0 w-full max-w-full h-full max-h-full bg-transparent rounded-none border-0 flex flex-col overflow-hidden'
+                  : `${getExpandableSheetFrameClass(meetupViewerSheet.isFullscreen, meetupViewerSheet.hasSheetInteracted, 'h-[76dvh]')} p-4 space-y-3 shadow-2xl`
+              }
             >
               <div
                 ref={meetupViewerSheet.headerDragZoneRef}
-                {...meetupViewerSheet.headerHandlers}
-                className="shrink-0 cursor-grab active:cursor-grabbing select-none"
+                {...(isNativeMeetupViewer ? {} : meetupViewerSheet.headerHandlers)}
+                className={
+                  isNativeMeetupViewer
+                    ? 'shrink-0 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] px-4 pt-[max(10px,var(--sat))] pb-2.5 select-none'
+                    : 'shrink-0 cursor-grab active:cursor-grabbing select-none'
+                }
               >
-                <SheetGrabberBar grabberProps={meetupViewerSheet.grabberProps} isFullscreen={meetupViewerSheet.isFullscreen} />
+                {!isNativeMeetupViewer && (
+                  <SheetGrabberBar grabberProps={meetupViewerSheet.grabberProps} isFullscreen={meetupViewerSheet.isFullscreen} />
+                )}
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[11px] font-bold text-[var(--kn-text-muted)] flex items-center gap-1">
@@ -487,37 +555,52 @@ export function ChatThreadOverlays({
                   <button
                     type="button"
                     aria-label="閉じる"
-                    onClick={meetupViewerSheet.animateClose}
+                    onClick={isNativeMeetupViewer ? () => setViewingMeetupPin(null) : meetupViewerSheet.animateClose}
                     className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
                   >
                     <AppIcon name="close" className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <div ref={meetupViewerSheet.scrollRef} className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto no-scrollbar">
+              <div
+                ref={meetupViewerSheet.scrollRef}
+                className={
+                  isNativeMeetupViewer
+                    ? 'flex-1 min-h-0 flex flex-col overflow-hidden bg-transparent'
+                    : 'flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto no-scrollbar'
+                }
+              >
                 <div
                   data-native-map-modal="true"
                   data-no-sheet-drag="true"
                   data-no-chapter-swipe="strict"
                   style={{ touchAction: 'none' }}
-                  className={`relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
-                    meetupViewerSheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[268px]'
-                  }`}
+                  className={
+                    isNativeMeetupViewer
+                      ? 'relative flex-1 min-h-0 w-full overflow-hidden bg-transparent'
+                      : `relative w-full rounded-2xl overflow-hidden border border-[var(--kn-border-subtle)] ${
+                          meetupViewerSheet.isFullscreen ? 'flex-1 min-h-[320px]' : 'h-[268px]'
+                        }`
+                  }
                 >
-                  <CampusMapAdapter
-                    ref={meetupViewerMapRef}
-                    center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
-                    totalRadiusMeters={0}
-                    campusEdgeRadiusMeters={0}
-                    radiusMeters={1000}
-                    locationSharing={false}
-                    pins={[]}
-                    activePinId={null}
-                    pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
-                    freeZoom
-                    initialZoom={16}
-                    transparencyMode="modal"
-                  />
+                  <div className="absolute inset-0">
+                    <CampusMapAdapter
+                      ref={meetupViewerMapRef}
+                      center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                      totalRadiusMeters={0}
+                      campusEdgeRadiusMeters={0}
+                      radiusMeters={1000}
+                      pins={[]}
+                      activePinId={null}
+                      pickerPin={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
+                      pickerLabel={viewingMeetupPin.label}
+                      freeZoom
+                      initialZoom={16}
+                      active
+                      transparencyMode="modal"
+                      onEngineChange={setMeetupViewerMapEngine}
+                    />
+                  </div>
                   <div className="absolute right-2.5 bottom-2.5 z-[400] flex flex-col gap-1.5">
                     <button
                       type="button"
@@ -545,7 +628,13 @@ export function ChatThreadOverlays({
                     </button>
                   </div>
                 </div>
-                <div className="space-y-2 shrink-0 mt-auto">
+                <div
+                  className={
+                    isNativeMeetupViewer
+                      ? 'space-y-2 shrink-0 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-[max(14px,var(--sab))]'
+                      : 'space-y-2 shrink-0 mt-auto'
+                  }
+                >
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -623,6 +712,23 @@ export function ChatThreadOverlays({
                   label: 'お知らせに固定',
                   icon: 'pin' as const,
                   onClick: () => setPinnedAnnouncementMessage(m.text || getReplyPreviewText(m) || 'お知らせ', m.id),
+                },
+              ]
+            : []),
+          ...(isMeMsg && !props.isReadOnlyChannel && m.deliveryStatus !== 'sending' && props.onUnsendMessage
+            ? [
+                {
+                  key: 'unsend',
+                  label: '送信を取り消す',
+                  icon: 'unsend' as const,
+                  tone: 'danger' as const,
+                  onClick: async () => {
+                    setContextMenuMsgId(null);
+                    const ok = await props.onUnsendMessage?.(m.id);
+                    if (ok !== false) {
+                      props.onToast?.('メッセージの送信を取り消しました');
+                    }
+                  },
                 },
               ]
             : []),

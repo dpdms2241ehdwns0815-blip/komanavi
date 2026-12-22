@@ -1,8 +1,15 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { adminBanUser, adminDeleteContentAndPurge } from '@/lib/komanaviService';
+import {
+  adminBanUser,
+  adminCreateOfficialPost,
+  adminDeleteContentAndPurge,
+  adminUpdatePostOfficialPin,
+} from '@/lib/komanaviService';
+import { isMissingColumnPostgrestError } from '@/lib/komanavi/shared';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type { OfficialBadgeLabel } from '@/types/komanavi';
 import type { TakedownReportRow, ReportedPostRow, ReportedFeedRow, ReportedGroupRow, StrikeProfileRow } from '@/components/admin/AdminReportSection';
 
 type UseAdminModerationOptions = {
@@ -36,18 +43,22 @@ export function useAdminModeration({ selectedAdminUniId, setLoading, showError, 
     }
     setLoading(true);
     try {
-      let postSearchQuery = supabase
-        .from('posts')
-        .select('id, university_id, title, body, author_id, images, report_count, is_blinded, created_at')
-        .eq('university_id', selectedAdminUniId)
-        .order('created_at', { ascending: false })
-        .limit(40);
-      const cleanPostSearch = allPostsSearch.trim();
-      if (cleanPostSearch) {
-        postSearchQuery = postSearchQuery.or(
-          `title.ilike.%${cleanPostSearch}%,body.ilike.%${cleanPostSearch}%`
-        );
-      }
+      const buildPostSearchQuery = (includeOfficialColumns: boolean) => {
+        const cols = includeOfficialColumns
+          ? 'id, university_id, title, body, author_id, images, report_count, is_blinded, is_official, official_badge, hot_pinned, hot_pin_until, created_at'
+          : 'id, university_id, title, body, author_id, images, report_count, is_blinded, created_at';
+        let q = supabase!
+          .from('posts')
+          .select(cols)
+          .eq('university_id', selectedAdminUniId)
+          .order('created_at', { ascending: false })
+          .limit(40);
+        const cleanPostSearch = allPostsSearch.trim();
+        if (cleanPostSearch) {
+          q = q.or(`title.ilike.%${cleanPostSearch}%,body.ilike.%${cleanPostSearch}%`);
+        }
+        return q;
+      };
 
       const [tdRes, postRes, feedRes, groupRes, searchRes, profRes] = await Promise.all([
         supabase
@@ -74,7 +85,7 @@ export function useAdminModeration({ selectedAdminUniId, setLoading, showError, 
           .or('is_blinded.eq.true,report_count.gte.1')
           .order('report_count', { ascending: false })
           .limit(40),
-        postSearchQuery,
+        buildPostSearchQuery(true),
         supabase
           .from('student_profiles')
           .select('user_id, nickname, university_id, strike_count, posting_restricted_until')
@@ -82,6 +93,12 @@ export function useAdminModeration({ selectedAdminUniId, setLoading, showError, 
           .order('strike_count', { ascending: false })
           .limit(40),
       ]);
+
+      let resolvedSearchRows: ReportedPostRow[] = (searchRes.data as ReportedPostRow[] | null) ?? [];
+      if (searchRes.error && isMissingColumnPostgrestError(searchRes.error)) {
+        const fallbackSearchRes = await buildPostSearchQuery(false);
+        resolvedSearchRows = (fallbackSearchRes.data as ReportedPostRow[] | null) ?? [];
+      }
 
       const mappedTd: TakedownReportRow[] = ((tdRes.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
         id: String(r.id),
@@ -97,7 +114,7 @@ export function useAdminModeration({ selectedAdminUniId, setLoading, showError, 
       setFlaggedPosts((postRes.data as ReportedPostRow[] | null) ?? []);
       setFlaggedFeeds((feedRes.data as ReportedFeedRow[] | null) ?? []);
       setFlaggedGroups((groupRes.data as ReportedGroupRow[] | null) ?? []);
-      setSearchedPosts((searchRes.data as ReportedPostRow[] | null) ?? []);
+      setSearchedPosts(resolvedSearchRows);
       setStrikeProfiles((profRes.data as StrikeProfileRow[] | null) ?? []);
     } finally {
       setLoading(false);
@@ -262,11 +279,84 @@ export function useAdminModeration({ selectedAdminUniId, setLoading, showError, 
     showSuccess('ユーザーの警告ストライクを解除しました。');
   };
 
+  const handleCreateOfficialPost = async (params: {
+    boardName: string;
+    title: string;
+    body: string;
+    officialBadge: OfficialBadgeLabel;
+    hotPinned: boolean;
+    hotPinDays: number | null;
+  }): Promise<boolean> => {
+    const busyId = `official_create:${selectedAdminUniId}`;
+    setModBusyKey(busyId);
+    try {
+      const res = await adminCreateOfficialPost({
+        universityId: selectedAdminUniId,
+        boardName: params.boardName,
+        title: params.title,
+        body: params.body,
+        officialBadge: params.officialBadge,
+        hotPinned: params.hotPinned,
+        hotPinDays: params.hotPinDays,
+      });
+      if (!res.ok) {
+        showError(res.error || '公式ガイド投稿の作成に失敗しました。');
+        return false;
+      }
+      await loadModeration();
+      showSuccess(
+        params.hotPinned
+          ? `「${params.officialBadge}」を投稿し、HOT掲示板に固定しました。`
+          : `「${params.officialBadge}」を投稿しました。`
+      );
+      return true;
+    } finally {
+      setModBusyKey(null);
+    }
+  };
+
+  const handleTogglePostHotPin = async (
+    post: ReportedPostRow,
+    nextHotPinned: boolean,
+    badge?: OfficialBadgeLabel
+  ): Promise<void> => {
+    const busyId = `hot_pin:${post.id}`;
+    setModBusyKey(busyId);
+    try {
+      const res = await adminUpdatePostOfficialPin({
+        postId: post.id,
+        isOfficial: nextHotPinned ? true : Boolean(post.is_official),
+        hotPinned: nextHotPinned,
+        officialBadge: badge ?? post.official_badge ?? '公式ガイド',
+      });
+      if (!res.ok) {
+        showError(res.error || 'HOT固定状態の更新に失敗しました。');
+        return;
+      }
+      setSearchedPosts((prev) =>
+        prev.map((item) =>
+          item.id === post.id
+            ? {
+                ...item,
+                is_official: res.isOfficial ?? item.is_official,
+                official_badge: res.officialBadge ?? item.official_badge,
+                hot_pinned: res.hotPinned ?? nextHotPinned,
+                hot_pin_until: res.hotPinUntil ?? null,
+              }
+            : item
+        )
+      );
+      showSuccess(nextHotPinned ? '投稿を公式HOT固定に設定しました。' : '投稿のHOT固定を解除しました。');
+    } finally {
+      setModBusyKey(null);
+    }
+  };
+
   return {
     reportFilter, setReportFilter, takedownRows, flaggedPosts, flaggedFeeds, flaggedGroups,
     allPostsSearch, setAllPostsSearch, searchedPosts, strikeProfiles, modBusyKey,
     loadModeration, handleTakedownDecision, handleTogglePostBlind, handleToggleFeedBlind,
     handleToggleGroupBlind, handleDeleteContentAndPurge, handleBanUser, handleAddUserStrike,
-    handleResetStrikes,
+    handleResetStrikes, handleCreateOfficialPost, handleTogglePostHotPin,
   };
 }

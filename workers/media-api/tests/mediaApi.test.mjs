@@ -1721,4 +1721,108 @@ describe('NSFW first-pass moderation & immediate /media/purge-now endpoint', () 
     assert.match(telegramPayloads[0].text, /expire_overdue_provisional_freshmen/);
     assert.match(telegramPayloads[0].text, /purge_expired_chat_messages/);
   });
+
+  it('supports shared POST /media/chat with 24h CORS preflight cache, immediate revocation, and X-Media-Original-Missing hint', async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    jwk.kid = 'post-chat-kid';
+    jwk.alg = 'ES256';
+    jwk.use = 'sig';
+    clearJwksCacheForTests();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const jwtA = await signEs256Jwt(kp.privateKey, jwk.kid, {
+      sub: 'user_a',
+      aud: 'authenticated',
+      iss: 'https://test-proj.supabase.co/auth/v1',
+      exp: nowSec + 3600,
+    });
+    const activeMembers = new Set(['user_a']);
+    const r2Objects = new Map([
+      ['chat/group_cors/user_a/live.webp', { body: new Uint8Array([1, 2, 3]), size: 3, httpMetadata: { contentType: 'image/webp' } }],
+    ]);
+    const worker = createMediaApiHandler({
+      storeFactory: () => ({
+        isThreadParticipant: async (_threadId, userId) => activeMembers.has(userId),
+        listOrphanAndDeletedAssets: async () => [],
+        markAssetsPurged: async () => {},
+        findReusableAsset: async () => null,
+        insertPendingAsset: async () => { throw new Error('unused'); },
+        getPendingAsset: async () => null,
+        confirmAsset: async () => null,
+        markAssetDeleted: async () => false,
+      }),
+      fetcher: async (url) => {
+        if (String(url) === JWKS_URL) return Response.json({ keys: [jwk] });
+        throw new Error(`Unexpected fetch: ${url}`);
+      },
+    });
+    const env = {
+      SUPABASE_URL: 'https://test-proj.supabase.co',
+      SUPABASE_JWKS_URL: JWKS_URL,
+      SUPABASE_SERVICE_ROLE_KEY: 'svc',
+      R2_ACCOUNT_ID: 'acc',
+      R2_ACCESS_KEY_ID: 'ak',
+      R2_SECRET_ACCESS_KEY: 'sk',
+      R2_BUCKET_MEDIA: 'media',
+      R2_BUCKET_CHAT_PRIVATE: 'chat',
+      ALLOWED_ORIGINS: 'https://localhost',
+      R2_CHAT_PRIVATE: {
+        get: async (k) => r2Objects.get(k) ?? null,
+        head: async (k) => (r2Objects.has(k) ? { size: r2Objects.get(k).size } : null),
+        delete: async () => {},
+      },
+    };
+
+    // 1) OPTIONS preflight exposes 86400s max-age & custom header
+    const preflight = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://localhost', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'Authorization, Content-Type' },
+    }), env);
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Max-Age'), '86400');
+    assert.match(preflight.headers.get('Access-Control-Expose-Headers') || '', /X-Media-Original-Missing/);
+
+    // 2) POST /media/chat streams existing object with private, no-store
+    const okResp = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'POST',
+      headers: { Origin: 'https://localhost', Authorization: `Bearer ${jwtA}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'chat/group_cors/user_a/live.webp' }),
+    }), env);
+    assert.equal(okResp.status, 200);
+    assert.equal(okResp.headers.get('Cache-Control'), 'private, no-store');
+
+    // 3) Missing thumb when original EXISTS omits X-Media-Original-Missing
+    const missingThumbOnly = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${jwtA}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'chat/group_cors/user_a/live_thumb.webp' }),
+    }), env);
+    assert.equal(missingThumbOnly.status, 404);
+    assert.equal(missingThumbOnly.headers.get('X-Media-Original-Missing'), null);
+
+    // 4) Missing thumb when original is ALSO gone sets X-Media-Original-Missing: 1
+    const missingBoth = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${jwtA}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'chat/group_cors/user_a/expired_thumb.webp' }),
+    }), env);
+    assert.equal(missingBoth.status, 404);
+    assert.equal(missingBoth.headers.get('X-Media-Original-Missing'), '1');
+
+    // 5) Invalid key returns 400 and kicked member immediately returns 403
+    const badKey = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${jwtA}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'public/evil.webp' }),
+    }), env);
+    assert.equal(badKey.status, 400);
+
+    activeMembers.delete('user_a');
+    const kicked = await worker.fetch(new Request('https://worker.test/media/chat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${jwtA}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'chat/group_cors/user_a/live.webp' }),
+    }), env);
+    assert.equal(kicked.status, 403);
+  });
 });

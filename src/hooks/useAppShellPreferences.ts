@@ -37,8 +37,8 @@ export function useAppShellPreferences() {
   const [focusMyPageSection, setFocusMyPageSection] = useState<'byok' | 'support' | null>(null);
 
   useEffect(() => {
-    const minTimer = window.setTimeout(() => setMinSplashElapsed(true), 100);
-    const maxTimer = window.setTimeout(() => setAuthBootSettled(true), 1000);
+    const minTimer = window.setTimeout(() => setMinSplashElapsed(true), 60);
+    const maxTimer = window.setTimeout(() => setAuthBootSettled(true), 450);
     return () => {
       window.clearTimeout(minTimer);
       window.clearTimeout(maxTimer);
@@ -52,7 +52,7 @@ export function useAppShellPreferences() {
 
   useEffect(() => {
     if (splashPhase !== 'exiting') return;
-    const doneTimer = window.setTimeout(() => setSplashPhase('done'), 180);
+    const doneTimer = window.setTimeout(() => setSplashPhase('done'), 130);
     return () => window.clearTimeout(doneTimer);
   }, [splashPhase]);
 

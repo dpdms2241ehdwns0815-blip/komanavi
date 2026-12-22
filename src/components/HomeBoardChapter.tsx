@@ -5,6 +5,7 @@ import type { HomeNoticeDeepLinkTarget } from '@/lib/pushNavigation';
 import type { CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeUniversityCatalogId } from '@/data/universities';
+import { isOfficialGuidePostId, isOfficialProtectedPost } from '@/lib/campusGuidePosts';
 import { fetchGuestPostDetail, isGuestReadableBoardName } from '@/lib/guestBoardService';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { writeCachedJson } from '@/lib/localJsonCache';
@@ -92,14 +93,15 @@ function matchesHomeNoticeFilterTab(notice: NoticeItem, tab: HomeNoticeFilterTab
 }
 
 function getHomeNoticeDisplayRank(n: NoticeItem): number {
-  if (n.important) return 0;
   const t = `${n.tag ?? ''} ${n.title ?? ''}`;
-  if (t.includes('交通')) return 1;
-  if (t.includes('履修') || t.includes('休講')) return 2;
-  if (n.noticeKind === 'cafeteria' || t.includes('学食')) return 3;
-  if (n.noticeKind === 'shuttle' || t.includes('バス')) return 4;
-  if (n.noticeKind === 'academic_calendar' || t.includes('学年暦') || t.includes('試験') || t.includes('課題')) return 5;
-  return 6;
+  if (t.includes('交通フォロー')) return 0;
+  if (n.category === 'transit' || t.includes('交通')) return 1;
+  if (n.important) return 2;
+  if (t.includes('履修') || t.includes('休講')) return 3;
+  if (n.noticeKind === 'cafeteria' || t.includes('学食')) return 4;
+  if (n.noticeKind === 'shuttle' || t.includes('バス')) return 5;
+  if (n.noticeKind === 'academic_calendar' || t.includes('学年暦') || t.includes('試験') || t.includes('課題')) return 6;
+  return 7;
 }
 
 export interface HomeBoardChapterProps {
@@ -201,7 +203,7 @@ const HOT_PAGE_SIZE = 4;
 const COMMENTS_PER_PAGE = 30;
 
 function HomeBoardChapterInner(props: HomeBoardChapterProps) {
-  const liveNowMs = useChatClockTick();
+  const liveNowMs = useChatClockTick(30_000, props.isActive !== false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchCloseCooldownUntilRef = useRef(0);
@@ -228,17 +230,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
 
   const onHomeRefreshRef = useRef(props.onRefresh);
   onHomeRefreshRef.current = props.onRefresh;
-  useEffect(() => {
-    if (!props.resetSignal) return;
-    setActiveBoardRoom(null);
-    setSearchQuery('');
-    setSearchOpen(false);
-    setHotCategory('話題');
-    setHotPage(1);
-    setActiveCourseTagFilter(null);
-    homeScrollRef.current?.scrollTo({ top: 0 });
-    void onHomeRefreshRef.current?.();
-  }, [props.resetSignal]);
 
   const {
     drawerTab,
@@ -340,7 +331,8 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     effectiveMaxBoardImages,
     runSingleBoardImageUpload,
     handleSelectComposeImages,
-    handleRemoveComposeImage,
+    handleRemoveComposeImage, handleReeditComposeImage,
+    savedDrafts, activeDraftId, handleSaveNamedDraft, handleLoadNamedDraft, handleDeleteNamedDraft,
     closeComposeWithCleanup,
     handlePublishComposePost,
     detailPostId,
@@ -364,7 +356,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     noticeDetailLoadingUrl,
     noticeSheet,
     allNoticesSheet,
-    composeSheet,
     postSheet,
     blockedManagerSheet,
   } = useHomeBoardChapterOverlayState(props, setSearchOpen);
@@ -372,6 +363,18 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const homeRootRef = useRef<HTMLDivElement | null>(null);
   const homeScrollRef = useRef<HTMLDivElement | null>(null);
   const boardRoomScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!props.resetSignal) return;
+    setActiveBoardRoom(null);
+    setSearchQuery('');
+    setSearchOpen(false);
+    setHotCategory('話題');
+    setHotPage(1);
+    setActiveCourseTagFilter(null);
+    homeScrollRef.current?.scrollTo({ top: 0 });
+    void onHomeRefreshRef.current?.();
+  }, [props.resetSignal, setActiveBoardRoom, setActiveCourseTagFilter, setHotCategory, setHotPage]);
 
   const runBoardRefresh = async () => {
     const started = Date.now();
@@ -506,10 +509,14 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     [props.blockedPostIds]
   );
   const isPostAuthorBlocked = useCallback(
-    (p: PostItem) =>
-      blockedPostIdSet.has(p.id) ||
-      blockedSet.has(p.author) ||
-      Boolean(p.authorId && blockedSet.has(p.authorId)),
+    (p: PostItem) => {
+      if (isOfficialProtectedPost(p)) return false;
+      return (
+        blockedPostIdSet.has(p.id) ||
+        blockedSet.has(p.author) ||
+        Boolean(p.authorId && blockedSet.has(p.authorId))
+      );
+    },
     [blockedPostIdSet, blockedSet]
   );
 
@@ -521,12 +528,55 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   const {
     recentStorageKey, pinnedRecentStorageKey, recentBoardNames, setRecentBoardNames,
     recentBoardNamesRef, pinnedRecentBoards, setPinnedRecentBoards, pinnedRecentBoardsRef,
+    allStarterGuidePosts, hideGuidePost, restoreHiddenGuidePosts,
     rankBadge, searchableBoards, searchablePosts, pinnedRecentSet, topRecentBoardItems,
     officialDirectoryItems, favoriteDirectoryItems, hotTotalPages, clampedHotPage, pagedHotPosts,
     bq, roomPosts, hasMoreRoomPosts, roomPostsSentinelRef, roomPostsWrapperRef,
     renderedRoomPosts, roomPostsStartIdx, roomPostsTopSpacerPx, roomPostsBottomSpacerPx,
     measureRoomPostRowRef, activeBoardMeta, hiddenCount, activePost,
   } = feedData;
+  const {
+    onHidePost,
+    onRestoreHiddenPosts,
+    isGuest,
+    provisionalReadOnly,
+    onRequireAuthGate,
+    onOpenAcJpUpgrade,
+  } = props;
+  const handleHideAnyPost = useCallback(
+    (postId: string) => {
+      if (isOfficialGuidePostId(postId)) {
+        hideGuidePost(postId);
+        return;
+      }
+      onHidePost(postId);
+    },
+    [hideGuidePost, onHidePost]
+  );
+  const handleRestoreAllHiddenPosts = useCallback(() => {
+    restoreHiddenGuidePosts();
+    onRestoreHiddenPosts();
+  }, [restoreHiddenGuidePosts, onRestoreHiddenPosts]);
+  const openGuideComposeBoard = useCallback(
+    (targetBoard: string) => {
+      if (isGuest) {
+        onRequireAuthGate?.(
+          '掲示板への投稿には在学生認証（.ac.jp）が必要です。',
+          '在学生認証が必要です'
+        );
+        return;
+      }
+      if (provisionalReadOnly) {
+        onOpenAcJpUpgrade?.(
+          '仮登録の期限が過ぎたため閲覧専用となっています。大学メール（.ac.jp）を連携して本認証を完了してください。'
+        );
+        return;
+      }
+      setComposeBoard(targetBoard || '新入生板');
+      setShowCompose(true);
+    },
+    [isGuest, provisionalReadOnly, onRequireAuthGate, onOpenAcJpUpgrade, setComposeBoard, setShowCompose]
+  );
   const requireAuthForGuest = (reasonText: string, title?: string): boolean => {
     if (!props.isGuest) return false;
     props.onRequireAuthGate?.(reasonText, title);
@@ -545,7 +595,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     setMyCommentsOnly(false);
 
     if (!props.isGuest) {
-      props.onOpenPostView?.(p.id);
+      if (!isOfficialGuidePostId(p.id)) {
+        props.onOpenPostView?.(p.id);
+      }
       setDetailPostId(p.id);
       return;
     }
@@ -795,7 +847,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         goToHotPage,
         setHotPage,
         feedProps: {
-          props,
+          props: {
+            ...props,
+            onRestoreHiddenPosts: handleRestoreAllHiddenPosts,
+          },
           drawerTab,
           setDrawerTab,
           drawerOpen,
@@ -842,6 +897,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         activePost,
         allNoticesOpen,
         allNoticesSheet,
+        allStarterGuidePosts,
         autoSyncedBodyUrlRef,
         blockedManagerOpen,
         blockedManagerSheet,
@@ -874,7 +930,6 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         composeLinkOpen,
         composeMediaNotice,
         composePreviewUrls,
-        composeSheet,
         composeSubmitting,
         composeTitle,
         confirmImagePreview,
@@ -890,8 +945,10 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         fleaPresetDrag,
         getHomeNoticeDisplayRank,
         handleDeleteRecentBoard,
+        handleHideAnyPost,
         handlePublishComposePost,
-        handleRemoveComposeImage,
+        handleRemoveComposeImage, handleReeditComposeImage,
+        savedDrafts, activeDraftId, handleSaveNamedDraft, handleLoadNamedDraft, handleDeleteNamedDraft,
         handleSelectComposeImages,
         handleTogglePinRecentBoard,
         hasMoreRoomPosts,
@@ -913,6 +970,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         noticeFilterTab,
         noticeSheet,
         openBoardRoom,
+        openGuideComposeBoard,
         pendingConfirm,
         pendingInlineInsertTargetRef,
         pendingTransitAdd,

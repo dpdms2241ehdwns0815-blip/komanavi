@@ -4,6 +4,7 @@ import {
   type ImageAspectPreset,
   type ImageOutputFormat,
 } from '@/lib/media/imageFileSupport';
+import { markCanvasNormalizedBlob } from '@/lib/media/imageProcessor';
 
 export interface NormalizedPoint {
   x: number;
@@ -384,13 +385,42 @@ export function paintAnnotationsOnCanvas(params: {
   }
 }
 
-async function decodeImageSource(blob: Blob): Promise<{
+let editorSupportsWebp: boolean | null = null;
+
+async function decodeImageSource(
+  blob: Blob,
+  hintMaxDecodeSide?: number
+): Promise<{
   width: number;
   height: number;
   draw: (ctx: CanvasRenderingContext2D, dx: number, dy: number, dw: number, dh: number) => void;
   cleanup: () => void;
 }> {
   if (typeof createImageBitmap === 'function') {
+    const preferPreResize = Boolean(hintMaxDecodeSide && hintMaxDecodeSide > 0 && blob.size >= 1_500_000);
+    if (preferPreResize && hintMaxDecodeSide) {
+      try {
+        const bitmap = await createImageBitmap(blob, {
+          imageOrientation: 'from-image',
+          resizeWidth: hintMaxDecodeSide,
+          resizeQuality: 'high',
+        });
+        return {
+          width: bitmap.width,
+          height: bitmap.height,
+          draw: (ctx, dx, dy, dw, dh) => ctx.drawImage(bitmap, dx, dy, dw, dh),
+          cleanup: () => {
+            try {
+              bitmap.close();
+            } catch {
+              // ignore
+            }
+          },
+        };
+      } catch {
+        // Fall through to standard createImageBitmap
+      }
+    }
     try {
       const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       return {
@@ -462,9 +492,10 @@ function canvasToBlob(
 
 export async function renderRotatedBaseUrl(
   file: File,
-  rotationDeg: 0 | 90 | 180 | 270
-): Promise<{ url: string; width: number; height: number }> {
-  const ready = await prepareBrowserRenderableImageFile(file);
+  rotationDeg: 0 | 90 | 180 | 270,
+  cachedReadyFile?: File | null
+): Promise<{ url: string; width: number; height: number; normalizedFile: File }> {
+  const ready = cachedReadyFile ?? (await prepareBrowserRenderableImageFile(file));
   if (rotationDeg === 0) {
     const url = URL.createObjectURL(ready);
     try {
@@ -474,13 +505,13 @@ export async function renderRotatedBaseUrl(
         img.onerror = () => reject(new Error('PREVIEW_DECODE_FAILED'));
         img.src = url;
       });
-      return { url, width: dims.width, height: dims.height };
+      return { url, width: dims.width, height: dims.height, normalizedFile: ready };
     } catch {
       URL.revokeObjectURL(url);
     }
   }
 
-  const decoded = await decodeImageSource(ready);
+  const decoded = await decodeImageSource(ready, 1600);
   try {
     const rot = getRotatedDimensions(decoded.width, decoded.height, rotationDeg);
     const maxPreview = 1600;
@@ -501,7 +532,7 @@ export async function renderRotatedBaseUrl(
     canvas.width = 0;
     canvas.height = 0;
     if (!blob) throw new Error('プレビューの生成に失敗しました');
-    return { url: URL.createObjectURL(blob), width: outW, height: outH };
+    return { url: URL.createObjectURL(blob), width: outW, height: outH, normalizedFile: ready };
   } finally {
     decoded.cleanup();
   }
@@ -509,11 +540,19 @@ export async function renderRotatedBaseUrl(
 
 export async function renderFinalEditedImageFile(params: {
   sourceFile: File;
+  normalizedFile?: File | null;
   state: ImageEditorState;
 }): Promise<{ file: File; blob: Blob; width: number; height: number; bytes: number }> {
-  const { sourceFile, state } = params;
-  const ready = await prepareBrowserRenderableImageFile(sourceFile);
-  const decoded = await decodeImageSource(ready);
+  const { sourceFile, normalizedFile, state } = params;
+  const ready = normalizedFile ?? (await prepareBrowserRenderableImageFile(sourceFile));
+  const minCropFraction = Math.max(0.1, Math.min(state.crop.w, state.crop.h));
+  const targetMaxSide = state.maxSide > 0 ? state.maxSide : 1600;
+  // Pre-resize huge (48MP) source images safely while keeping headroom for the active crop
+  const decodeHintSide = Math.min(
+    3200,
+    Math.max(targetMaxSide, Math.ceil((targetMaxSide / minCropFraction) * 1.15))
+  );
+  const decoded = await decodeImageSource(ready, decodeHintSide);
   try {
     const rot = getRotatedDimensions(decoded.width, decoded.height, state.rotationDeg);
     const cropX = clamp01(state.crop.x) * rot.width;
@@ -539,73 +578,89 @@ export async function renderFinalEditedImageFile(params: {
       decoded.draw(rCtx, -decoded.width / 2, -decoded.height / 2, decoded.width, decoded.height);
     }
 
-    const baseCanvas = document.createElement('canvas');
-    baseCanvas.width = outW;
-    baseCanvas.height = outH;
-    const bCtx = baseCanvas.getContext('2d');
-    if (!bCtx) {
-      if (rotatedCanvas) {
-        rotatedCanvas.width = 0;
-        rotatedCanvas.height = 0;
-      }
-      throw new Error('Canvas 2D context unavailable');
-    }
-    bCtx.imageSmoothingEnabled = true;
-    bCtx.imageSmoothingQuality = 'high';
-    const wantPng = state.format === 'image/png';
-    if (!wantPng) {
-      bCtx.fillStyle = '#FFFFFF';
-      bCtx.fillRect(0, 0, outW, outH);
-    }
-
-    if (rotatedCanvas) {
-      bCtx.drawImage(rotatedCanvas, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
-      rotatedCanvas.width = 0;
-      rotatedCanvas.height = 0;
-    } else {
-      const sx = outW / cropW;
-      const sy = outH / cropH;
-      decoded.draw(bCtx, -cropX * sx, -cropY * sy, decoded.width * sx, decoded.height * sy);
-    }
+    const hasAnnotations =
+      state.strokes.length > 0 ||
+      state.mosaics.length > 0 ||
+      state.texts.length > 0 ||
+      state.stickers.length > 0;
+    const needsMosaicSourceCopy = state.mosaics.length > 0;
 
     const outCanvas = document.createElement('canvas');
     outCanvas.width = outW;
     outCanvas.height = outH;
     const oCtx = outCanvas.getContext('2d');
     if (!oCtx) {
-      baseCanvas.width = 0;
-      baseCanvas.height = 0;
+      if (rotatedCanvas) {
+        rotatedCanvas.width = 0;
+        rotatedCanvas.height = 0;
+      }
       throw new Error('Canvas 2D context unavailable');
     }
-    oCtx.drawImage(baseCanvas, 0, 0);
+    oCtx.imageSmoothingEnabled = true;
+    oCtx.imageSmoothingQuality = 'high';
+    const wantPng = state.format === 'image/png';
+    if (!wantPng) {
+      oCtx.fillStyle = '#FFFFFF';
+      oCtx.fillRect(0, 0, outW, outH);
+    }
 
-    paintAnnotationsOnCanvas({
-      ctx: oCtx,
-      sourceCanvas: baseCanvas,
-      crop: state.crop,
-      outW,
-      outH,
-      strokes: state.strokes,
-      mosaics: state.mosaics,
-      texts: state.texts,
-      stickers: state.stickers,
-    });
-    baseCanvas.width = 0;
-    baseCanvas.height = 0;
+    if (rotatedCanvas) {
+      oCtx.drawImage(rotatedCanvas, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+      rotatedCanvas.width = 0;
+      rotatedCanvas.height = 0;
+    } else {
+      const sx = outW / cropW;
+      const sy = outH / cropH;
+      decoded.draw(oCtx, -cropX * sx, -cropY * sy, decoded.width * sx, decoded.height * sy);
+    }
 
-    const candidates: string[] =
+    if (hasAnnotations) {
+      let mosaicSource: HTMLCanvasElement = outCanvas;
+      if (needsMosaicSourceCopy) {
+        mosaicSource = document.createElement('canvas');
+        mosaicSource.width = outW;
+        mosaicSource.height = outH;
+        const mCtx = mosaicSource.getContext('2d');
+        mCtx?.drawImage(outCanvas, 0, 0);
+      }
+      paintAnnotationsOnCanvas({
+        ctx: oCtx,
+        sourceCanvas: mosaicSource,
+        crop: state.crop,
+        outW,
+        outH,
+        strokes: state.strokes,
+        mosaics: state.mosaics,
+        texts: state.texts,
+        stickers: state.stickers,
+      });
+      if (mosaicSource !== outCanvas) {
+        mosaicSource.width = 0;
+        mosaicSource.height = 0;
+      }
+    }
+
+    const rawCandidates: string[] =
       state.format === 'image/png'
         ? ['image/png', 'image/webp', 'image/jpeg']
         : state.format === 'image/jpeg'
           ? ['image/jpeg', 'image/webp']
           : ['image/webp', 'image/jpeg', 'image/png'];
+    const candidates =
+      editorSupportsWebp === false
+        ? rawCandidates.filter((m) => m !== 'image/webp')
+        : rawCandidates;
 
     let encoded: Blob | null = null;
     for (const mime of candidates) {
       const c = await canvasToBlob(outCanvas, mime, state.quality);
       if (c && c.size > 0 && c.type === mime) {
+        if (mime === 'image/webp') editorSupportsWebp = true;
         encoded = c;
         break;
+      }
+      if (mime === 'image/webp') {
+        editorSupportsWebp = false;
       }
     }
     if (!encoded) {
@@ -624,6 +679,8 @@ export async function renderFinalEditedImageFile(params: {
       type: finalMime,
       lastModified: Date.now(),
     });
+    markCanvasNormalizedBlob(outFile);
+    markCanvasNormalizedBlob(encoded);
     return {
       file: outFile,
       blob: encoded,

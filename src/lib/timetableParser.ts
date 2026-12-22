@@ -198,22 +198,29 @@ async function compressImageFileToDataUrlInternal(rawFile: File, maxDim: number)
   const preprocessStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   let file = rawFile;
-  try {
-    const { prepareBrowserRenderableImageFile } = await import('@/lib/media/imageFileSupport');
-    file = await prepareBrowserRenderableImageFile(rawFile);
-  } catch {
-    return '';
+  const rawMime = (rawFile.type || '').split(';', 1)[0].trim().toLowerCase();
+  if (rawMime !== 'image/webp' && rawMime !== 'image/jpeg' && rawMime !== 'image/png') {
+    try {
+      const { prepareBrowserRenderableImageFile } = await import('@/lib/media/imageFileSupport');
+      file = await prepareBrowserRenderableImageFile(rawFile);
+    } catch {
+      return '';
+    }
   }
 
-  // Preferred path: EXIF-aware decode via createImageBitmap without full intermediate dataURL bloat
+  // Preferred path: EXIF-aware decode via createImageBitmap without full intermediate dataURL bloat.
+  // Only pass `resizeWidth` for large (>=1.5MB) files so small/portrait images are never upscaled.
   if (typeof createImageBitmap === 'function') {
     let bitmap: ImageBitmap | null = null;
     try {
-      bitmap = await createImageBitmap(file, {
-        imageOrientation: 'from-image',
-        resizeWidth: maxDim,
-        resizeQuality: 'high',
-      });
+      bitmap =
+        file.size >= 1_500_000
+          ? await createImageBitmap(file, {
+              imageOrientation: 'from-image',
+              resizeWidth: maxDim,
+              resizeQuality: 'high',
+            })
+          : await createImageBitmap(file, { imageOrientation: 'from-image' });
       const scale = Math.min(1, maxDim / Math.max(1, bitmap.width, bitmap.height));
       const w = Math.max(1, Math.round(bitmap.width * scale));
       const h = Math.max(1, Math.round(bitmap.height * scale));

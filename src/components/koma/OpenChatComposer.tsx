@@ -91,7 +91,7 @@ export function OpenChatComposer({
             <button
               type="button"
               onClick={() => onStopVoiceRecording(false)}
-              className="min-h-[36px] px-3.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap kn-press smooth-tap"
+              className="px-3 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap kn-press smooth-tap"
             >
               キャンセル
             </button>

@@ -42,19 +42,19 @@ export function ConfirmDialog({
           className="relative w-full max-w-[332px] bg-[var(--kn-surface)] rounded-[var(--kn-radius-sheet)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3"
         >
           <h3 className="kn-title break-words">{title}</h3>
-          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-relaxed whitespace-pre-line break-words">{message}</p>
+          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{message}</p>
           <div className="grid grid-cols-2 gap-2 pt-1.5">
             <button
               type="button"
               onClick={onCancel}
-              className="min-h-[44px] py-2.5 px-3 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press"
+              className="min-h-[44px] py-2.5 px-3 rounded-[14px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[13px] font-semibold text-[var(--kn-text-primary)] [overflow-wrap:anywhere] transition-colors kn-press"
             >
               {cancelLabel}
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className={`min-h-[44px] py-2.5 px-3 rounded-[14px] text-[13px] font-bold whitespace-nowrap kn-press ${
+              className={`min-h-[44px] py-2.5 px-3 rounded-[14px] text-[13px] font-bold [overflow-wrap:anywhere] kn-press ${
                 danger
                   ? 'bg-[var(--kn-status-danger)] hover:opacity-90 text-[var(--kn-brand-ink)] transition-opacity'
                   : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] transition-colors'

@@ -54,6 +54,7 @@ interface TimetableImportModalProps {
   existingCourseCount?: number;
   onOpenCourseSearch?: (initialQuery?: string) => void;
   onQuickAddCourse?: (course: Omit<TimetableCourse, 'id'>) => void;
+  onImportComplete?: () => void;
   onClose: () => void;
   onApplyCourses: (
     courses: Omit<TimetableCourse, 'id'>[],
@@ -97,6 +98,7 @@ export function TimetableImportModal({
   existingCourseCount = 0,
   onOpenCourseSearch,
   onQuickAddCourse,
+  onImportComplete,
   onClose,
   onApplyCourses,
 }: TimetableImportModalProps) {
@@ -301,7 +303,7 @@ export function TimetableImportModal({
     const startedAtMs = performance.now();
     const parsed = parseTimetableFromText(rawText);
     if (parsed.length === 0) {
-      setStatusNote('曜日・時限を含む行がありません（例: 月1 マクロ経済学）');
+      setStatusNote('曜日・時限を含む行がありません');
       return;
     }
     const catRes = await getOrStartCatalogLoad();
@@ -493,6 +495,7 @@ export function TimetableImportModal({
     try {
       if (await onApplyCourses(assigned, matchedCatalogItems)) {
         void hapticSuccess();
+        onImportComplete?.();
         if (tutorialActive) window.dispatchEvent(new Event('komanavi-tutorial-sample-applied'));
       } else {
         setApplyError('時間割を反映できませんでした。もう一度試してください');
@@ -649,7 +652,7 @@ export function TimetableImportModal({
                           setRawText(SAMPLE_PORTAL_TEXT);
                           setStatusNote(null);
                         }}
-                        className="min-h-[36px] min-w-[36px] px-2 text-[12px] font-semibold text-[var(--kn-link)] hover:underline whitespace-nowrap shrink-0 kn-press"
+                        className="text-[11px] font-semibold text-[var(--kn-link)] hover:underline whitespace-nowrap shrink-0 kn-press"
                       >
                         入力例をセット
                       </button>
@@ -698,7 +701,7 @@ export function TimetableImportModal({
                   <div className="ocr-dialog-panel">
                     <header className="flex items-center justify-between gap-3">
                       <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)] font-num tabular-nums">残り {pendingCandidates.length} 件</span>
-                      <button type="button" onClick={() => setCandidateReviewOpen(false)} className="min-w-[36px] min-h-[36px] px-2.5 rounded-[var(--kn-radius-xs)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] transition-colors whitespace-nowrap kn-press">あとで確認</button>
+                      <button type="button" onClick={() => setCandidateReviewOpen(false)} className="px-2 py-1 rounded-[var(--kn-radius-xs)] text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] transition-colors whitespace-nowrap kn-press">あとで確認</button>
                     </header>
                     <div className="min-w-0">
                       <p className="text-[12px] font-medium text-[var(--kn-text-muted)] font-num tabular-nums">{DAY_LABELS_WITH_SAT[activeCandidateItem.editedDay]}曜 {activeCandidateItem.editedPeriod}限</p>

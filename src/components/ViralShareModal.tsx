@@ -90,7 +90,7 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
         <div
           ref={sheet.sheetRef}
           {...sheet.bodyHandlers}
-          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          className={`${getExpandableSheetFrameClass(sheet.isFullscreen, sheet.hasSheetInteracted, 'h-auto max-h-[88dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
             sheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
           }`}
         >
@@ -114,24 +114,29 @@ export function ViralShareModal({ input, onClose, onToast }: ViralShareModalProp
               </button>
             </div>
           </div>
-          <div ref={sheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar p-4 safe-sheet-pb flex flex-col gap-3.5">
-            <div className={sheet.isFullscreen ? 'flex-1 min-h-0 flex items-center justify-center' : ''}>
+          <div
+            ref={sheet.scrollRef}
+            className={`${
+              sheet.isFullscreen ? 'flex-1' : ''
+            } min-h-0 overflow-hidden px-4 pt-3.5 safe-sheet-pb flex flex-col gap-3`}
+          >
+            <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
               {previewUrl ? (
                 <Image
                   src={previewUrl}
                   alt={spec.headline}
                   {...VIRAL_CARD_IMAGE_SIZE}
-                  className={`w-full h-auto object-contain mx-auto rounded-[var(--kn-radius-md)] border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] select-none ${
-                    sheet.isFullscreen ? 'max-h-[70dvh]' : 'max-h-[56dvh]'
+                  className={`w-auto h-auto max-w-full object-contain mx-auto rounded-[var(--kn-radius-md)] border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] select-none ${
+                    sheet.isFullscreen ? 'max-h-[calc(100dvh-204px)]' : 'max-h-[calc(88dvh-204px)]'
                   }`}
                 />
               ) : (
-                <div className="w-full h-64 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[12px] text-[var(--kn-text-secondary)]">
+                <div className="aspect-[4/5] w-full max-h-[calc(88dvh-204px)] rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] flex items-center justify-center text-[12px] text-[var(--kn-text-secondary)]">
                   画像を生成中...
                 </div>
               )}
             </div>
-            <div className="mt-auto shrink-0 space-y-2.5">
+            <div className="shrink-0">
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

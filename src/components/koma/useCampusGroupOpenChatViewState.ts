@@ -14,7 +14,7 @@ import {
   resolveChatMediaDisplayUrl,
   useResolvedChatMediaState,
 } from '@/hooks/useResolvedChatMediaUrls';
-import { getChatWallpaperSystemColors, loadChatWallpaper } from '@/lib/chatWallpaper';
+import { DEFAULT_GROUP_CHAT_BACKGROUND, getChatWallpaperSystemColors, loadChatWallpaper } from '@/lib/chatWallpaper';
 import { prewarmPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { sortMessagesChronologically } from '@/lib/threadSort';
 import { useChatFloatingDate } from '@/lib/useChatFloatingDate';
@@ -181,7 +181,9 @@ export function useCampusGroupOpenChatViewState({
     isOpenChatNearBottomRef,
     jumpOpenChatSearchMatch,
     openChatEffectiveLimit,
+    openChatEntryPinToBottomRef,
     openChatHighlightedMsgId,
+    openChatLastUserScrollGestureAtRef,
     openChatMsgRefs,
     openChatNewCount,
     openChatPrependAnchorRef,
@@ -190,8 +192,11 @@ export function useCampusGroupOpenChatViewState({
     openChatSearchIdx,
     openChatSearchMatchIds,
     openChatSearchMatchSet,
+    openChatTouchStartYRef,
     openChatUserScrolledUpRef,
+    openChatUserTouchActiveRef,
     openChatVisibleLimit,
+    repinOpenChatBottomIfPinned,
     scrollOpenChatToBottom,
     scrollToOpenChatMessage,
     setIsOpenChatNearBottom,
@@ -225,7 +230,7 @@ export function useCampusGroupOpenChatViewState({
     setActiveRoomWallpaper(loadChatWallpaper(wallpaperScope, activeRoomKey));
   }, [activeRoomKey, wallpaperScope]);
 
-  const roomWallpaperSystemColors = getChatWallpaperSystemColors(activeRoomWallpaper);
+  const roomWallpaperSystemColors = getChatWallpaperSystemColors(activeRoomWallpaper ?? DEFAULT_GROUP_CHAT_BACKGROUND);
   useSystemBarOverride(
     Boolean(activeRoomKey),
     roomWallpaperSystemColors,
@@ -381,7 +386,9 @@ export function useCampusGroupOpenChatViewState({
     isOpenChatNearBottomRef,
     jumpOpenChatSearchMatch,
     openChatEffectiveLimit,
+    openChatEntryPinToBottomRef,
     openChatHighlightedMsgId,
+    openChatLastUserScrollGestureAtRef,
     openChatMediaFailedMap,
     openChatMediaProgressMap,
     openChatMsgRefs,
@@ -392,12 +399,15 @@ export function useCampusGroupOpenChatViewState({
     openChatSearchIdx,
     openChatSearchMatchIds,
     openChatSearchMatchSet,
+    openChatTouchStartYRef,
     openChatTypingPeer,
     openChatUserScrolledUpRef,
+    openChatUserTouchActiveRef,
     openChatVisibleLimit,
     openOpenChatMediaBubble,
     pinOpenChatMessageAsAnnouncement,
     pinnedOpenChatMsgIdsRef,
+    repinOpenChatBottomIfPinned,
     resolvedOpenChatMediaMap,
     retryOpenChatMediaRef,
     roomWallpaperInputRef,

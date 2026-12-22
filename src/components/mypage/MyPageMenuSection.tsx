@@ -94,12 +94,12 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
               <button
                 type="button"
                 onClick={menuProps.onExportBackup}
-                className="min-h-[44px] min-w-[44px] shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
+                className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors smooth-tap"
               >
                 書き出し
               </button>
               {menuProps.onImportBackup && (
-                <label className="min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center px-2 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
+                <label className="shrink-0 inline-flex items-center justify-center px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-semibold cursor-pointer">
                   復元
                   <input
                     type="file"
@@ -114,6 +114,9 @@ export function MyPageMenuSection(menuProps: MyPageMenuSectionProps) {
                         if (typeof ev.target?.result === 'string') {
                           menuProps.onImportBackup?.(ev.target.result);
                         }
+                      };
+                      r.onerror = () => {
+                        menuProps.onImportBackup?.('');
                       };
                       r.readAsText(file);
                     }}

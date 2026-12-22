@@ -94,7 +94,7 @@ export function NotificationInboxModal({
                     <button
                       type="button"
                       onClick={onMarkAllRead}
-                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press"
+                      className="px-2.5 py-1 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press"
                     >
                       すべて既読
                     </button>
@@ -103,7 +103,7 @@ export function NotificationInboxModal({
                     <button
                       type="button"
                       onClick={onClearAll}
-                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors kn-press"
+                      className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors kn-press"
                     >
                       すべて削除
                     </button>

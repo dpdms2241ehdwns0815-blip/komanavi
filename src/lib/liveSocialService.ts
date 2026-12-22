@@ -277,10 +277,10 @@ export function subscribeUniversityRealtime(params: UniversityRealtimeParams): (
       channel = channel
         .on(
           'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'komatomo_messages' },
+          { event: '*', schema: 'public', table: 'komatomo_messages' },
           (payload) => {
-            const senderId = (payload?.new as { sender_id?: string } | undefined)?.sender_id;
-            if (senderId && senderId === params.myUserId) return;
+            const senderId = ((payload?.new ?? payload?.old) as { sender_id?: string } | undefined)?.sender_id;
+            if (payload?.eventType === 'INSERT' && senderId && senderId === params.myUserId) return;
             params.onKomaThreadChanged?.();
           }
         )
@@ -354,10 +354,18 @@ export async function uploadImageToBucket(
 
   const objectPath = `${userId}/${prefix}_${Date.now()}.${uploadExt}`;
   try {
-    const { error } = await supabase.storage
-      .from(bucket)
-      .upload(objectPath, uploadBlob, { upsert: true, contentType: uploadBlob.type || parsed.blob.type });
-    if (error) return null;
+    let storageTimer: ReturnType<typeof setTimeout> | undefined;
+    const uploadRes = await Promise.race([
+      supabase.storage
+        .from(bucket)
+        .upload(objectPath, uploadBlob, { upsert: true, contentType: uploadBlob.type || parsed.blob.type }),
+      new Promise<{ error: { message: string } }>((resolve) => {
+        storageTimer = setTimeout(() => resolve({ error: { message: 'STORAGE_UPLOAD_TIMEOUT' } }), 15_000);
+      }),
+    ]).finally(() => {
+      if (storageTimer !== undefined) clearTimeout(storageTimer);
+    });
+    if (uploadRes.error) return null;
     const mod = await moderatePublicImageUpload({
       purpose,
       blob: uploadBlob,
@@ -700,6 +708,34 @@ export async function sendLiveKomaMessageRemote(params: {
     return data?.id ?? null;
   } catch {
     return null;
+  }
+}
+
+export async function unsendLiveKomaMessageRemote(
+  threadId: string,
+  messageId: string,
+  senderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !UUID_RE.test(threadId) ||
+    !UUID_RE.test(messageId) ||
+    !UUID_RE.test(senderId)
+  ) {
+    return { ok: true };
+  }
+  try {
+    const { error } = await supabase
+      .from('komatomo_messages')
+      .delete()
+      .eq('id', messageId)
+      .eq('thread_id', threadId)
+      .eq('sender_id', senderId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'UNSEND_FAILED' };
   }
 }
 

@@ -14,7 +14,6 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.Base64;
-import android.widget.Toast;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -98,7 +97,6 @@ public class FileSaverPlugin extends Plugin {
         final String dataUrlOrBase64 = call.getString("dataUrlOrBase64", null);
         final String utf8Text = call.getString("utf8Text", null);
         final String remoteUrl = call.getString("remoteUrl", null);
-        final boolean showNativeToast = Boolean.TRUE.equals(call.getBoolean("showNativeToast", true));
         final Context appContext = getContext().getApplicationContext();
 
         IO_EXECUTOR.execute(() -> {
@@ -109,9 +107,6 @@ public class FileSaverPlugin extends Plugin {
                     return;
                 }
                 SaveResult saved = writeBytesToPublicStorage(appContext, payload.filename, payload.mimeType, payload.bytes);
-                if (showNativeToast) {
-                    showUiToast(getActivity(), appContext, "保存しました: " + saved.displayPath);
-                }
                 JSObject ret = new JSObject();
                 ret.put("saved", true);
                 ret.put("uri", saved.uri);
@@ -206,26 +201,21 @@ public class FileSaverPlugin extends Plugin {
     /**
      * Helper invoked from MainActivity WebView DownloadListener for data: URLs.
      */
-    public static void saveDataUrlFromWebView(Activity activity, Context appContext, String dataUrl, String filename, String mimeType) {
+    public static void saveDataUrlFromWebView(MainActivity activity, Context appContext, String dataUrl, String filename, String mimeType) {
         IO_EXECUTOR.execute(() -> {
             try {
                 ResolvedPayload payload = resolvePayload(filename, mimeType, dataUrl, null, null);
                 if (payload == null || payload.bytes.length == 0) {
-                    showUiToast(activity, appContext, "ファイルを読み込めませんでした");
+                    activity.showAppToast("ファイルを読み込めませんでした", "error");
                     return;
                 }
-                SaveResult saved = writeBytesToPublicStorage(appContext, payload.filename, payload.mimeType, payload.bytes);
-                showUiToast(activity, appContext, "保存しました: " + saved.displayPath);
+                writeBytesToPublicStorage(appContext, payload.filename, payload.mimeType, payload.bytes);
+                String label = payload.mimeType.startsWith("image/") ? "画像" : "ファイル";
+                activity.showAppToast(label + "を保存しました", "success");
             } catch (Exception ignored) {
-                showUiToast(activity, appContext, "ファイルの保存に失敗しました");
+                activity.showAppToast("ファイルの保存に失敗しました", "error");
             }
         });
-    }
-
-    private static void showUiToast(Activity activity, Context appContext, String message) {
-        if (activity != null) {
-            activity.runOnUiThread(() -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show());
-        }
     }
 
     private static final class ResolvedPayload {

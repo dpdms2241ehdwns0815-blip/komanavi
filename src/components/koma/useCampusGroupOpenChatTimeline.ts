@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { findChatSearchMatchIds } from '@/lib/chatEngine';
+import { shouldRepinChatToBottom } from '@/lib/chatScrollPin';
 import type { CampusOpenChatMessage } from '@/lib/campusGroups';
 
 interface UseCampusGroupOpenChatTimelineProps {
@@ -33,6 +34,10 @@ export function useCampusGroupOpenChatTimeline({
   const [openChatSearchIdx, setOpenChatSearchIdx] = useState(0);
   const isOpenChatNearBottomRef = useRef(true);
   const openChatUserScrolledUpRef = useRef(false);
+  const openChatEntryPinToBottomRef = useRef(true);
+  const openChatUserTouchActiveRef = useRef(false);
+  const openChatTouchStartYRef = useRef<number | null>(null);
+  const openChatLastUserScrollGestureAtRef = useRef(0);
   const openChatProgrammaticScrollUntilRef = useRef(0);
   const [isOpenChatNearBottom, setIsOpenChatNearBottom] = useState(true);
   const [openChatNewCount, setOpenChatNewCount] = useState(0);
@@ -43,7 +48,7 @@ export function useCampusGroupOpenChatTimeline({
   const scrollOpenChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const scroller = chatScrollRef.current;
     if (!scroller) return;
-    openChatProgrammaticScrollUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 120);
+    openChatProgrammaticScrollUntilRef.current = Date.now() + (behavior === 'smooth' ? 750 : 280);
     if (behavior === 'smooth') {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
     } else {
@@ -51,20 +56,88 @@ export function useCampusGroupOpenChatTimeline({
     }
     isOpenChatNearBottomRef.current = true;
     openChatUserScrolledUpRef.current = false;
+    openChatEntryPinToBottomRef.current = true;
     setIsOpenChatNearBottom(true);
     setOpenChatNewCount(0);
   }, []);
+
+  const repinOpenChatBottomIfPinned = useCallback(() => {
+    const scroller = chatScrollRef.current;
+    if (!scroller) return;
+    const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    if (
+      !shouldRepinChatToBottom({
+        hasPrependAnchor: Boolean(openChatPrependAnchorRef.current),
+        hasSearchQuery: Boolean(chatSearchQuery.trim()),
+        userScrolledUp: openChatUserScrolledUpRef.current,
+        userTouchActive: openChatUserTouchActiveRef.current,
+        entryPinToBottom: openChatEntryPinToBottomRef.current,
+        isPinnedToBottom: isOpenChatNearBottomRef.current,
+        nowMs: Date.now(),
+        lastUserGestureAtMs: openChatLastUserScrollGestureAtRef.current,
+        distanceFromBottom,
+      })
+    ) {
+      return;
+    }
+    openChatProgrammaticScrollUntilRef.current = Date.now() + 240;
+    scroller.scrollTop = scroller.scrollHeight;
+    isOpenChatNearBottomRef.current = true;
+    setIsOpenChatNearBottom(true);
+    setOpenChatNewCount(0);
+  }, [chatSearchQuery]);
+
+  useEffect(() => {
+    const scroller = chatScrollRef.current;
+    if (!scroller || !activeRoomKey || typeof ResizeObserver === 'undefined') return;
+    let prevScrollH = scroller.scrollHeight;
+    let prevClientH = scroller.clientHeight;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      const nextScrollH = scroller.scrollHeight;
+      const nextClientH = scroller.clientHeight;
+      if (Math.abs(nextScrollH - prevScrollH) <= 1 && Math.abs(nextClientH - prevClientH) <= 1) return;
+      prevScrollH = nextScrollH;
+      prevClientH = nextClientH;
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        repinOpenChatBottomIfPinned();
+      });
+    });
+    ro.observe(scroller);
+    if (scroller.firstElementChild) {
+      ro.observe(scroller.firstElementChild);
+    }
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [activeRoomKey, repinOpenChatBottomIfPinned]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId = 0;
     const syncOpenChatOnKeyboard = () => {
-      if (openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;
+      if (
+        openChatUserScrolledUpRef.current ||
+        openChatUserTouchActiveRef.current ||
+        !isOpenChatNearBottomRef.current
+      ) {
+        return;
+      }
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         const scroller = chatScrollRef.current;
-        if (!scroller || openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;
+        if (
+          !scroller ||
+          openChatUserScrolledUpRef.current ||
+          openChatUserTouchActiveRef.current ||
+          !isOpenChatNearBottomRef.current
+        ) {
+          return;
+        }
         openChatProgrammaticScrollUntilRef.current = Date.now() + 120;
         scroller.scrollTop = scroller.scrollHeight;
       });
@@ -149,31 +222,40 @@ export function useCampusGroupOpenChatTimeline({
     [activeRoomSortedMessages, chatSearchQuery]
   );
   const openChatSearchMatchSet = useMemo(() => new Set(openChatSearchMatchIds), [openChatSearchMatchIds]);
-  const openChatEffectiveLimit =
-    chatSearchQuery.trim() && openChatSearchMatchIds.length > 0
-      ? Math.max(80, activeRoomSortedMessages.length)
-      : openChatVisibleLimit;
-
-  const activeRoomTailMsg = activeRoomSortedMessages[activeRoomSortedMessages.length - 1] ?? null;
-  const prevOpenChatCountRef = useRef(0);
-  const prevOpenChatRoomIdRef = useRef<string | null>(null);
+  const [openChatBaselineState, setOpenChatBaselineState] = useState<{ roomKey: string | null; count: number }>({
+    roomKey: activeRoomKey,
+    count: activeRoomSortedMessages.length,
+  });
   useEffect(() => {
-    if (prevOpenChatRoomIdRef.current !== activeRoomKey) {
-      prevOpenChatRoomIdRef.current = activeRoomKey;
-      prevOpenChatCountRef.current = activeRoomSortedMessages.length;
+    if (openChatBaselineState.roomKey !== activeRoomKey) {
+      setOpenChatBaselineState({ roomKey: activeRoomKey, count: activeRoomSortedMessages.length });
       setOpenChatVisibleLimit(50);
       return;
     }
-    const prevCount = prevOpenChatCountRef.current;
-    prevOpenChatCountRef.current = activeRoomSortedMessages.length;
-    // Grow the reverse window on new outgoing/incoming messages so older visible messages don't vanish.
-    if (prevCount > 0 && activeRoomSortedMessages.length > prevCount) {
-      const delta = activeRoomSortedMessages.length - prevCount;
-      if (delta <= 20) {
-        setOpenChatVisibleLimit((prev) => Math.max(prev + delta, 50));
+    const prevCount = openChatBaselineState.count;
+    if (prevCount !== activeRoomSortedMessages.length) {
+      // Grow the reverse window on new outgoing/incoming messages so older visible messages don't vanish.
+      if (prevCount > 0 && activeRoomSortedMessages.length > prevCount) {
+        const delta = activeRoomSortedMessages.length - prevCount;
+        if (delta <= 20) {
+          setOpenChatVisibleLimit((prev) => Math.max(prev + delta, 50));
+        }
       }
+      setOpenChatBaselineState({ roomKey: activeRoomKey, count: activeRoomSortedMessages.length });
     }
-  }, [activeRoomKey, activeRoomSortedMessages.length]);
+  }, [activeRoomKey, activeRoomSortedMessages.length, openChatBaselineState.count, openChatBaselineState.roomKey]);
+
+  const liveOpenChatReverseDelta =
+    openChatBaselineState.roomKey === activeRoomKey &&
+    openChatBaselineState.count > 0 &&
+    activeRoomSortedMessages.length > openChatBaselineState.count &&
+    activeRoomSortedMessages.length - openChatBaselineState.count <= 20
+      ? activeRoomSortedMessages.length - openChatBaselineState.count
+      : 0;
+  const openChatEffectiveLimit =
+    chatSearchQuery.trim() && openChatSearchMatchIds.length > 0
+      ? Math.max(80, activeRoomSortedMessages.length)
+      : (openChatBaselineState.roomKey !== activeRoomKey ? 50 : openChatVisibleLimit) + liveOpenChatReverseDelta;
 
   useLayoutEffect(() => {
     const scroller = chatScrollRef.current;
@@ -197,20 +279,61 @@ export function useCampusGroupOpenChatTimeline({
 
     if (roomChanged) {
       openChatUserScrolledUpRef.current = false;
+      openChatEntryPinToBottomRef.current = true;
+      openChatLastUserScrollGestureAtRef.current = 0;
       isOpenChatNearBottomRef.current = true;
       setIsOpenChatNearBottom(true);
       setOpenChatNewCount(0);
       scrollOpenChatToBottom('auto');
+      let raf2 = 0;
+      const pinIfEntered = () => {
+        if (
+          !openChatUserScrolledUpRef.current &&
+          !openChatUserTouchActiveRef.current &&
+          openChatEntryPinToBottomRef.current &&
+          openChatLastUserScrollGestureAtRef.current === 0
+        ) {
+          scrollOpenChatToBottom('auto');
+        }
+      };
       const raf1 = window.requestAnimationFrame(() => {
-        if (!openChatUserScrolledUpRef.current) scrollOpenChatToBottom('auto');
+        pinIfEntered();
+        raf2 = window.requestAnimationFrame(pinIfEntered);
       });
-      const settle = window.setTimeout(() => {
-        if (!openChatUserScrolledUpRef.current) scrollOpenChatToBottom('auto');
-      }, 120);
+      const settle1 = window.setTimeout(pinIfEntered, 100);
+      const settle2 = window.setTimeout(pinIfEntered, 260);
+      const settle3 = window.setTimeout(pinIfEntered, 520);
       return () => {
         window.cancelAnimationFrame(raf1);
-        window.clearTimeout(settle);
+        if (raf2) window.cancelAnimationFrame(raf2);
+        window.clearTimeout(settle1);
+        window.clearTimeout(settle2);
+        window.clearTimeout(settle3);
       };
+    }
+
+    // Keep pinned at very bottom when async messages/cache hydrate above an identical tail ID
+    if (
+      !chatSearchQuery.trim() &&
+      openChatEntryPinToBottomRef.current &&
+      !openChatUserScrolledUpRef.current &&
+      !openChatUserTouchActiveRef.current &&
+      openChatLastUserScrollGestureAtRef.current === 0 &&
+      activeRoomSortedMessages.length > 0 &&
+      !tailChanged
+    ) {
+      scrollOpenChatToBottom('auto');
+      const raf = window.requestAnimationFrame(() => {
+        if (
+          openChatEntryPinToBottomRef.current &&
+          !openChatUserScrolledUpRef.current &&
+          !openChatUserTouchActiveRef.current &&
+          openChatLastUserScrollGestureAtRef.current === 0
+        ) {
+          scrollOpenChatToBottom('auto');
+        }
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
 
     if (tailChanged && activeRoomTailId && !chatSearchQuery.trim()) {
@@ -273,14 +396,19 @@ export function useCampusGroupOpenChatTimeline({
     openChatHighlightedMsgId,
     openChatMsgRefs,
     openChatNewCount,
+    openChatEntryPinToBottomRef,
+    openChatLastUserScrollGestureAtRef,
     openChatPrependAnchorRef,
     openChatPrevTailMsgIdRef,
     openChatProgrammaticScrollUntilRef,
     openChatSearchIdx,
     openChatSearchMatchIds,
     openChatSearchMatchSet,
+    openChatTouchStartYRef,
     openChatUserScrolledUpRef,
+    openChatUserTouchActiveRef,
     openChatVisibleLimit,
+    repinOpenChatBottomIfPinned,
     scrollOpenChatToBottom,
     scrollToOpenChatMessage,
     setIsOpenChatNearBottom,

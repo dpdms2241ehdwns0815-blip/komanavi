@@ -4,12 +4,11 @@ import { GroupAvatarTile } from './GroupAvatarTile';
 import { ChatMessageContextMenu, type ChatContextMenuAction } from '@/components/chat/ChatMessageContextMenu';
 import { resolveChatMediaDisplayUrl } from '@/hooks/useResolvedChatMediaUrls';
 import { WallpaperChoices } from '@/components/chat/WallpaperChoices';
-import { backgroundName } from '@/lib/chatWallpaper';
 import React from 'react';
 import Image from 'next/image';
 import { ChatPhotoLightbox } from '@/components/chat/ChatPhotoLightbox';
 import { MANNER_FEEDBACK_OPTIONS, isGroupAutoArchived, type ClubMemberRole } from '@/lib/campusGroups';
-import { processChatWallpaperFile, saveChatWallpaper } from '@/lib/chatWallpaper';
+import { backgroundName, DEFAULT_GROUP_CHAT_BACKGROUND, processChatWallpaperFile, saveChatWallpaper } from '@/lib/chatWallpaper';
 import { ScheduleFormFields } from '@/components/koma/ScheduleFormFields';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { getUniversityId, submitChatSafetyReport } from '@/lib/komanaviService';
@@ -23,12 +22,12 @@ import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/
 import { TelegramAttachSheetModal } from '@/components/chat/TelegramAttachSheetModal';
 import { CHAT_DISPATCH_PHASE_PCT } from '@/lib/chatMediaService';
 
-type OverlayKey = 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'saving' | 'activeRoom' | 'activeRoomSortedMessages' | 'activeRoomPeerHints' | 'activeRoomWallpaper' | 'chatDrawerAsideRef' | 'chatDrawerBackdropRef' | 'chatDrawerOpen' | 'chatDrawerSettingsRef' | 'chatToolModal' | 'chatToolSheet' | 'drawerSwipeRef' | 'expandedChatParticipantsRoomId' | 'handleCreatePoll' | 'handleCreateScheduleOrLightning' | 'handleLeaveRoom' | 'handleRateManner' | 'handleSaveManagerSettings' | 'handleSendOpenChatAttachment' | 'handleUpdateRoomCover' | 'isClubManager' | 'mutedGroupRoomIds' | 'onBlockUser' | 'onOpenMemberProfile' | 'onShareToFeed' | 'onToast' | 'openChatComposerFocusRef' | 'openChatContextMenuMsgId' | 'openChatMeetupPin' | 'openChatViewerMedia' | 'openImagePreview' | 'openOpenChatMediaBubble' | 'pinnedGroupRoomIds' | 'OPEN_CHAT_QUICK_REACTIONS' | 'pinOpenChatMessageAsAnnouncement' | 'remoteUserId' | 'requestShareGroupInvite' | 'resolvedOpenChatMediaMap' | 'roomCoverUploading' | 'roomWallpaperInputRef' | 'scrollOpenChatToBottom' | 'setActiveRoomId' | 'setActiveRoomWallpaper' | 'setChatDrawerOpen' | 'setChatSearchOpen' | 'setChatToolModal' | 'setExpandedChatParticipantsRoomId' | 'setManagerRoomId' | 'setOpenChatContextMenuMsgId' | 'setOpenChatLocallyBlockedIds' | 'setOpenChatMeetupPin' | 'setOpenChatReplyTarget' | 'setOpenChatUploadingPhotos' | 'setOpenChatViewerMedia' | 'setPendingConfirm' | 'setShowMannerPicker' | 'setTgAttachTab' | 'setToolNoticeDraft' | 'setToolPollOpts' | 'setToolPollQ' | 'setToolSchDay' | 'setToolSchLoc' | 'setToolSchMax' | 'setToolSchMonth' | 'setToolSchTime' | 'setToolSchTitle' | 'setToolSchWeekday' | 'showMannerPicker' | 'startOpenChatVoiceRecording' | 'tgAttachTab' | 'toggleGroupMute' | 'toggleGroupPin' | 'toggleOpenChatReaction' | 'toolNoticeDraft' | 'toolPollOpts' | 'toolPollQ' | 'toolSchDay' | 'toolSchLoc' | 'toolSchMax' | 'toolSchMonth' | 'toolSchTime' | 'toolSchTitle' | 'toolSchWeekday' | 'uni' | 'userId' | 'wallpaperScope' | 'CHAT_DISPATCH_PHASE_PCT' | 'canShare' | 'closeImagePreview' | 'confirmImagePreview' | 'detailRoom' | 'handleApproveJoinRequest' | 'handleArchiveClub' | 'handleChangeMemberRole' | 'handleDeleteClub' | 'handleDirectJoin' | 'handleRejectJoinRequest' | 'handleRemoveMember' | 'handleSaveManagerSettings' | 'handleToggleClubInterest' | 'handleToggleEndSchedule' | 'handleToggleJoinSchedule' | 'imagePreviewTask' | 'isRemoteGroupUuid' | 'managerRoom' | 'manualRefreshGroups' | 'myFaculty' | 'myYear' | 'openRoomChat' | 'pendingConfirm' | 'roomCoverError' | 'setDetailRoomId' | 'setRemoteGroups' | 'setReportedGroupIds' | 'setRoomCoverError';
+type OverlayKey = 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'saving' | 'activeRoom' | 'activeRoomSortedMessages' | 'activeRoomPeerHints' | 'activeRoomWallpaper' | 'chatDrawerAsideRef' | 'chatDrawerBackdropRef' | 'chatDrawerOpen' | 'chatDrawerSettingsRef' | 'chatToolModal' | 'chatToolSheet' | 'drawerSwipeRef' | 'expandedChatParticipantsRoomId' | 'handleCreatePoll' | 'handleCreateScheduleOrLightning' | 'handleLeaveRoom' | 'handleRateManner' | 'handleSaveManagerSettings' | 'handleSendOpenChatAttachment' | 'handleUnsendOpenChatMessage' | 'handleUpdateRoomCover' | 'isClubManager' | 'mutedGroupRoomIds' | 'onBlockUser' | 'onOpenMemberProfile' | 'onShareToFeed' | 'onToast' | 'openChatComposerFocusRef' | 'openChatContextMenuMsgId' | 'openChatMeetupPin' | 'openChatViewerMedia' | 'openImagePreview' | 'openOpenChatMediaBubble' | 'pinnedGroupRoomIds' | 'OPEN_CHAT_QUICK_REACTIONS' | 'pinOpenChatMessageAsAnnouncement' | 'remoteUserId' | 'requestShareGroupInvite' | 'resolvedOpenChatMediaMap' | 'roomCoverUploading' | 'roomWallpaperInputRef' | 'scrollOpenChatToBottom' | 'setActiveRoomId' | 'setActiveRoomWallpaper' | 'setChatDrawerOpen' | 'setChatSearchOpen' | 'setChatToolModal' | 'setExpandedChatParticipantsRoomId' | 'setManagerRoomId' | 'setOpenChatContextMenuMsgId' | 'setOpenChatLocallyBlockedIds' | 'setOpenChatMeetupPin' | 'setOpenChatReplyTarget' | 'setOpenChatUploadingPhotos' | 'setOpenChatViewerMedia' | 'setPendingConfirm' | 'setShowMannerPicker' | 'setTgAttachTab' | 'setToolNoticeDraft' | 'setToolPollOpts' | 'setToolPollQ' | 'setToolSchDay' | 'setToolSchLoc' | 'setToolSchMax' | 'setToolSchMonth' | 'setToolSchTime' | 'setToolSchTitle' | 'setToolSchWeekday' | 'showMannerPicker' | 'startOpenChatVoiceRecording' | 'tgAttachTab' | 'toggleGroupMute' | 'toggleGroupPin' | 'toggleOpenChatReaction' | 'toolNoticeDraft' | 'toolPollOpts' | 'toolPollQ' | 'toolSchDay' | 'toolSchLoc' | 'toolSchMax' | 'toolSchMonth' | 'toolSchTime' | 'toolSchTitle' | 'toolSchWeekday' | 'uni' | 'userId' | 'wallpaperScope' | 'CHAT_DISPATCH_PHASE_PCT' | 'canShare' | 'closeImagePreview' | 'confirmImagePreview' | 'detailRoom' | 'handleApproveJoinRequest' | 'handleArchiveClub' | 'handleChangeMemberRole' | 'handleDeleteClub' | 'handleDirectJoin' | 'handleRejectJoinRequest' | 'handleRemoveMember' | 'handleSaveManagerSettings' | 'handleToggleClubInterest' | 'handleToggleEndSchedule' | 'handleToggleJoinSchedule' | 'imagePreviewTask' | 'isRemoteGroupUuid' | 'managerRoom' | 'manualRefreshGroups' | 'myFaculty' | 'myYear' | 'openRoomChat' | 'pendingConfirm' | 'roomCoverError' | 'setDetailRoomId' | 'setRemoteGroups' | 'setReportedGroupIds' | 'setRoomCoverError';
 type OverlayValues = Partial<Record<OverlayKey, any>>;
 type OverlayScope = 'chat' | 'late';
 
 export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: { scope: OverlayScope; values: T }) {
-  const { myAvatarUrl, myDoodleIdx, myName, saving, OPEN_CHAT_QUICK_REACTIONS, isRemoteGroupUuid, activeRoom, activeRoomSortedMessages, activeRoomPeerHints, activeRoomWallpaper, chatDrawerAsideRef, chatDrawerBackdropRef, chatDrawerOpen, chatDrawerSettingsRef, chatToolModal, chatToolSheet, drawerSwipeRef, expandedChatParticipantsRoomId, handleCreatePoll, handleCreateScheduleOrLightning, handleLeaveRoom, handleRateManner, handleSaveManagerSettings, handleSendOpenChatAttachment, handleUpdateRoomCover, isClubManager, mutedGroupRoomIds, onBlockUser, onOpenMemberProfile, onShareToFeed, onToast, openChatComposerFocusRef, openChatContextMenuMsgId, openChatMeetupPin, openChatViewerMedia, openImagePreview, openOpenChatMediaBubble, pinnedGroupRoomIds, pinOpenChatMessageAsAnnouncement, remoteUserId, requestShareGroupInvite, resolvedOpenChatMediaMap, roomCoverUploading, roomWallpaperInputRef, scrollOpenChatToBottom, setActiveRoomId, setActiveRoomWallpaper, setChatDrawerOpen, setChatSearchOpen, setChatToolModal, setExpandedChatParticipantsRoomId, setManagerRoomId, setOpenChatContextMenuMsgId, setOpenChatLocallyBlockedIds, setOpenChatMeetupPin, setOpenChatReplyTarget, setOpenChatUploadingPhotos, setOpenChatViewerMedia, setPendingConfirm, setShowMannerPicker, setTgAttachTab, setToolNoticeDraft, setToolPollOpts, setToolPollQ, setToolSchDay, setToolSchLoc, setToolSchMax, setToolSchMonth, setToolSchTime, setToolSchTitle, setToolSchWeekday, showMannerPicker, startOpenChatVoiceRecording, tgAttachTab, toggleGroupMute, toggleGroupPin, toggleOpenChatReaction, toolNoticeDraft, toolPollOpts, toolPollQ, toolSchDay, toolSchLoc, toolSchMax, toolSchMonth, toolSchTime, toolSchTitle, toolSchWeekday, uni, userId, wallpaperScope, CHAT_DISPATCH_PHASE_PCT, canShare, closeImagePreview, confirmImagePreview, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleDeleteClub, handleDirectJoin, handleRejectJoinRequest, handleRemoveMember, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, imagePreviewTask, managerRoom, manualRefreshGroups, myFaculty, myYear, openRoomChat, pendingConfirm, roomCoverError, setDetailRoomId, setRemoteGroups, setReportedGroupIds, setRoomCoverError } = values;
+  const { myAvatarUrl, myDoodleIdx, myName, saving, OPEN_CHAT_QUICK_REACTIONS, isRemoteGroupUuid, activeRoom, activeRoomSortedMessages, activeRoomPeerHints, activeRoomWallpaper, chatDrawerAsideRef, chatDrawerBackdropRef, chatDrawerOpen, chatDrawerSettingsRef, chatToolModal, chatToolSheet, drawerSwipeRef, expandedChatParticipantsRoomId, handleCreatePoll, handleCreateScheduleOrLightning, handleLeaveRoom, handleRateManner, handleSaveManagerSettings, handleSendOpenChatAttachment, handleUnsendOpenChatMessage, handleUpdateRoomCover, isClubManager, mutedGroupRoomIds, onBlockUser, onOpenMemberProfile, onShareToFeed, onToast, openChatComposerFocusRef, openChatContextMenuMsgId, openChatMeetupPin, openChatViewerMedia, openImagePreview, openOpenChatMediaBubble, pinnedGroupRoomIds, pinOpenChatMessageAsAnnouncement, remoteUserId, requestShareGroupInvite, resolvedOpenChatMediaMap, roomCoverUploading, roomWallpaperInputRef, scrollOpenChatToBottom, setActiveRoomId, setActiveRoomWallpaper, setChatDrawerOpen, setChatSearchOpen, setChatToolModal, setExpandedChatParticipantsRoomId, setManagerRoomId, setOpenChatContextMenuMsgId, setOpenChatLocallyBlockedIds, setOpenChatMeetupPin, setOpenChatReplyTarget, setOpenChatUploadingPhotos, setOpenChatViewerMedia, setPendingConfirm, setShowMannerPicker, setTgAttachTab, setToolNoticeDraft, setToolPollOpts, setToolPollQ, setToolSchDay, setToolSchLoc, setToolSchMax, setToolSchMonth, setToolSchTime, setToolSchTitle, setToolSchWeekday, showMannerPicker, startOpenChatVoiceRecording, tgAttachTab, toggleGroupMute, toggleGroupPin, toggleOpenChatReaction, toolNoticeDraft, toolPollOpts, toolPollQ, toolSchDay, toolSchLoc, toolSchMax, toolSchMonth, toolSchTime, toolSchTitle, toolSchWeekday, uni, userId, wallpaperScope, CHAT_DISPATCH_PHASE_PCT, canShare, closeImagePreview, confirmImagePreview, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleDeleteClub, handleDirectJoin, handleRejectJoinRequest, handleRemoveMember, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, imagePreviewTask, managerRoom, manualRefreshGroups, myFaculty, myYear, openRoomChat, pendingConfirm, roomCoverError, setDetailRoomId, setRemoteGroups, setReportedGroupIds, setRoomCoverError } = values;
   return (
     <>
       {scope === 'chat' && (
@@ -163,6 +162,20 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                         label: 'お知らせに固定',
                         icon: 'pin' as const,
                         onClick: () => pinOpenChatMessageAsAnnouncement(msg),
+                      },
+                    ]
+                  : []),
+                ...(msg.isMe && msg.msgType !== 'system' && msg.deliveryStatus !== 'sending' && handleUnsendOpenChatMessage
+                  ? [
+                      {
+                        key: 'unsend',
+                        label: '送信を取り消す',
+                        icon: 'unsend' as const,
+                        tone: 'danger' as const,
+                        onClick: async () => {
+                          setOpenChatContextMenuMsgId(null);
+                          await handleUnsendOpenChatMessage(activeRoom, msg);
+                        },
                       },
                     ]
                   : []),
@@ -487,10 +500,10 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                     >
                       <span>友だちに共有</span><AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" />
                     </button>
-                    <WallpaperChoices scope={wallpaperScope} room={activeRoom.id} value={activeRoomWallpaper} change={setActiveRoomWallpaper} toast={onToast} />
+                    <WallpaperChoices scope={wallpaperScope} room={activeRoom.id} value={activeRoomWallpaper} change={setActiveRoomWallpaper} toast={onToast} defaultBackground={DEFAULT_GROUP_CHAT_BACKGROUND} />
                     <button type="button" onClick={() => roomWallpaperInputRef.current?.click()} className="w-full min-h-[44px] py-3 text-[14px] font-semibold text-[var(--kn-text-primary)] flex items-center justify-between kn-press smooth-tap">
                       <span>トーク背景を変更</span>
-                      <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-secondary)]">{backgroundName(activeRoomWallpaper)}<AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" /></span>
+                      <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--kn-text-secondary)]">{backgroundName(activeRoomWallpaper ?? DEFAULT_GROUP_CHAT_BACKGROUND)}<AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)]" /></span>
                     </button>
                     {activeRoomWallpaper && (
                       <button
@@ -623,7 +636,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                             key={opt.id}
                             type="button"
                             onClick={() => handleRateManner(activeRoom.id, opt.id)}
-                            className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition kn-press smooth-tap ${
+                            className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition kn-press smooth-tap ${
                               opt.positive
                                 ? 'bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
                                 : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -879,7 +892,7 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                           <button
                             type="button"
                             onClick={() => setToolPollOpts((prev: any) => [...prev, ''])}
-                            className="min-h-[36px] inline-flex items-center px-2 rounded-lg text-[12px] font-bold text-[var(--kn-link)] hover:bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
+                            className="text-[12px] font-bold text-[var(--kn-link)] hover:underline px-1 kn-press smooth-tap"
                           >
                             ＋ 選択肢を追加
                           </button>

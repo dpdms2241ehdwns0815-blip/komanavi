@@ -12,6 +12,9 @@ function releasePhotos(items: DeviceGalleryPhotoItem[]) {
   }
 }
 
+const INITIAL_GALLERY_PAGE_SIZE = 24;
+const NEXT_GALLERY_PAGE_SIZE = 36;
+
 async function openPreferredCameraStream(): Promise<MediaStream | null> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
     return null;
@@ -20,8 +23,9 @@ async function openPreferredCameraStream(): Promise<MediaStream | null> {
     {
       video: {
         facingMode: { ideal: 'environment' },
-        width: { ideal: 1080 },
-        height: { ideal: 1440 },
+        width: { ideal: 480 },
+        height: { ideal: 640 },
+        frameRate: { ideal: 24, max: 30 },
       },
       audio: false,
     },
@@ -59,6 +63,10 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   const [cameraError, setError] = useState<string | null>(null);
   const [deviceGalleryPhotos, setPhotos] = useState<DeviceGalleryPhotoItem[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
+  const [loadingMoreGallery, setLoadingMoreGallery] = useState(false);
+  const [hasMoreGallery, setHasMoreGallery] = useState(false);
+  const [totalGalleryCount, setTotalGalleryCount] = useState(0);
+  const [partialGalleryAccess, setPartialGalleryAccess] = useState(false);
   const [permissionRequired, setPermissionRequired] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [previewPaused, setPreviewPaused] = useState(false);
@@ -66,6 +74,11 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   const [nativeGallerySettled, setNativeGallerySettled] = useState(() => !Capacitor.isNativePlatform());
   const autoPromptedRef = useRef(false);
   const [visible, setVisible] = useState(true);
+  const gallerySessionIdRef = useRef(0);
+  const nextOffsetRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const hasMoreRef = useRef(false);
+  const trackedPhotosRef = useRef<DeviceGalleryPhotoItem[]>([]);
 
   const stopActiveCameraTracks = useCallback(() => {
     const active = streamRef.current;
@@ -118,43 +131,47 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     video.addEventListener('loadeddata', ready);
     setError(null);
     setReady(false);
-    void (async () => {
-      try {
-        if (Capacitor.isNativePlatform()) {
-          try {
-            const camPerm = await Camera.checkPermissions();
-            if (camPerm.camera !== 'granted') {
-              if (!disposed) setReady(false);
-              return;
+    const startTimer = window.setTimeout(() => {
+      if (disposed) return;
+      void (async () => {
+        try {
+          if (Capacitor.isNativePlatform()) {
+            try {
+              const camPerm = await Camera.checkPermissions();
+              if (camPerm.camera !== 'granted') {
+                if (!disposed) setReady(false);
+                return;
+              }
+            } catch {
+              // Fall through to stream attempt if permission state is unavailable.
             }
-          } catch {
-            // Fall through to stream attempt if permission state is unavailable.
           }
-        }
-        const media = await openPreferredCameraStream();
-        if (!media) {
+          const media = await openPreferredCameraStream();
+          if (!media) {
+            failed();
+            return;
+          }
+          if (disposed) {
+            media.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          stream = media;
+          streamRef.current = media;
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = media;
+          await video.play();
+          if (!disposed && (video.readyState >= 2 || video.videoWidth > 0)) {
+            ready();
+          }
+        } catch {
           failed();
-          return;
         }
-        if (disposed) {
-          media.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        stream = media;
-        streamRef.current = media;
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = media;
-        await video.play();
-        if (!disposed && (video.readyState >= 2 || video.videoWidth > 0)) {
-          ready();
-        }
-      } catch {
-        failed();
-      }
-    })();
+      })();
+    }, 120);
     return () => {
       disposed = true;
+      window.clearTimeout(startTimer);
       video.removeEventListener('playing', ready);
       video.removeEventListener('canplay', ready);
       video.removeEventListener('loadeddata', ready);
@@ -195,46 +212,113 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
   useEffect(() => {
     if (!open) return;
     let disposed = false;
-    let photos: DeviceGalleryPhotoItem[] = [];
+    const sessionId = gallerySessionIdRef.current + 1;
+    gallerySessionIdRef.current = sessionId;
+    nextOffsetRef.current = 0;
+    loadingMoreRef.current = false;
+    hasMoreRef.current = false;
+    releasePhotos(trackedPhotosRef.current);
+    trackedPhotosRef.current = [];
     setLoadingGallery(true);
+    setLoadingMoreGallery(false);
+    setHasMoreGallery(false);
+    setTotalGalleryCount(0);
+    setPartialGalleryAccess(false);
     setPhotos([]);
     void (async () => {
       try {
-        let result = await loadDeviceGalleryPhotos(45, userId || 'local');
-        if (disposed) {
+        let result = await loadDeviceGalleryPhotos(INITIAL_GALLERY_PAGE_SIZE, userId || 'local', 0);
+        if (disposed || gallerySessionIdRef.current !== sessionId) {
           releasePhotos(result.photos);
           return;
         }
         if (result.permissionRequired && !autoPromptedRef.current && Capacitor.isNativePlatform()) {
           autoPromptedRef.current = true;
           const perm = await requestRealOsPermission('storage');
-          if (disposed) {
+          if (disposed || gallerySessionIdRef.current !== sessionId) {
             releasePhotos(result.photos);
             return;
           }
           if (perm.granted) {
             releasePhotos(result.photos);
-            result = await loadDeviceGalleryPhotos(45, userId || 'local');
+            result = await loadDeviceGalleryPhotos(INITIAL_GALLERY_PAGE_SIZE, userId || 'local', 0);
           }
         }
-        photos = result.photos;
-        if (disposed) {
-          releasePhotos(photos);
+        if (disposed || gallerySessionIdRef.current !== sessionId) {
+          releasePhotos(result.photos);
           return;
         }
-        setPermissionRequired(Boolean(result.permissionRequired && photos.length === 0));
-        setPhotos(photos);
+        trackedPhotosRef.current = result.photos;
+        nextOffsetRef.current = result.nextOffset;
+        hasMoreRef.current = result.hasMore;
+        setPermissionRequired(Boolean(result.permissionRequired && result.photos.length === 0));
+        setPartialGalleryAccess(Boolean(result.partialAccess));
+        setHasMoreGallery(result.hasMore);
+        setTotalGalleryCount(result.totalCount);
+        setPhotos(result.photos);
       } catch {
         // System picker remains available.
       } finally {
-        if (!disposed) {
+        if (!disposed && gallerySessionIdRef.current === sessionId) {
           setLoadingGallery(false);
           setNativeGallerySettled(true);
         }
       }
     })();
-    return () => { disposed = true; releasePhotos(photos); };
+    return () => {
+      disposed = true;
+      loadingMoreRef.current = false;
+      releasePhotos(trackedPhotosRef.current);
+      trackedPhotosRef.current = [];
+    };
   }, [open, userId, reloadNonce]);
+
+  const loadMoreGalleryPhotos = useCallback(async () => {
+    if (!open || loadingMoreRef.current || !hasMoreRef.current) return;
+    const sessionId = gallerySessionIdRef.current;
+    loadingMoreRef.current = true;
+    setLoadingMoreGallery(true);
+    try {
+      const result = await loadDeviceGalleryPhotos(
+        NEXT_GALLERY_PAGE_SIZE,
+        userId || 'local',
+        nextOffsetRef.current
+      );
+      if (gallerySessionIdRef.current !== sessionId) {
+        releasePhotos(result.photos);
+        return;
+      }
+      nextOffsetRef.current = result.nextOffset;
+      hasMoreRef.current = result.hasMore;
+      setHasMoreGallery(result.hasMore);
+      setTotalGalleryCount(result.totalCount);
+      if (result.photos.length > 0) {
+        setPhotos((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          const uniqueAdded: DeviceGalleryPhotoItem[] = [];
+          for (const item of result.photos) {
+            if (seen.has(item.id)) {
+              if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+            } else {
+              seen.add(item.id);
+              uniqueAdded.push(item);
+            }
+          }
+          if (uniqueAdded.length === 0) return prev;
+          const nextList = [...prev, ...uniqueAdded];
+          trackedPhotosRef.current = nextList;
+          return nextList;
+        });
+      }
+    } catch {
+      // Keep current photos cleanly when a page read fails.
+    } finally {
+      if (gallerySessionIdRef.current === sessionId) {
+        loadingMoreRef.current = false;
+        setLoadingMoreGallery(false);
+      }
+    }
+  }, [open, userId]);
 
   return {
     videoRef,
@@ -243,6 +327,11 @@ export function useGalleryPreview(open: boolean, userId?: string | null) {
     cameraError,
     deviceGalleryPhotos,
     loadingGallery,
+    loadingMoreGallery,
+    hasMoreGallery,
+    totalGalleryCount,
+    partialGalleryAccess,
+    loadMoreGalleryPhotos,
     permissionRequired,
     requestGalleryAccess,
     pauseCameraPreview,

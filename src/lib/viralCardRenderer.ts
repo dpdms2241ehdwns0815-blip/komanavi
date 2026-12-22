@@ -571,7 +571,7 @@ function drawViralCardToCanvas(
           ctx.fillStyle = '#6B7684';
           ctx.font = `700 21px ${uiFont}`;
           ctx.textAlign = 'center';
-          fillEditorialText(ctx, 'コマナビで履修・成績管理をはじめよう', centerX, rowsTop + Math.round(rowsAvailH * 0.48), {
+          fillEditorialText(ctx, '時間割を登録すると表示されます', centerX, rowsTop + Math.round(rowsAvailH * 0.48), {
             keepKanaWeight: true,
           });
           ctx.textAlign = 'left';
@@ -765,7 +765,7 @@ function drawViralCardToCanvas(
         ctx.fillStyle = '#6B7684';
         ctx.font = `700 22px ${uiFont}`;
         ctx.textAlign = 'center';
-        fillEditorialText(ctx, 'コマナビで履修・成績管理をはじめよう', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7, {
+        fillEditorialText(ctx, '時間割を登録すると表示されます', innerX + innerW / 2, cardsTop + emptyCardH / 2 + 7, {
           keepKanaWeight: true,
         });
         ctx.textAlign = 'left';

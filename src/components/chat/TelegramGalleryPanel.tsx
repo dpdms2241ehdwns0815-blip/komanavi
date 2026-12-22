@@ -74,7 +74,7 @@ export function TelegramAttachSheetHeader({
             <button
               type="button"
               onClick={onOpenAlbum}
-              className="min-h-[36px] px-3 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors kn-press smooth-tap"
+              className="h-8 px-2.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 transition-colors kn-press smooth-tap"
             >
               <AppIcon name="image" className="w-3.5 h-3.5 shrink-0" />
               <span>アルバム</span>
@@ -252,7 +252,7 @@ export function TelegramAttachBottomDock<T extends string = 'gallery' | 'file' |
                 onSelectTab(tab.id);
               }
             }}
-            className={`min-h-[36px] py-1 px-2 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors kn-press smooth-tap ${
+            className={`py-1 px-2 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors kn-press smooth-tap ${
               active
                 ? 'bg-[var(--brand-soft)] text-[var(--kn-brand)] font-bold'
                 : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] font-semibold'
@@ -271,6 +271,11 @@ interface TelegramGalleryPanelProps {
   stagedPhotos: StagedGalleryPhoto[];
   deviceGalleryPhotos: DeviceGalleryPhotoItem[];
   loadingGallery: boolean;
+  loadingMoreGallery?: boolean;
+  hasMoreGallery?: boolean;
+  totalGalleryCount?: number;
+  partialGalleryAccess?: boolean;
+  onLoadMoreGallery?: () => void;
   permissionRequired: boolean;
   cameraReady: boolean;
   bindVideo: (el: HTMLVideoElement | null) => void;
@@ -302,6 +307,10 @@ export function TelegramGalleryPanel({
   stagedPhotos,
   deviceGalleryPhotos,
   loadingGallery,
+  loadingMoreGallery = false,
+  hasMoreGallery = false,
+  partialGalleryAccess = false,
+  onLoadMoreGallery,
   permissionRequired,
   cameraReady,
   bindVideo,
@@ -323,13 +332,48 @@ export function TelegramGalleryPanel({
   showChatControls = true,
   sendSummaryLabel,
 }: TelegramGalleryPanelProps) {
-  const customStaged = stagedPhotos.filter((item) => !item.id.startsWith('dev_'));
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const customStaged = React.useMemo(
+    () => stagedPhotos.filter((item) => !item.id.startsWith('dev_')),
+    [stagedPhotos]
+  );
+  const stagedIndexMap = React.useMemo(() => {
+    const map = new Map<string, number>();
+    stagedPhotos.forEach((p, idx) => map.set(p.id, idx));
+    return map;
+  }, [stagedPhotos]);
   const showEmptyHint =
     !loadingGallery &&
     !permissionRequired &&
     deviceGalleryPhotos.length === 0 &&
     customStaged.length === 0 &&
     recentImages.length === 0;
+
+  React.useEffect(() => {
+    if (!hasMoreGallery || loadingMoreGallery || !onLoadMoreGallery) return;
+    const root = scrollContainerRef.current;
+    const sentinel = loadMoreSentinelRef.current;
+    if (!root || !sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMoreGallery();
+        }
+      },
+      { root, rootMargin: '480px 0px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreGallery, loadingMoreGallery, onLoadMoreGallery, deviceGalleryPhotos.length]);
+
+  const handleGalleryScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (!hasMoreGallery || loadingMoreGallery || !onLoadMoreGallery) return;
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 520) {
+      onLoadMoreGallery();
+    }
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[var(--kn-surface)]">
@@ -341,14 +385,31 @@ export function TelegramGalleryPanel({
           <button
             type="button"
             onClick={onRequestGalleryAccess}
-            className="shrink-0 min-h-[36px] px-3.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap kn-press smooth-tap"
+            className="shrink-0 px-3 py-1.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap kn-press smooth-tap"
           >
             許可する
           </button>
         </div>
       )}
 
+      {!loadingGallery && partialGalleryAccess && (
+        <div className="px-3.5 py-2 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[12px] text-[var(--kn-text-secondary)] truncate">
+            選択された写真のみ表示中
+          </span>
+          <button
+            type="button"
+            onClick={onRequestGalleryAccess}
+            className="shrink-0 px-2.5 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold whitespace-nowrap kn-press smooth-tap"
+          >
+            すべての写真を表示
+          </button>
+        </div>
+      )}
+
       <div
+        ref={scrollContainerRef}
+        onScroll={handleGalleryScroll}
         style={{ containerType: 'inline-size' }}
         className={`flex-1 min-h-0 overflow-y-auto no-scrollbar ${
           stagedPhotos.length > 0 ? 'pb-2' : 'pb-[calc(76px+var(--sab))]'
@@ -388,7 +449,7 @@ export function TelegramGalleryPanel({
           </button>
 
           {customStaged.map((item) => {
-            const orderIdx = stagedPhotos.findIndex((p) => p.id === item.id);
+            const orderIdx = stagedIndexMap.get(item.id) ?? -1;
             return (
               <button
                 key={item.id}
@@ -402,7 +463,7 @@ export function TelegramGalleryPanel({
                   alt={item.file.name}
                   fill
                   unoptimized
-                  sizes="150px"
+                  sizes="(max-width: 640px) 34vw, 220px"
                   className="object-cover scale-[0.94] rounded-[4px] transition-transform duration-150"
                 />
                 <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-num tabular-nums text-[12px] font-bold border-[1.5px] border-[var(--kn-surface)] flex items-center justify-center shadow">
@@ -413,7 +474,7 @@ export function TelegramGalleryPanel({
           })}
 
           {deviceGalleryPhotos.map((photo) => {
-            const stagedIdx = stagedPhotos.findIndex((p) => p.id === `dev_${photo.id}`);
+            const stagedIdx = stagedIndexMap.get(`dev_${photo.id}`) ?? -1;
             const isSelected = stagedIdx >= 0;
             const isVideo = photo.mimeType.startsWith('video/');
             return (
@@ -421,6 +482,7 @@ export function TelegramGalleryPanel({
                 key={photo.id}
                 type="button"
                 onClick={() => onToggleDevicePhoto(photo)}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: '120px 120px' }}
                 className="aspect-square w-full relative overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap"
               >
                 <Image
@@ -428,7 +490,7 @@ export function TelegramGalleryPanel({
                   alt={photo.fileName}
                   fill
                   unoptimized
-                  sizes="150px"
+                  sizes="(max-width: 640px) 34vw, 220px"
                   className={`object-cover transition-transform duration-150 ${
                     isSelected ? 'scale-[0.94] rounded-[4px]' : ''
                   }`}
@@ -465,13 +527,31 @@ export function TelegramGalleryPanel({
                     alt={img.label}
                     fill
                     unoptimized
-                    sizes="150px"
+                    sizes="(max-width: 640px) 34vw, 220px"
                     className="object-cover"
                   />
                 </button>
               ) : null
             )}
         </div>
+
+        {(hasMoreGallery || loadingMoreGallery) && (
+          <div ref={loadMoreSentinelRef} className="py-3 flex items-center justify-center">
+            {loadingMoreGallery ? (
+              <span className="text-[11px] font-medium text-[var(--kn-text-muted)]">
+                写真を読み込み中...
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onLoadMoreGallery}
+                className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[11px] font-semibold kn-press smooth-tap"
+              >
+                さらに読み込む
+              </button>
+            )}
+          </div>
+        )}
 
         {showEmptyHint && (
           <div className="px-4 py-4">
@@ -484,7 +564,7 @@ export function TelegramGalleryPanel({
                 <button
                   type="button"
                   onClick={onOpenAlbum}
-                  className="kn-btn-secondary kn-press min-h-[36px] px-4 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold inline-flex items-center gap-1.5 smooth-tap"
+                  className="kn-btn-secondary kn-press px-3.5 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] font-semibold inline-flex items-center gap-1.5 smooth-tap"
                 >
                   <AppIcon name="image" className="w-3.5 h-3.5" />
                   <span>アルバムを開く</span>
@@ -507,7 +587,7 @@ export function TelegramGalleryPanel({
                 type="button"
                 disabled={uploading}
                 onClick={onSend}
-                className="shrink-0 min-h-[36px] px-3.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[12px] kn-press smooth-tap"
+                className="shrink-0 px-2.5 py-1 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold text-[11px] kn-press smooth-tap"
               >
                 再試行
               </button>

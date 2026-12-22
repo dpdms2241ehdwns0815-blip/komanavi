@@ -75,7 +75,7 @@ export function useTimetableCourseDetailData(args: { props: TimetableChapterProp
 
   useEffect(() => {
     setExamTipsError(null);
-  }, [activeCourse?.id]);
+  }, [activeCourse?.id, setExamTipsError]);
 
   const handleRefreshLinkedExamTips = async (
     options: boolean | { forceRefresh?: boolean; upgrade?: boolean } = true
@@ -184,6 +184,8 @@ export function useTimetableCourseDetailData(args: { props: TimetableChapterProp
     props.byokAiProvider,
     props.byokGeminiKey,
     props.tutorialActive,
+    setCollectiveSignal,
+    setInlineReviewSummary,
   ]);
 
   const getActiveByokKey = () =>

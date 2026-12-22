@@ -50,6 +50,8 @@ interface CourseRoutinePanelProps {
   onAddTask: (course: TimetableCourse, draft: NewTaskDraft) => CourseTaskItem | null;
   onToggleTask: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
+  onAttendanceRecorded?: () => void;
+  onTaskCompleted?: (taskId: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -63,6 +65,8 @@ export function CourseRoutinePanel({
   onAddTask,
   onToggleTask,
   onDeleteTask,
+  onAttendanceRecorded,
+  onTaskCompleted,
   onToast,
 }: CourseRoutinePanelProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -104,11 +108,13 @@ export function CourseRoutinePanel({
       onToast?.('遅刻3回分の換算欠席です。遅刻を減らすと欠席も減ります');
       return;
     }
+    if (delta < 0 && attendance[field] <= 0) return;
     const prevConverted = convertedFromLate;
     const nextEval = onUpdateAttendance(course, (prev) => ({
       ...prev,
       [field]: Math.max(0, prev[field] + delta),
     }));
+    onAttendanceRecorded?.();
     if (field === 'late' && delta > 0 && lateConversionOn) {
       const nextConverted = Math.floor((attendance.late + 1) / attendance.latePerAbsence);
       if (nextConverted > prevConverted) {
@@ -165,7 +171,7 @@ export function CourseRoutinePanel({
             type="button"
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen((prev) => !prev)}
-            className={`min-h-[36px] min-w-[44px] px-3 py-1 kn-control text-[12px] font-semibold transition-colors whitespace-nowrap kn-press ${
+            className={`px-3 py-1 kn-control text-[11px] font-semibold transition-colors whitespace-nowrap kn-press ${
               settingsOpen
                 ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                 : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -191,7 +197,7 @@ export function CourseRoutinePanel({
                     void hapticLight();
                     onUpdateAttendance(course, (prev) => ({ ...prev, maxAbsences: lim }));
                   }}
-                  className={`min-h-[36px] min-w-[44px] px-2.5 py-1 rounded-[var(--kn-radius-xs)] font-num text-[12px] font-bold transition-colors kn-press ${
+                  className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] font-num text-[11px] font-bold transition-colors kn-press ${
                     evalState.maxAbsences === lim
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -215,7 +221,7 @@ export function CourseRoutinePanel({
                   latePerAbsence: prev.latePerAbsence > 0 ? 0 : DEFAULT_LATE_PER_ABSENCE,
                 }));
               }}
-              className={`min-h-[36px] min-w-[48px] px-3 py-1 kn-control text-[12px] font-bold font-num transition-colors kn-press ${
+              className={`px-3 py-1 kn-control text-[11px] font-bold font-num transition-colors kn-press ${
                 lateConversionOn
                   ? 'bg-[var(--kn-switch-on)] text-[var(--kn-brand-ink)]'
                   : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
@@ -302,7 +308,7 @@ export function CourseRoutinePanel({
           <button
             type="button"
             onClick={() => setAddingTask((prev) => !prev)}
-            className={`min-h-[36px] min-w-[44px] px-3 py-1.5 kn-control text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press ${
+            className={`px-3 py-1 kn-control text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press ${
               addingTask
                 ? 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
                 : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
@@ -329,7 +335,7 @@ export function CourseRoutinePanel({
                   type="button"
                   aria-pressed={typeDraft === tp}
                   onClick={() => setTypeDraft(tp)}
-                  className={`min-h-[36px] py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold transition-colors kn-press ${
+                  className={`py-1.5 rounded-[var(--kn-radius-xs)] text-[12px] font-bold transition-colors kn-press ${
                     typeDraft === tp
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -355,7 +361,7 @@ export function CourseRoutinePanel({
                       type="button"
                       aria-pressed={reminderDraft === opt.id}
                       onClick={() => setReminderDraft(opt.id)}
-                      className={`min-h-[36px] min-w-[44px] px-2.5 py-1 kn-control text-[12px] font-semibold font-num transition-colors kn-press ${
+                      className={`px-2.5 py-1 kn-control text-[11px] font-semibold font-num transition-colors kn-press ${
                         reminderDraft === opt.id
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
@@ -367,7 +373,7 @@ export function CourseRoutinePanel({
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[36px] min-w-[56px] ml-auto px-4 py-1.5 kn-btn-primary text-[12px] whitespace-nowrap kn-press"
+                  className="ml-auto px-3.5 py-1.5 kn-btn-primary text-[12px] whitespace-nowrap kn-press"
                 >
                   追加
                 </button>
@@ -404,7 +410,11 @@ export function CourseRoutinePanel({
                     aria-label={task.completed ? '未完了に戻す' : '完了にする'}
                     onClick={() => {
                       void hapticLight();
+                      const markingComplete = !task.completed;
                       onToggleTask(task.id);
+                      if (markingComplete) {
+                        onTaskCompleted?.(task.id);
+                      }
                     }}
                     className="w-[40px] h-[40px] -ml-1.5 flex items-center justify-center shrink-0 kn-press"
                   >

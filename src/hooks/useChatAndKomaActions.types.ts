@@ -35,6 +35,7 @@ export interface UseChatAndKomaActionsParams {
   doodleIdx: number;
   customPhotoUrl: string | null;
   selectedCampus: CampusName;
+  campusData: Record<CampusName, CampusMapData>;
   activePlan: PlanCode;
   plans: Record<PlanCode, TimetableCourse[]>;
   posts: PostItem[];

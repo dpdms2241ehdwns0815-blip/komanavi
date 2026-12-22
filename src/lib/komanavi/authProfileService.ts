@@ -7,6 +7,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { unregisterNativePushToken } from '@/lib/liveLocationAndPush';
 import { clearPublicImageCache } from '@/lib/media/publicImageCache';
 import { closeDeviceGalleryDb } from '@/lib/deviceGallery';
+import { closeCatalogDb } from '@/lib/catalog/catalogCache';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
 import { isVerifiedAdminAccount } from '@/lib/freshmanAdmission';
 import type { UniversityName } from '@/types/komanavi';
@@ -82,7 +83,11 @@ export function clearPersistedState(): void {
       const k = window.localStorage.key(i);
       if (!k) continue;
       if (isMemberPreservedLocalKey(k)) continue;
-      if ((k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) || k.startsWith('kn.location.optIn.')) {
+      if (
+        (k.startsWith('komanavi_') && k !== DELETION_COOLDOWN_KEY) ||
+        k.startsWith('kn.location.optIn.') ||
+        k.startsWith('kn.boardDrafts.v1:')
+      ) {
         window.localStorage.removeItem(k);
       }
     }
@@ -92,7 +97,7 @@ export function clearPersistedState(): void {
 }
 
 export async function clearDeviceIndexedDbCaches(): Promise<void> {
-  await Promise.allSettled([clearPublicImageCache(), closeDeviceGalleryDb()]);
+  await Promise.allSettled([clearPublicImageCache(), closeDeviceGalleryDb(), closeCatalogDb()]);
   if (typeof indexedDB === 'undefined') return;
   const dbNames = [
     LOCAL_CHAT_DB_NAME,
@@ -832,13 +837,25 @@ const DELETION_COOLDOWN_KEY = 'komanavi_deleted_cooldowns_v1';
 const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Irreversible SHA-256 digests of master admin & designated general QA accounts
- * exempted from the 30-day post-deletion re-registration cooldown.
+ * Irreversible SHA-256 digests of master admin, reviewer & designated general QA accounts
+ * exempted from the 30-day post-deletion re-registration cooldown and non-.ac.jp domain block.
  */
 const COOLDOWN_EXEMPT_EMAIL_HASHES = new Set([
   '29f47bb9c3f4768fc15e46498005ae5b3dc861db9a569ff65f2121529eacde02',
   'aff53cd01d1745e73e069e814d82fe0072cbc5f8bae81f5388354459815f417c',
   '44a90d2e2250d0839f9b9ab3ad897679c8da3e51cfdd7116470ee3081fa160a4',
+  'ff7c945603e16dcc29e58d80a5e14083e35a4b9f347b37eb81fd181b20a03847',
+  '51b9eec589d581cd3e87cc196a51a7f57f53fa92fddd41048eecc994be8f02fb',
+]);
+
+/**
+ * Irreversible SHA-256 digests of privileged accounts with full in-app feature permissions
+ * (recruitment/groups, KomaTomo 50-user gate unlock, verified student capabilities, etc.).
+ */
+const FULL_ACCESS_ACCOUNT_EMAIL_HASHES = new Set([
+  '29f47bb9c3f4768fc15e46498005ae5b3dc861db9a569ff65f2121529eacde02',
+  'ff7c945603e16dcc29e58d80a5e14083e35a4b9f347b37eb81fd181b20a03847',
+  '51b9eec589d581cd3e87cc196a51a7f57f53fa92fddd41048eecc994be8f02fb',
 ]);
 
 async function hashEmailSha256(email: string): Promise<string> {
@@ -857,6 +874,13 @@ export async function isDeletionCooldownExemptEmail(email: string): Promise<bool
   if (!clean.includes('@')) return false;
   const emailHash = await hashEmailSha256(clean);
   return COOLDOWN_EXEMPT_EMAIL_HASHES.has(emailHash);
+}
+
+export async function isFullAccessAccountEmail(email?: string | null): Promise<boolean> {
+  const clean = (email ?? '').trim().toLowerCase();
+  if (!clean.includes('@')) return false;
+  const emailHash = await hashEmailSha256(clean);
+  return FULL_ACCESS_ACCOUNT_EMAIL_HASHES.has(emailHash);
 }
 
 export async function recordAccountDeletionCooldown(email: string): Promise<void> {

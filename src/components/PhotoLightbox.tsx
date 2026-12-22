@@ -8,6 +8,7 @@ import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { ModalPortal } from '@/components/ModalPortal';
 import { PhotoStageSurface } from '@/components/ZoomablePhotoStage';
 import { clampZoomValue, usePhotoZoom } from '@/hooks/usePhotoZoom';
+import { showAppToast } from '@/lib/appToast';
 import { saveMediaUrlFile } from '@/lib/nativeFileSaver';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
@@ -56,6 +57,48 @@ export interface PhotoLightboxProps {
   imageClassName?: string;
   backdropTone?: 'solid' | 'translucent';
   loopNavigation?: boolean;
+}
+
+function renderLightboxMedia(item: PhotoLightboxItem, active: boolean, imageClassName: string) {
+  const src = item.url || item.fallbackUrl;
+  return src ? (
+    <div className="w-full h-full flex items-center justify-center pointer-events-none">
+      <CachedNativeImg
+        data-testid={active ? 'photo-lightbox-image' : undefined}
+        src={src}
+        alt={active ? item.alt || item.fileName || '拡大画像' : ''}
+        width={item.width}
+        height={item.height}
+        draggable={false}
+        className={`max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none ${imageClassName} ${item.filterClassName ?? ''}`}
+      />
+    </div>
+  ) : item.doodleSrc ? (
+    <div className="flex flex-col items-center gap-3 pointer-events-none">
+      <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
+        <Image
+          data-testid={active ? 'photo-lightbox-image' : undefined}
+          src={item.doodleSrc}
+          alt={item.doodleAlt || item.alt || 'キャラクターアイコン'}
+          width={260}
+          height={260}
+          className="w-full h-full object-contain select-none"
+        />
+      </div>
+      {item.doodleBadge && (
+        <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[12px]">
+          {item.doodleBadge}
+        </span>
+      )}
+    </div>
+  ) : (
+    <div
+      data-testid={active ? 'photo-lightbox-image' : undefined}
+      className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl pointer-events-none"
+    >
+      <EditorialPhoto scene={item.scene ?? 'vinyl_corner'} caption={typeof item.caption === 'string' ? item.caption : ''} />
+    </div>
+  );
 }
 
 const stopNavGesture = (e: React.SyntheticEvent) => {
@@ -108,11 +151,14 @@ export function PhotoLightbox({
   useOverlayLock(open && registerOverlayLock, onClose);
   useSystemBarOverride(
     open,
-    { topColor: '#000000', bottomColor: '#000000', dark: true },
-    { topColor: '#000000', bottomColor: '#000000', dark: true }
+    { topColor: '#0D0E11', bottomColor: '#0D0E11', dark: true },
+    { topColor: '#0D0E11', bottomColor: '#0D0E11', dark: true }
   );
 
   const [dismissOffsetY, setDismissOffsetY] = useState(0);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const dragOffsetRef = useRef(0);
+  const [slide, setSlide] = useState<{ from: number; to: number; direction: number; drag: number } | null>(null);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [shareDone, setShareDone] = useState(false);
@@ -144,6 +190,7 @@ export function PhotoLightbox({
         : clampZoomValue(nextIdx, 0, items.length - 1);
       if (resolved === safeIdx) return;
       setDismissOffsetY(0);
+      setSlide({ from: safeIdx, to: resolved, direction: nextIdx > safeIdx ? 1 : -1, drag: dragOffsetRef.current });
       if (!isControlled) setUncontrolledIndex(resolved);
       onChangeIndex?.(resolved);
     },
@@ -154,16 +201,36 @@ export function PhotoLightbox({
     current?.id ??
     `${safeIdx}:${current?.url || current?.fallbackUrl || current?.doodleSrc || current?.scene || ''}`;
 
+  const getAdjacentIndex = (direction: number) => {
+    const next = safeIdx + direction;
+    if (items.length < 2) return -1;
+    if (loopNavigation) return (next + items.length) % items.length;
+    return next >= 0 && next < items.length ? next : -1;
+  };
+
+  const handleHorizontalSwipeMove = useCallback((offset: number | null) => {
+    if (offset === null) {
+      dragOffsetRef.current = 0;
+      setDragOffset(null);
+      return;
+    }
+    clearSingleTapTimer();
+    if (items.length < 2) return;
+    const next = offset < 0 ? safeIdx + 1 : safeIdx - 1;
+    const hasNeighbor = loopNavigation || (next >= 0 && next < items.length);
+    const drag = hasNeighbor ? offset : offset * 0.23;
+    dragOffsetRef.current = drag;
+    setSlide(null);
+    setDragOffset(drag);
+  }, [clearSingleTapTimer, items.length, loopNavigation, safeIdx]);
+
   const zoom = usePhotoZoom({
     resetKey: `${open ? '1' : '0'}:${activeMediaKey}`,
     disabled: !open,
+    onHorizontalSwipeMove: handleHorizontalSwipeMove,
     onHorizontalSwipe: useCallback(
-      (dir: 'next' | 'prev') => {
-        if (items.length <= 1) return;
-        if (dir === 'next' && safeIdx < items.length - 1) goToIndex(safeIdx + 1);
-        else if (dir === 'prev' && safeIdx > 0) goToIndex(safeIdx - 1);
-      },
-      [goToIndex, items.length, safeIdx]
+      (dir: 'next' | 'prev') => goToIndex(safeIdx + (dir === 'next' ? 1 : -1)),
+      [goToIndex, safeIdx]
     ),
     onVerticalDismissMove: setDismissOffsetY,
     onVerticalDismissEnd: useCallback(() => {
@@ -178,6 +245,9 @@ export function PhotoLightbox({
     if (!open) {
       setDismissOffsetY(0);
       setChromeVisible(true);
+      dragOffsetRef.current = 0;
+      setDragOffset(null);
+      setSlide(null);
       setSaveState('idle');
       return;
     }
@@ -222,7 +292,7 @@ export function PhotoLightbox({
     const ok = await saveMediaUrlFile({
       url: activeImageSrc,
       filename: safeName.includes('.') ? safeName : `${safeName}.webp`,
-      showNativeToast: true,
+      feedback: 'image',
     });
     setSaveState(ok ? 'saved' : 'error');
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
@@ -241,11 +311,16 @@ export function PhotoLightbox({
       }
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(activeImageSrc);
+        showAppToast('画像リンクをコピーしました');
         setShareDone(true);
         window.setTimeout(() => setShareDone(false), 1800);
+        return;
       }
-    } catch {
-      // User canceled share sheet
+      showAppToast('画像を共有できませんでした', 'error');
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        showAppToast('画像を共有できませんでした', 'error');
+      }
     }
   }, [activeImageSrc, current, defaultTitle]);
 
@@ -274,7 +349,7 @@ export function PhotoLightbox({
   const handleStageTouchEnd = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
       const now = Date.now();
-      if (now - lastStageTouchEndAtRef.current < 320) {
+      if (dragOffsetRef.current || now - lastStageTouchEndAtRef.current < 320) {
         clearSingleTapTimer();
       }
       lastStageTouchEndAtRef.current = now;
@@ -286,13 +361,21 @@ export function PhotoLightbox({
   if (!open || items.length === 0 || !current) return null;
 
   const isFloating = chromeMode === 'floating';
-  const baseAlpha = backdropTone === 'translucent' ? 0.95 : 1;
+  const baseAlpha = backdropTone === 'translucent' ? 0.985 : 1;
   const bgOpacity = clampZoomValue(baseAlpha - dismissOffsetY / 280, 0.45, baseAlpha);
   const resolvedTitle = current.title ?? defaultTitle;
   const resolvedSubtitle = current.subtitle ?? defaultSubtitle;
   const hasPrevArrow = items.length > 1 && (loopNavigation || safeIdx > 0) && !zoom.isZoomed;
   const hasNextArrow = items.length > 1 && (loopNavigation || safeIdx < items.length - 1) && !zoom.isZoomed;
   const showArrows = hasPrevArrow || hasNextArrow;
+
+  const transition = slide?.to === safeIdx ? slide : null;
+  const neighborIndex = dragOffset !== null ? getAdjacentIndex(dragOffset < 0 ? 1 : -1) : -1;
+  const slideStyle = transition ? {
+    '--kn-slide-drag': `${transition.drag}px`,
+    '--kn-slide-in': `${transition.direction * 100}%`,
+    '--kn-slide-out': `${transition.direction * -100}%`,
+  } as React.CSSProperties : undefined;
 
   const stageNode = (
     <div
@@ -309,44 +392,30 @@ export function PhotoLightbox({
         onStageTouchEnd={handleStageTouchEnd}
         className={isFloating ? (zoom.isZoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer') : ''}
       >
-        {activeImageSrc ? (
-          <div className="w-full h-full flex items-center justify-center pointer-events-none">
-            <CachedNativeImg
-              data-testid="photo-lightbox-image"
-              src={activeImageSrc}
-              alt={current.alt || current.fileName || '拡大画像'}
-              width={current.width}
-              height={current.height}
-              draggable={false}
-              className={`max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none ${imageClassName} ${current.filterClassName ?? ''}`}
-            />
-          </div>
-        ) : current.doodleSrc ? (
-          <div className="flex flex-col items-center gap-3 pointer-events-none">
-            <div className="w-[240px] h-[240px] sm:w-[280px] sm:h-[280px] rounded-full bg-[#FFFFFF] border-4 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden p-5">
-              <Image
-                data-testid="photo-lightbox-image"
-                src={current.doodleSrc}
-                alt={current.doodleAlt || current.alt || 'キャラクターアイコン'}
-                width={260}
-                height={260}
-                className="w-full h-full object-contain select-none"
-              />
-            </div>
-            {current.doodleBadge && (
-              <span className="px-3 py-1 kn-tag bg-white/15 text-white/90 text-[12px]">
-                {current.doodleBadge}
-              </span>
-            )}
-          </div>
-        ) : (
-          <div
-            data-testid="photo-lightbox-image"
-            className="relative aspect-[4/5] w-full max-w-[min(100%,440px)] rounded-3xl overflow-hidden border border-white/15 shadow-2xl pointer-events-none"
-          >
-            <EditorialPhoto scene={current.scene ?? 'vinyl_corner'} caption={typeof current.caption === 'string' ? current.caption : ''} />
+        {transition && items[transition.from] && (
+          <div aria-hidden="true" className="kn-photo-slide kn-photo-slide-exit" style={slideStyle}>
+            {renderLightboxMedia(items[transition.from], false, imageClassName)}
           </div>
         )}
+        {!transition && neighborIndex >= 0 && dragOffset !== null && (
+          <div
+            aria-hidden="true"
+            className="kn-photo-slide"
+            style={{ transform: `translate3d(calc(${dragOffset < 0 ? 100 : -100}% + ${dragOffset}px), 0, 0)` }}
+          >
+            {renderLightboxMedia(items[neighborIndex], false, imageClassName)}
+          </div>
+        )}
+        <div
+          key={`${safeIdx}:${activeMediaKey}`}
+          className={`kn-photo-slide ${transition ? 'kn-photo-slide-enter' : dragOffset === null ? 'kn-photo-slide-rest' : ''}`}
+          style={transition ? slideStyle : { transform: `translate3d(${dragOffset ?? 0}px, 0, 0)` }}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setSlide(null);
+          }}
+        >
+          {renderLightboxMedia(current, true, imageClassName)}
+        </div>
       </PhotoStageSurface>
 
       {showArrows && (!isFloating || chromeVisible) && (
@@ -371,7 +440,7 @@ export function PhotoLightbox({
                   e.stopPropagation();
                   goToIndex(safeIdx - 1);
                 }}
-                className="w-10 h-10 rounded-full bg-black/65 hover:bg-black/80 ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
+                className="w-10 h-10 rounded-full bg-[#14161b]/85 hover:bg-[#252830] ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
               >
                 <AppIcon name="chevronLeft" className="w-5 h-5 pointer-events-none" />
               </button>
@@ -397,7 +466,7 @@ export function PhotoLightbox({
                   e.stopPropagation();
                   goToIndex(safeIdx + 1);
                 }}
-                className="w-10 h-10 rounded-full bg-black/65 hover:bg-black/80 ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
+                className="w-10 h-10 rounded-full bg-[#14161b]/85 hover:bg-[#252830] ring-1 ring-white/15 text-white flex items-center justify-center smooth-tap"
               >
                 <AppIcon name="chevronRight" className="w-5 h-5 pointer-events-none" />
               </button>
@@ -408,19 +477,6 @@ export function PhotoLightbox({
     </div>
   );
 
-  const savePill = (saveState === 'saved' || saveState === 'error') && (
-    <div className="flex justify-center">
-      <div
-        role="status"
-        aria-live="polite"
-        className="px-4 py-2 rounded-full bg-[#191F28]/95 border border-white/15 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.4)] anim-fade"
-      >
-        {saveState === 'saved' && <AppIcon name="check" className="w-4 h-4 text-[#4ADE80] shrink-0" />}
-        <span>{saveState === 'saved' ? '画像を保存しました' : '画像を保存できませんでした'}</span>
-      </div>
-    </div>
-  );
-
   const lightboxTree = isFloating ? (
     <div
       role="dialog"
@@ -428,7 +484,7 @@ export function PhotoLightbox({
       aria-label={ariaLabel}
       data-testid="photo-lightbox"
       className="fixed inset-0 z-[80] text-white select-none overflow-hidden flex flex-col kn-lightbox-enter"
-      style={{ backgroundColor: `rgba(0, 0, 0, ${bgOpacity})` }}
+      style={{ backgroundColor: `rgba(13, 14, 17, ${bgOpacity})` }}
     >
       {stageNode}
 
@@ -457,12 +513,12 @@ export function PhotoLightbox({
           </button>
           <div className="min-w-0 flex-1">
             {resolvedTitle && (
-              <div className="text-[15px] font-bold text-white leading-tight truncate">
+              <div className="text-[15px] font-semibold text-white leading-snug break-words">
                 {resolvedTitle}
               </div>
             )}
             {resolvedSubtitle && (
-              <div className="text-[12px] text-white/75 leading-tight mt-0.5 truncate font-num">
+              <div className="text-[12px] text-white/75 leading-snug mt-1 break-words font-num">
                 {resolvedSubtitle}
               </div>
             )}
@@ -516,7 +572,6 @@ export function PhotoLightbox({
           </div>
         )}
 
-        {savePill}
 
         <div className="w-full max-w-[360px] flex items-center justify-around">
           {allowSave && activeImageSrc && (
@@ -553,11 +608,7 @@ export function PhotoLightbox({
               {shareDone ? (
                 <AppIcon name="check" className="w-5 h-5 text-[#4ADE80]" />
               ) : (
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7" />
-                  <polyline points="16 6 12 2 8 6" />
-                  <line x1="12" y1="2" x2="12" y2="15" />
-                </svg>
+                <AppIcon name="share" className="w-5 h-5" />
               )}
             </button>
           )}
@@ -594,22 +645,22 @@ export function PhotoLightbox({
       data-testid="photo-lightbox"
       onClick={onClose}
       className="absolute inset-0 z-[80] text-white flex flex-col justify-between anim-fade"
-      style={{ backgroundColor: `rgba(0, 0, 0, ${bgOpacity})` }}
+      style={{ backgroundColor: `rgba(13, 14, 17, ${bgOpacity})` }}
     >
       {/* Solid Top Header Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="px-4 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-2 flex items-center justify-between gap-2 shrink-0"
+        className="kn-photo-viewer-header flex items-start justify-between gap-3 shrink-0"
       >
         <div className="min-w-0 flex items-center gap-2">
           <div className="min-w-0">
             {resolvedTitle && (
-              <div className="text-sm font-bold truncate">{resolvedTitle}</div>
+              <div className="text-[15px] font-semibold break-words leading-snug">{resolvedTitle}</div>
             )}
             {(resolvedSubtitle || current.badge) && (
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 mt-1">
                 {resolvedSubtitle && (
-                  <span className="text-[11px] text-white/70 truncate font-num">{resolvedSubtitle}</span>
+                  <span className="text-[12px] text-white/70 break-words leading-relaxed font-num">{resolvedSubtitle}</span>
                 )}
                 {current.badge && (
                   <span className="px-1.5 py-0.5 rounded-md bg-white/15 text-white text-[11px] font-bold shrink-0">
@@ -661,7 +712,7 @@ export function PhotoLightbox({
             type="button"
             aria-label="閉じる"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center smooth-tap"
+            className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center smooth-tap"
           >
             <AppIcon name="close" className="w-4 h-4" />
           </button>
@@ -673,9 +724,8 @@ export function PhotoLightbox({
       {/* Bottom Metadata / Indicator Strip */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom,0px))] shrink-0 space-y-2 bg-gradient-to-t from-black/75 to-transparent"
+        className="kn-photo-viewer-footer shrink-0 space-y-2"
       >
-        {savePill}
         {indicatorMode === 'dots' && items.length > 1 && (
           <div className="flex items-center justify-center gap-1.5">
             {items.map((_, dotIdx) => (
@@ -683,16 +733,17 @@ export function PhotoLightbox({
                 key={dotIdx}
                 type="button"
                 aria-label={`${dotIdx + 1}枚目の画像`}
+                aria-current={dotIdx === safeIdx ? 'true' : undefined}
                 onClick={() => goToIndex(dotIdx)}
-                className={`h-1.5 rounded-full transition-[width,background-color] ${
-                  dotIdx === safeIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'
-                }`}
-              />
+                className="kn-photo-viewer-dot"
+              >
+                <span aria-hidden="true" />
+              </button>
             ))}
           </div>
         )}
         {current.caption && (
-          <div className="text-xs text-white/90 text-center line-clamp-2 leading-relaxed">
+          <div className="max-h-[24dvh] overflow-y-auto text-xs text-white/90 text-center whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">
             {current.caption}
           </div>
         )}

@@ -8,7 +8,13 @@ import { useDraftText } from '@/hooks/useDraftText';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { readCachedJson, removeCachedStorageKey } from '@/lib/localJsonCache';
-import { applyInlineImageInsertionToBody, remapInlineBodyMarkers } from '@/lib/inlineBodyImages';
+import {
+  deleteSavedBoardDraft,
+  listSavedBoardDrafts,
+  saveBoardDraft,
+  type SavedBoardDraft,
+} from '@/lib/boardDraftStore';
+import { applyInlineImageInsertionToBody, remapInlineBodyMarkers, stripInlineImageMarkers } from '@/lib/inlineBodyImages';
 import {
   BOARD_MAX_EMBED_LINKS,
   BOARD_MAX_IMAGES,
@@ -18,7 +24,7 @@ import {
   sanitizeExternalMediaUrl,
   validateBoardImageFiles,
 } from '@/lib/boardMedia';
-import { enqueueImageTask, type MediaQualityMode } from '@/lib/media/imageProcessor';
+import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import {
   blobToDataUrl,
   confirmUploadedMediaAsset,
@@ -165,6 +171,8 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
       previewUrl: string;
       mode: MediaQualityMode;
       status: 'uploading' | 'ready' | 'error';
+      progress?: number;
+      uploadedBytes?: number;
       error?: string;
       result?: BoardPostImage;
     }>
@@ -187,28 +195,125 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
     props.onToast(msg);
   });
   const [composeLinkOpen, setComposeLinkOpen] = useState(false);
+  const [savedDrafts, setSavedDrafts] = useState<SavedBoardDraft[]>(() =>
+    listSavedBoardDrafts(boardDraftScope)
+  );
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [lightboxState, setLightboxState] = useState<{ images: BoardPostImage[]; index: number } | null>(null);
+
+  useEffect(() => {
+    if (!showCompose) return;
+    setSavedDrafts(listSavedBoardDrafts(boardDraftScope));
+  }, [showCompose, boardDraftScope]);
+
+  const handleSaveNamedDraft = (): boolean => {
+    const { saved, drafts } = saveBoardDraft({
+      scope: boardDraftScope,
+      draftId: activeDraftId,
+      board: composeBoard,
+      title: composeTitle,
+      body: stripInlineImageMarkers(composeBody),
+      courseTag: composeCourseTag,
+      embedUrl: composeEmbedUrl,
+      anon: composeAnon,
+    });
+    setSavedDrafts(drafts);
+    if (!saved) {
+      props.onToast('保存する内容を入力してください');
+      return false;
+    }
+    setActiveDraftId(saved.id);
+    if (composeImagesRef.current.length > 0) {
+      props.onToast('下書きを保存しました（写真は再選択が必要です）');
+    } else {
+      props.onToast('下書きを保存しました');
+    }
+    return true;
+  };
+
+  const handleLoadNamedDraft = (draft: SavedBoardDraft) => {
+    const cleanBody = stripInlineImageMarkers(draft.body);
+    if (draft.board !== composeBoard) {
+      // Pre-populate the target board's useDraftText storage keys before switching composeBoard,
+      // so useDraftText hydrates the loaded draft instead of overwriting it or corrupting the old board.
+      const targetDraftKey = boardDraftScope + '.' + draft.board;
+      try {
+        if (typeof window !== 'undefined') {
+          if (draft.title) window.localStorage.setItem(targetDraftKey + '.title', draft.title);
+          else window.localStorage.removeItem(targetDraftKey + '.title');
+          if (cleanBody) window.localStorage.setItem(targetDraftKey + '.body', cleanBody);
+          else window.localStorage.removeItem(targetDraftKey + '.body');
+          if (draft.embedUrl) window.localStorage.setItem(targetDraftKey + '.link', draft.embedUrl);
+          else window.localStorage.removeItem(targetDraftKey + '.link');
+        }
+      } catch {
+        // Ignore restricted storage environments
+      }
+      setComposeBoard(draft.board);
+    } else {
+      setComposeTitle(draft.title);
+      setComposeBody(cleanBody);
+      setComposeEmbedUrl(draft.embedUrl);
+    }
+    setComposeCourseTag(draft.courseTag);
+    setCommittedDedicatedUrl(sanitizeExternalMediaUrl(draft.embedUrl) ?? '');
+    setComposeLinkOpen(Boolean(draft.embedUrl && draft.embedUrl.trim().length > 0));
+    if (!props.isGuest) setComposeAnon(draft.anon);
+    setActiveDraftId(draft.id);
+    props.onToast('下書きを読み込みました');
+  };
+
+  const handleDeleteNamedDraft = (draftId: string) => {
+    const next = deleteSavedBoardDraft(boardDraftScope, draftId);
+    setSavedDrafts(next);
+    if (activeDraftId === draftId) setActiveDraftId(null);
+  };
 
   const effectiveMaxBoardImages = props.isGuest ? GUEST_BOARD_MAX_IMAGES : BOARD_MAX_IMAGES;
 
   const runSingleBoardImageUpload = async (localId: string, file: File, mode: MediaQualityMode) => {
     const safeMode: MediaQualityMode = props.isGuest ? 'standard' : mode;
+    let lastReportedPct = 10;
+    const handleProgress = (pct: number) => {
+      const clamped = Math.max(10, Math.min(100, Math.round(pct)));
+      if (clamped < 100 && clamped - lastReportedPct < 2) return;
+      lastReportedPct = clamped;
+      setComposeImages((prev) =>
+        prev.map((item) =>
+          item.localId === localId && item.status === 'uploading'
+            ? { ...item, progress: clamped }
+            : item
+        )
+      );
+    };
     setComposeImages((prev) =>
       prev.map((item) =>
-        item.localId === localId ? { ...item, status: 'uploading', error: undefined } : item
+        item.localId === localId
+          ? { ...item, mode: safeMode, status: 'uploading', progress: 10, error: undefined }
+          : item
       )
     );
+    const trickleTimer =
+      typeof window !== 'undefined'
+        ? window.setInterval(() => {
+            if (lastReportedPct >= 88) return;
+            const step = lastReportedPct < 45 ? 6 : lastReportedPct < 72 ? 4 : 2;
+            handleProgress(Math.min(88, lastReportedPct + step));
+          }, 200)
+        : null;
     try {
-      const outcome = await enqueueImageTask(() =>
-        props.isGuest
-          ? uploadGuestBoardImage({ file })
-          : uploadImageHybrid({
-              file,
-              purpose: 'board',
-              mode: safeMode,
-              deferConfirm: true,
-            })
-      );
+      // Do NOT wrap network upload in `enqueueImageTask`: `processImageForUpload` already
+      // acquires the decode/encode semaphore internally. Nesting `enqueueImageTask` deadlocks
+      // permanently on <=3GB RAM devices (limit=1) or when uploading 2+ images in parallel.
+      const outcome = await (props.isGuest
+        ? uploadGuestBoardImage({ file, onProgress: handleProgress })
+        : uploadImageHybrid({
+            file,
+            purpose: 'board',
+            mode: safeMode,
+            deferConfirm: true,
+            onProgress: handleProgress,
+          }));
 
       // Guard if user already removed this thumbnail or closed compose during upload
       const stillPresent = composeImagesRef.current.some((item) => item.localId === localId);
@@ -232,7 +337,17 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
         };
         setComposeImages((prev) =>
           prev.map((item) =>
-            item.localId === localId ? { ...item, status: 'ready', result: uploaded, error: undefined } : item
+            item.localId === localId
+              ? {
+                  ...item,
+                  mode: safeMode,
+                  status: 'ready',
+                  progress: 100,
+                  uploadedBytes: outcome.processed?.bytes,
+                  result: uploaded,
+                  error: undefined,
+                }
+              : item
           )
         );
         return;
@@ -254,7 +369,17 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
         };
         setComposeImages((prev) =>
           prev.map((item) =>
-            item.localId === localId ? { ...item, status: 'ready', result: fallbackImg, error: undefined } : item
+            item.localId === localId
+              ? {
+                  ...item,
+                  mode: safeMode,
+                  status: 'ready',
+                  progress: 100,
+                  uploadedBytes: outcome.processed?.bytes,
+                  result: fallbackImg,
+                  error: undefined,
+                }
+              : item
           )
         );
         return;
@@ -268,25 +393,28 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
       setComposeImages((prev) =>
         prev.map((item) =>
           item.localId === localId
-            ? { ...item, status: 'error', error: outcome.error || '送信できませんでした' }
+            ? { ...item, status: 'error', progress: 0, error: outcome.error || '送信できませんでした' }
             : item
         )
       );
     } catch {
       setComposeImages((prev) =>
         prev.map((item) =>
-          item.localId === localId ? { ...item, status: 'error', error: '送信できませんでした' } : item
+          item.localId === localId ? { ...item, status: 'error', progress: 0, error: '送信できませんでした' } : item
         )
       );
+    } finally {
+      if (trickleTimer !== null) {
+        window.clearInterval(trickleTimer);
+      }
     }
   };
 
-  const handleSelectComposeImages = (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) {
+  const handleSelectComposeImageFiles = (files: File[]) => {
+    if (files.length === 0) {
       pendingInlineInsertTargetRef.current = null;
       return;
     }
-    const files = Array.from(fileList);
     const validation = validateBoardImageFiles(files, composeImagesRef.current.length, effectiveMaxBoardImages);
     if (validation.errorMessage) {
       setComposeMediaNotice(validation.errorMessage);
@@ -320,6 +448,7 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
           previewUrl: URL.createObjectURL(file),
           mode: qualityMode,
           status: 'uploading' as const,
+          progress: 10,
         }));
         const prevKeys = composeImagesRef.current.map((item) => item.localId);
         const nextList = [...composeImagesRef.current, ...queued];
@@ -351,6 +480,39 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
     );
   };
 
+  const handleSelectComposeImages = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) {
+      pendingInlineInsertTargetRef.current = null;
+      return;
+    }
+    handleSelectComposeImageFiles(Array.from(fileList));
+  };
+
+  const handleToggleComposeImageQuality = (localId: string) => {
+    if (props.isGuest) return;
+    const target = composeImagesRef.current.find((item) => item.localId === localId);
+    if (!target || target.status === 'uploading') return;
+    const nextMode: MediaQualityMode = target.mode === 'hd' ? 'standard' : 'hd';
+    if (target.result?.assetId) {
+      void markUploadedMediaAssetDeleted(target.result.assetId);
+    }
+    setComposeImages((prev) =>
+      prev.map((item) =>
+        item.localId === localId
+          ? { ...item, mode: nextMode, status: 'uploading', progress: 10, uploadedBytes: undefined, result: undefined, error: undefined }
+          : item
+      )
+    );
+    void runSingleBoardImageUpload(localId, target.file, nextMode);
+  };
+
+  const handleRetryAllFailedImages = () => {
+    const failed = composeImagesRef.current.filter((item) => item.status === 'error');
+    if (failed.length === 0) return;
+    setComposeMediaNotice(null);
+    void Promise.all(failed.map((item) => runSingleBoardImageUpload(item.localId, item.file, item.mode)));
+  };
+
   const handleRemoveComposeImage = (localId: string) => {
     const current = composeImagesRef.current;
     const prevKeys = current.map((item) => item.localId);
@@ -371,6 +533,53 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
     setComposeBody((prevBody) => remapInlineBodyMarkers(prevBody, prevKeys, nextKeys));
   };
 
+  const handleReeditComposeImage = (localId: string) => {
+    const target = composeImagesRef.current.find((item) => item.localId === localId);
+    if (!target) return;
+    const qualityMode: MediaQualityMode = props.isGuest ? 'standard' : target.mode;
+    void openImagePreview(
+      target.file,
+      async (editedFiles) => {
+        const nextFile = editedFiles[0];
+        if (!nextFile) return;
+        const prevItem = composeImagesRef.current.find((item) => item.localId === localId);
+        if (!prevItem) return;
+        if (prevItem.result?.assetId) {
+          void markUploadedMediaAssetDeleted(prevItem.result.assetId);
+        }
+        try {
+          URL.revokeObjectURL(prevItem.previewUrl);
+        } catch {
+          // Ignore revoke failures
+        }
+        const nextPreviewUrl = URL.createObjectURL(nextFile);
+        setComposeImages((prev) =>
+          prev.map((item) =>
+            item.localId === localId
+              ? {
+                  ...item,
+                  file: nextFile,
+                  previewUrl: nextPreviewUrl,
+                  status: 'uploading' as const,
+                  progress: 10,
+                  error: undefined,
+                  result: undefined,
+                }
+              : item
+          )
+        );
+        await runSingleBoardImageUpload(localId, nextFile, qualityMode);
+      },
+      {
+        title: '写真の調整',
+        defaultAspect: 'original',
+        defaultMaxSide: qualityMode === 'hd' ? 1920 : 1280,
+        maxSideCap: props.isGuest ? 1280 : undefined,
+        confirmLabel: '適用',
+      }
+    );
+  };
+
   const closeComposeWithCleanup = () => {
     if (composeSubmitting) return;
     const current = composeImagesRef.current;
@@ -383,6 +592,9 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
       } catch {
         // Ignore revoke failures
       }
+    }
+    if (current.length > 0) {
+      setComposeBody((prev) => stripInlineImageMarkers(prev));
     }
     setComposeImages([]);
     setComposeMediaNotice(null);
@@ -482,6 +694,10 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
           // Ignore revoke failures
         }
       }
+      if (activeDraftId) {
+        setSavedDrafts(deleteSavedBoardDraft(boardDraftScope, activeDraftId));
+        setActiveDraftId(null);
+      }
       setComposeImages([]);
       setComposeEmbedUrl('');
       setCommittedDedicatedUrl('');
@@ -575,7 +791,16 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
     effectiveMaxBoardImages,
     runSingleBoardImageUpload,
     handleSelectComposeImages,
+    handleSelectComposeImageFiles,
+    handleToggleComposeImageQuality,
+    handleRetryAllFailedImages,
     handleRemoveComposeImage,
+    handleReeditComposeImage,
+    savedDrafts,
+    activeDraftId,
+    handleSaveNamedDraft,
+    handleLoadNamedDraft,
+    handleDeleteNamedDraft,
     closeComposeWithCleanup,
     handlePublishComposePost,
   };

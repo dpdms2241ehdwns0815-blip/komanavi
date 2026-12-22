@@ -1,3 +1,5 @@
+import { withRequestTimeout } from '@/lib/requestTimeout';
+
 export type TransitDelayReportStatus = 'delayed' | 'resumed';
 
 export interface TransitDelayReportRecord {
@@ -22,6 +24,13 @@ export interface TransitLineDelaySummary {
 export interface TransitCooldownResult {
   allowed: boolean;
   remainingMinutes: number;
+}
+
+export type TransitDelaySummaryStatus = 'loading' | 'ready' | 'offline' | 'error';
+
+export interface TransitDelaySummaryResult {
+  status: Exclude<TransitDelaySummaryStatus, 'loading'>;
+  summaries: Record<string, TransitLineDelaySummary>;
 }
 
 export const TRANSIT_REPORT_WINDOW_MINUTES = 60;
@@ -264,19 +273,46 @@ function appendLocalReport(universityId: string, record: TransitDelayReportRecor
   }
 }
 
+export function retainTransitDelaySummaries(
+  previous: Record<string, TransitLineDelaySummary>,
+  local: Record<string, TransitLineDelaySummary>,
+  nowMs: number = Date.now()
+): Record<string, TransitLineDelaySummary> {
+  const summaries = { ...local };
+  const cutoffMs = nowMs - TRANSIT_REPORT_WINDOW_MINUTES * 60_000;
+  for (const [key, summary] of Object.entries(previous)) {
+    if (summary.latestReportedAtMs < cutoffMs || summaries[key]?.latestReportedAtMs >= summary.latestReportedAtMs) {
+      continue;
+    }
+    const minutesAgo = Math.max(0, Math.floor((nowMs - summary.latestReportedAtMs) / 60_000));
+    summaries[key] = {
+      ...summary,
+      minutesAgo,
+      badgeLabel: summary.isDelayed ? buildTransitDelayBadgeLabel(summary.delayedCount, minutesAgo) : null,
+    };
+  }
+  return summaries;
+}
+
 export async function fetchTransitDelaySummaries(
   universityId: string,
-  nowMs: number = Date.now()
-): Promise<Record<string, TransitLineDelaySummary>> {
+  { signal, nowMs = Date.now() }: { signal?: AbortSignal; nowMs?: number } = {}
+): Promise<TransitDelaySummaryResult> {
   const localSummary = aggregateTransitDelayReports(readLocalReports(universityId), nowMs);
+  const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline()) return { status: 'offline', summaries: localSummary };
+
   try {
     const { isSupabaseConfigured, supabase } = await import('@/lib/supabase');
-    if (!isSupabaseConfigured || !supabase) return localSummary;
-    const { data, error } = await supabase.rpc('get_transit_delay_summary', {
-      p_university_id: universityId,
-      p_window_minutes: TRANSIT_REPORT_WINDOW_MINUTES,
-    });
-    if (error || !Array.isArray(data)) return localSummary;
+    if (!isSupabaseConfigured || !supabase) return { status: 'error', summaries: localSummary };
+    const { data, error } = await withRequestTimeout(10_000, (requestSignal) =>
+      supabase.rpc('get_transit_delay_summary', {
+        p_university_id: universityId,
+        p_window_minutes: TRANSIT_REPORT_WINDOW_MINUTES,
+      }).abortSignal(requestSignal), signal);
+    if (error || !Array.isArray(data)) {
+      return { status: isOffline() ? 'offline' : 'error', summaries: localSummary };
+    }
 
     const remoteOut: Record<string, TransitLineDelaySummary> = {};
     for (const row of data as Array<{
@@ -310,9 +346,9 @@ export async function fetchTransitDelaySummaries(
         badgeLabel: isDelayed ? buildTransitDelayBadgeLabel(delayedCount, minutesAgo) : null,
       };
     }
-    return { ...localSummary, ...remoteOut };
+    return { status: 'ready', summaries: { ...localSummary, ...remoteOut } };
   } catch {
-    return localSummary;
+    return { status: isOffline() ? 'offline' : 'error', summaries: localSummary };
   }
 }
 

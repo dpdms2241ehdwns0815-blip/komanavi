@@ -39,9 +39,9 @@ test('tutorial timetable recovery opens the local course without persisting prac
   const timetable = readFileSync(new URL('../../components/TimetableChapter.tsx', import.meta.url), 'utf8')
     + readFileSync(new URL('../../components/timetable/TimetableChapterLayout.tsx', import.meta.url), 'utf8');
   assert.match(page, /useTimetableActions\(/);
-  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && remotePlanId\) \{\s*void addRemoteTimetableCourse/);
+  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && remotePlanId\) \{\s*syncCreatedCourse\(remotePlanId\);/);
   assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void updateRemoteTimetableCourse/);
-  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && UUID_RE\.test\(courseId\)\) \{\s*void deleteRemoteTimetableCourse/);
+  assert.match(timetableActions, /if \(!curTutorialLiveRef\.current && curSessionUserId && isSupabaseConfigured\) \{[\s\S]*?deleteRemoteTimetableCourse/);
   assert.match(timetable, /const courseId = current\.onAddCourse\([\s\S]*?setDetailCourseId\(courseId\)/);
 });
 
@@ -124,4 +124,28 @@ test('tutorial preserves smooth chapter slide, delayed cross-chapter recovery, 3
   assert.match(timetable, /targetId === 'tutorial-prof-profile-btn'/);
   assert.match(page, /useWorkspaceSync\(/);
   assert.match(workspaceSync, /if \((?:p\.|cur\.|afterMig\.)?tutorialLiveRef\.current\) \{\s*(?:p\.|cur\.|afterMig\.)?tutorialDeferredSyncRef\.current = true;/);
+});
+
+test('tutorial step advance, prev, recovery, and completion preserve TutorialLiveCoachHud and reset subIdx cleanly', () => {
+  const overlayNav = readFileSync(new URL('../overlayNavigation.ts', import.meta.url), 'utf8');
+  const overlay = readFileSync(new URL('../../components/TutorialOverlay.tsx', import.meta.url), 'utf8');
+  const overlaysHost = readFileSync(new URL('../../components/AppOverlaysHost.tsx', import.meta.url), 'utf8');
+  const tutorialFlow = readFileSync(new URL('../../components/useTutorialFlow.ts', import.meta.url), 'utf8');
+  const komaOverlays = readFileSync(new URL('../../components/koma/KomaTomoOverlays.tsx', import.meta.url), 'utf8');
+  const timetableEvents = readFileSync(new URL('../../components/timetable/useTimetableTutorialEvents.ts', import.meta.url), 'utf8');
+
+  // TutorialLiveCoachHud must tag its overlay lock and closeAllOverlays must honor excludeTags + re-entrancy guard
+  assert.match(overlayNav, /closeAllOverlays\(options\?:\s*\{\s*excludeTags\?:\s*string\[\]\s*\}\)/);
+  assert.match(overlayNav, /if \(closingAllDepth > 0\) return;/);
+  assert.match(overlay, /useOverlayLock\(true,\s*onSkip,\s*\{\s*blockSwipe:\s*false,\s*tag:\s*'tutorial-hud'\s*\}\)/);
+  assert.match(overlaysHost, /closeAllOverlays\(\{\s*excludeTags:\s*\['tutorial-hud'\]\s*\}\)/);
+  assert.match(tutorialFlow, /closeAllOverlays\(\{\s*excludeTags:\s*\['tutorial-hud'\]\s*\}\)/);
+  assert.match(komaOverlays, /closeAllOverlays\(\{\s*excludeTags:\s*\['tutorial-hud'\]\s*\}\)/);
+
+  // Returning to a previously visited step must reset position.subIdx to 0 so 操作 2/2 never resurrects
+  assert.match(overlay, /if \(position\.stepIdx !== stepIdx\) \{\s*setPosition\(\{ stepIdx, subIdx: 0 \}\);/);
+  assert.match(overlay, /autoRecoveredKeyRef\.current = null;/);
+
+  // Timetable import recovery matches actual step id 'timetable_import'
+  assert.match(timetableEvents, /stepId === 'timetable_import'/);
 });

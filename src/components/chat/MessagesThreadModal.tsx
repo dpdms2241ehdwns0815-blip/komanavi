@@ -84,6 +84,7 @@ interface MessagesThreadChapterProps {
   onOpenThread: (id: string | null) => void;
   onRenameThread?: (id: string, nextName: string) => void;
   onRetryDmMessage?: (threadId: string, msg: ChatMessage) => void;
+  onUnsendDmMessage?: (threadId: string, msgId: string) => Promise<boolean>;
   onSendDm: (threadId: string, text: string, extra?: Partial<ChatMessage>) => void | Promise<boolean>;
   onToast?: (msg: string) => void;
   onUpdateThreadCircleBadge?: (id: string, badge: CircleBadgeConfig | null) => void;
@@ -505,6 +506,11 @@ export function MessagesThreadModal({
                     reactions: m.reactions,
                   }))}
                   readWatermark={props.readWatermarks?.[currentView.id] ?? null}
+                  onUnsendMessage={
+                    activeThread && props.onUnsendDmMessage
+                      ? (msgId) => props.onUnsendDmMessage!(activeThread.id, msgId)
+                      : undefined
+                  }
                   onRetryMessage={
                     activeThread && props.onRetryDmMessage
                       ? (msg) =>
@@ -597,7 +603,7 @@ export function MessagesThreadModal({
                         );
                         return true;
                       }
-                      const created = await props.onCreateThread?.({
+                      const createPromise = props.onCreateThread?.({
                         clientTempId: draftThread.draftKey,
                         category: draftThread.category,
                         name: draftThread.name,
@@ -609,6 +615,7 @@ export function MessagesThreadModal({
                         initialExtra: extraPayload,
                       });
                       setDraftThread(null);
+                      const created = await createPromise;
                       return created ? created.messageSent : true;
                     }
                     if (activeThread) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { ClubDetailView } from '@/components/koma/ClubDetailView';
 import { ClubManagerModal } from '@/components/koma/ClubManagerModal';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
@@ -15,43 +16,88 @@ interface CampusGroupDetailModalProps<T extends DetailModalValues> {
 
 export function CampusGroupDetailModal<T extends DetailModalValues>({ values }: CampusGroupDetailModalProps<T>) {
   const { canShare, closeImagePreview, confirmImagePreview, coverUploading, detailRoom, handleApproveJoinRequest, handleArchiveClub, handleChangeMemberRole, handleCreateScheduleOrLightning, handleDeleteClub, handleDirectJoin, handleLeaveRoom, handleRejectJoinRequest, handleRemoveMember, handleSaveManagerSettings, handleToggleClubInterest, handleToggleEndSchedule, handleToggleJoinSchedule, handleUpdateRoomCover, imagePreviewTask, isClubManager, isRemoteGroupUuid, managerRoom, manualRefreshGroups, myAvatarUrl, myDoodleIdx, myFaculty, myName, myYear, onOpenMemberProfile, onToast, openRoomChat, remoteUserId, requestShareGroupInvite, roomCoverError, roomCoverUploading, saving, setDetailRoomId, setManagerRoomId, setPendingConfirm, setRemoteGroups, setReportedGroupIds, setRoomCoverError } = values;
+
+  const [renderedRoom, setRenderedRoom] = useState<any>(detailRoom ?? null);
+  const [isExiting, setIsExiting] = useState(false);
+  const skipExitRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (detailRoom) {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      skipExitRef.current = false;
+      setIsExiting(false);
+      setRenderedRoom(detailRoom);
+      return;
+    }
+    if (!renderedRoom) return;
+    if (skipExitRef.current) {
+      skipExitRef.current = false;
+      setIsExiting(false);
+      setRenderedRoom(null);
+      return;
+    }
+    setIsExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      setIsExiting(false);
+      setRenderedRoom(null);
+    }, 240);
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [detailRoom, renderedRoom]);
+
+  const activeDetailRoom = detailRoom ?? renderedRoom;
+
   return (
     <>
       {/* Slim 3-Section Club Home / Detail View */}
-      {detailRoom && (
+      {activeDetailRoom && (
         <ModalPortal>
           <ClubDetailView
-            room={detailRoom}
+            room={activeDetailRoom}
+            isExiting={isExiting}
             myName={myName}
             myFaculty={myFaculty}
             myYear={myYear}
             myDoodleIdx={myDoodleIdx}
             myAvatarUrl={myAvatarUrl}
-            isManager={isClubManager(detailRoom)}
-            hasPendingRequest={(detailRoom.pendingRequests ?? []).some(
+            isManager={isClubManager(activeDetailRoom)}
+            hasPendingRequest={(activeDetailRoom.pendingRequests ?? []).some(
               (r: any) => (remoteUserId && r.userId === remoteUserId) || r.name === (myName.trim() || 'あなた')
             )}
             canShare={canShare}
             onBack={() => setDetailRoomId(null)}
-            onOpenChat={() => openRoomChat(detailRoom)}
-            onRequestJoin={() => handleDirectJoin(detailRoom)}
+            onOpenChat={() => {
+              skipExitRef.current = true;
+              openRoomChat(activeDetailRoom);
+            }}
+            onRequestJoin={() => handleDirectJoin(activeDetailRoom)}
             onLeaveClub={() =>
               setPendingConfirm({
                 title: 'グループから退出しますか？',
-                message: `「${detailRoom.title}」から退出します。あとから再参加できます。`,
+                message: `「${activeDetailRoom.title}」から退出します。あとから再参加できます。`,
                 confirmLabel: '退出する',
                 danger: true,
                 onConfirm: () => {
                   setPendingConfirm(null);
-                  handleLeaveRoom(detailRoom.id);
+                  handleLeaveRoom(activeDetailRoom.id);
                 },
               })
             }
-            onOpenManager={() => setManagerRoomId(detailRoom.id)}
-            onToggleInterest={() => handleToggleClubInterest(detailRoom)}
-            onShareClub={() => requestShareGroupInvite(detailRoom)}
+            onOpenManager={() => setManagerRoomId(activeDetailRoom.id)}
+            onToggleInterest={() => handleToggleClubInterest(activeDetailRoom)}
+            onShareClub={() => requestShareGroupInvite(activeDetailRoom)}
             onReportClub={() => {
-              const targetId = detailRoom.id;
+              const targetId = activeDetailRoom.id;
+              skipExitRef.current = true;
               setReportedGroupIds((prev: any) => (prev.includes(targetId) ? prev : [...prev, targetId]));
               setDetailRoomId(null);
               if (remoteUserId && isRemoteGroupUuid(targetId)) {
@@ -78,9 +124,9 @@ export function CampusGroupDetailModal<T extends DetailModalValues>({ values }: 
                 onToast?.('この募集を通報しました。');
               }
             }}
-            onCreateSchedule={(input) => handleCreateScheduleOrLightning(detailRoom, input, true)}
-            onToggleJoinSchedule={(scheduleId) => handleToggleJoinSchedule(detailRoom, scheduleId)}
-            onToggleEndSchedule={(scheduleId) => handleToggleEndSchedule(detailRoom, scheduleId)}
+            onCreateSchedule={(input) => handleCreateScheduleOrLightning(activeDetailRoom, input, true)}
+            onToggleJoinSchedule={(scheduleId) => handleToggleJoinSchedule(activeDetailRoom, scheduleId)}
+            onToggleEndSchedule={(scheduleId) => handleToggleEndSchedule(activeDetailRoom, scheduleId)}
             onOpenMemberProfile={onOpenMemberProfile}
             onRefresh={manualRefreshGroups}
           />

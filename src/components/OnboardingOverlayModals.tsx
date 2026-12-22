@@ -220,7 +220,7 @@ export function OnboardingOverlayModals({
                   type="button"
                   disabled={Boolean(requestingPerm)}
                   onClick={() => void runBatchPermissionRequest()}
-                  className="min-h-[36px] px-3.5 py-1.5 kn-btn-primary !rounded-full !text-[12px] whitespace-nowrap shrink-0 disabled:opacity-50 kn-press"
+                  className="px-3 py-1.5 kn-btn-primary !rounded-full !text-[11px] whitespace-nowrap shrink-0 disabled:opacity-50 kn-press"
                 >
                   {requestingPerm === 'all' ? '確認中...' : 'まとめて許可'}
                 </button>

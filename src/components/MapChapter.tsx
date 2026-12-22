@@ -2,9 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
-import { computeCampusOuterCircle, distanceMetersBetween } from '@/lib/geo';
 import {
-  estimateWalkingMinutes,
+  computeCampusOuterCircle,
+  computeUserSpotDistanceMeta,
+  distanceMetersBetween,
+} from '@/lib/geo';
+import {
   listCampusPlacesByCategory,
   prefetchCampusBuildings,
   prefetchCampusQuickCategories,
@@ -21,7 +24,7 @@ import {
   type LiveCampusV6,
   type LiveCourseV6,
 } from '@/lib/komanaviService';
-import { startCampusGeofenceWatch, type GeofenceWatchSnapshot } from '@/lib/native';
+import { startCampusGeofenceWatch } from '@/lib/native';
 import {
   clearCampusLocationPing,
   fetchLiveCampusPings,
@@ -35,6 +38,8 @@ import {
   useTimedLocationShareController,
 } from '@/hooks/useTimedLocationShareController';
 import { isDemoMapPinId } from '@/data/seed';
+import { showAppToast } from '@/lib/appToast';
+import { getVisibleCampusPins } from '@/lib/chatMapPins';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import type { SelectedMapPoint } from '@/components/map/MapCanvas';
 import { MapChapterView } from '@/components/map/MapChapterView';
@@ -62,9 +67,10 @@ import { getYahooAreaCodeForUni } from '@/lib/transitFollowService';
 import {
   fetchTransitDelaySummaries,
   normalizeTransitLineKey,
+  retainTransitDelaySummaries,
   submitTransitDelayReport,
   type TransitDelayReportStatus,
-  type TransitLineDelaySummary,
+  type TransitDelaySummaryResult,
 } from '@/lib/transitDelayReport';
 import type {
   CampusMapData,
@@ -120,25 +126,48 @@ function MapChapterInner(props: MapChapterProps) {
   const stationSheet = useExpandableSheet({ onClose: () => setStationModalOpen(false) });
   const [customLineInput, setCustomLineInput] = useState('');
   const [pendingTransitAdd, setPendingTransitAdd] = useState<PendingTransitFavoriteDraft | null>(null);
-  const [delaySummaries, setDelaySummaries] = useState<Record<string, TransitLineDelaySummary>>({});
+  const [delayRefresh, setDelayRefresh] = useState(0);
+  const [delaySnapshot, setDelaySnapshot] = useState<(TransitDelaySummaryResult & {
+    universityId: string;
+    refresh: number;
+  }) | null>(null);
   const [reportingLineKey, setReportingLineKey] = useState<string | null>(null);
-  const [delayFeedback, setDelayFeedback] = useState<string | null>(null);
   const stationViewportRef = useRef<HTMLDivElement | null>(null);
   const stationMeasureRef = useRef<HTMLDivElement | null>(null);
   const [stationOverflowPx, setStationOverflowPx] = useState(0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const ownUniId = getUniversityId(props.uni);
   const yahooAreaCode = useMemo(() => getYahooAreaCodeForUni(props.uni), [props.uni]);
+  const currentDelaySnapshot = delaySnapshot?.universityId === ownUniId ? delaySnapshot : null;
+  const delaySummaries = currentDelaySnapshot?.summaries ?? {};
+  const delaySummaryStatus = currentDelaySnapshot?.refresh === delayRefresh
+    ? currentDelaySnapshot.status
+    : 'loading';
 
   useEffect(() => {
-    let active = true;
-    void fetchTransitDelaySummaries(ownUniId).then((next) => {
-      if (active) setDelaySummaries(next);
+    const controller = new AbortController();
+    void fetchTransitDelaySummaries(ownUniId, { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setDelaySnapshot((previous) => ({
+        universityId: ownUniId,
+        refresh: delayRefresh,
+        status: result.status,
+        summaries: result.status === 'ready'
+          ? result.summaries
+          : retainTransitDelaySummaries(
+            previous?.universityId === ownUniId ? previous.summaries : {},
+            result.summaries
+          ),
+      }));
     });
-    return () => {
-      active = false;
-    };
-  }, [ownUniId, stationModalOpen]);
+    return () => controller.abort();
+  }, [ownUniId, delayRefresh]);
+
+  const refreshDelaySummaries = () => setDelayRefresh((refresh) => refresh + 1);
+  const openTransitSheet = () => {
+    setStationModalOpen(true);
+    if (delaySummaryStatus !== 'loading') refreshDelaySummaries();
+  };
 
   const handleReportLineStatus = async (lineName: string, status: TransitDelayReportStatus) => {
     if (props.isGuest || !props.isAuthenticatedUser) {
@@ -151,7 +180,6 @@ function MapChapterInner(props: MapChapterProps) {
     const lineKey = normalizeTransitLineKey(lineName);
     if (!lineKey || reportingLineKey) return;
     setReportingLineKey(lineKey);
-    setDelayFeedback(null);
     try {
       const res = await submitTransitDelayReport({
         universityId: ownUniId,
@@ -160,12 +188,11 @@ function MapChapterInner(props: MapChapterProps) {
         status,
       });
       if (!res.ok) {
-        setDelayFeedback(res.error ?? '報告できませんでした');
+        showAppToast(res.error ?? '報告できませんでした', 'error');
         return;
       }
-      setDelayFeedback(status === 'delayed' ? `${lineName}の遅延を報告しました` : `${lineName}の運転再開を報告しました`);
-      const next = await fetchTransitDelaySummaries(ownUniId);
-      setDelaySummaries(next);
+      showAppToast(status === 'delayed' ? `${lineName}の遅延を報告しました` : `${lineName}の運転再開を報告しました`);
+      refreshDelaySummaries();
     } finally {
       setReportingLineKey(null);
     }
@@ -302,23 +329,16 @@ function MapChapterInner(props: MapChapterProps) {
         lng: Number(p.lng),
         zoneLabel: `${formatRadiusLabel((p.radius_meters as MapRadiusMeters) || 500)}圏内`,
       }));
-    if (livePins.length > 0) {
-      return { ...baseCampusInfo, pins: livePins };
-    }
-    if (!allowDemoPins) {
-      return {
-        ...baseCampusInfo,
-        pins: (baseCampusInfo.pins ?? []).filter((p) => !isDemoMapPinId(p.id)),
-      };
-    }
-    return baseCampusInfo;
-  }, [baseCampusInfo, livePings, props.userId, allowDemoPins]);
+    const pins = getVisibleCampusPins(
+      baseCampusInfo.pins,
+      livePins,
+      Boolean(props.isGuest),
+      props.locationSharing,
+    );
+    return { ...baseCampusInfo, pins };
+  }, [baseCampusInfo, livePings, props.userId, props.isGuest, props.locationSharing]);
 
   const configuredProvider = resolveConfiguredMapProvider();
-  // On initial entry, show the Friends List first; tapping a friend opens their Memo card
-  useEffect(() => {
-    if (!props.locationSharing) setSelectedPinId(null);
-  }, [props.locationSharing]);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [selectedMapPoint, setSelectedMapPoint] = useState<SelectedMapPoint | null>(null);
   const spotResolveSeqRef = useRef(0);
@@ -330,6 +350,14 @@ function MapChapterInner(props: MapChapterProps) {
   const [activeQuickCategory, setActiveQuickCategory] = useState<CampusQuickCategory | null>(null);
   const [locatingMyPos, setLocatingMyPos] = useState(false);
   const [myPosition, setMyPosition] = useState<[number, number] | null>(null);
+  const autoLocationPermissionPromptedRef = useRef(false);
+  const updateMyPosition = (lat: number, lng: number) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    setMyPosition((prev) => {
+      if (prev && distanceMetersBetween(prev, [lat, lng]) < 5) return prev;
+      return [lat, lng];
+    });
+  };
   const [externalTravelMode, setExternalTravelMode] = useState<ExternalTravelMode>('walking');
   const [outOfRadiusNotice, setOutOfRadiusNotice] = useState(false);
   useEffect(() => {
@@ -362,24 +390,13 @@ function MapChapterInner(props: MapChapterProps) {
     openExternalMapUrl(url);
   };
   const [mapEngine, setMapEngine] = useState<MapProvider>(configuredProvider);
-  const [, setGeofenceSnap] = useState<GeofenceWatchSnapshot>({
-    insideSpace: true,
-    distanceMeters: null,
-    nativeBackgroundCapable: false,
-    statusText: '公開範囲内のみ自動で位置表示',
-  });
 
   const mapAdapterRef = useRef<CampusMapAdapterHandle | null>(null);
 
-  const visiblePins = useMemo(
-    () => (props.isGuest || !props.locationSharing ? [] : cInfo?.pins ?? []),
-    [props.isGuest, props.locationSharing, cInfo?.pins]
-  );
-
-  const activePin =
-    props.locationSharing && selectedPinId
-      ? (cInfo?.pins ?? []).find((p) => p.id === selectedPinId) ?? null
-      : null;
+  const visiblePins = cInfo?.pins ?? [];
+  const activePin = selectedPinId
+    ? visiblePins.find((pin) => pin.id === selectedPinId) ?? null
+    : null;
 
   const radiusLabel = formatRadiusLabel(props.radiusMeters);
 
@@ -462,35 +479,130 @@ function MapChapterInner(props: MapChapterProps) {
     };
   }, [ownUniId, activeKey, props.locationSharing, props.isGuest, props.userId]);
 
-  const lastGeofenceSnapRef = useRef<{ inside: boolean; dist: number | null }>({ inside: true, dist: null });
   const lastRemotePingAtRef = useRef<number>(0);
   const sentClearPingRef = useRef<boolean>(false);
 
   const watchCenterLat = outerCircle?.center[0] ?? null;
   const watchCenterLng = outerCircle?.center[1] ?? null;
 
-  // Prefetch named buildings & quick categories around the active campus from 1-shot R2 static POI bundle.
+  // Give the initial tile requests a head start before speculative place searches.
   useEffect(() => {
     if (props.isActive === false || watchCenterLat === null || watchCenterLng === null) return;
     const center: [number, number] = [watchCenterLat, watchCenterLng];
-    void prefetchCampusBuildings(center, Math.max(props.radiusMeters, 1000), { universityId: ownUniId });
-    prefetchCampusQuickCategories(center, props.radiusMeters, { universityId: ownUniId });
+    const timer = window.setTimeout(() => {
+      void prefetchCampusBuildings(center, Math.max(props.radiusMeters, 1000), { universityId: ownUniId });
+      prefetchCampusQuickCategories(center, props.radiusMeters, { universityId: ownUniId });
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [props.isActive, watchCenterLat, watchCenterLng, props.radiusMeters, ownUniId]);
 
-  const mapSearchOrigin = useMemo<[number, number] | null>(() => {
-    if (!outerCircle) return null;
-    if (myPosition && distanceMetersBetween(outerCircle.center, myPosition) <= props.radiusMeters) {
-      return myPosition;
-    }
-    return outerCircle.center;
-  }, [outerCircle, myPosition, props.radiusMeters]);
+  // Keep the user's real GPS location fresh while the Map tab is active so distances & walking times reflect their position.
+  useEffect(() => {
+    if (props.isActive === false) return;
+    let cancelled = false;
+    let nativeWatchId: string | null = null;
+    let browserWatchId: number | null = null;
 
-  const computeSpotDistanceMeta = (lat: number, lng: number) => {
-    const origin = mapSearchOrigin ?? outerCircle?.center ?? null;
-    if (!origin) return { distanceMeters: null, walkingMinutes: null };
-    const dist = Math.round(distanceMetersBetween(origin, [lat, lng]));
-    return { distanceMeters: dist, walkingMinutes: estimateWalkingMinutes(dist) };
-  };
+    const startBrowserWatch = () => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!cancelled) updateMyPosition(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => undefined,
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 60_000 }
+      );
+      browserWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (!cancelled) updateMyPosition(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => undefined,
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 15_000 }
+      );
+    };
+
+    const startTracking = async () => {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          let perm = await Geolocation.checkPermissions().catch(() => null);
+          const isGranted = (p: typeof perm) =>
+            Boolean(p && (p.location === 'granted' || p.coarseLocation === 'granted'));
+          if (
+            perm &&
+            !isGranted(perm) &&
+            perm.location !== 'denied' &&
+            perm.coarseLocation !== 'denied' &&
+            !autoLocationPermissionPromptedRef.current
+          ) {
+            autoLocationPermissionPromptedRef.current = true;
+            perm = await Geolocation.requestPermissions().catch(() => perm);
+          }
+          if (cancelled || !isGranted(perm)) return;
+
+          // Fast initial position (cached/network) so meters & minutes appear immediately
+          void Geolocation.getCurrentPosition({
+            enableHighAccuracy: false,
+            timeout: 5000,
+            maximumAge: 60_000,
+          })
+            .then((pos) => {
+              if (!cancelled) updateMyPosition(pos.coords.latitude, pos.coords.longitude);
+            })
+            .catch(() => undefined);
+
+          const watchId = await Geolocation.watchPosition(
+            { enableHighAccuracy: true, timeout: 10_000, maximumAge: 15_000 },
+            (pos) => {
+              if (!cancelled && pos?.coords) {
+                updateMyPosition(pos.coords.latitude, pos.coords.longitude);
+              }
+            }
+          );
+          if (cancelled) {
+            void Geolocation.clearWatch({ id: watchId }).catch(() => undefined);
+          } else {
+            nativeWatchId = watchId;
+          }
+          return;
+        } catch {
+          // Fall through to browser geolocation
+        }
+      }
+      if (!cancelled) startBrowserWatch();
+    };
+
+    const gpsStartTimer = window.setTimeout(() => {
+      if (!cancelled) void startTracking();
+    }, 380);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(gpsStartTimer);
+      if (nativeWatchId !== null) {
+        void Geolocation.clearWatch({ id: nativeWatchId }).catch(() => undefined);
+      }
+      if (browserWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(browserWatchId);
+      }
+    };
+  }, [props.isActive]);
+
+  const computeSpotDistanceMeta = (lat: number, lng: number) =>
+    computeUserSpotDistanceMeta(myPosition, lat, lng);
+
+  const displayedMapSearchResults = useMemo<CampusPlaceResult[]>(() => {
+    if (!myPosition || mapSearchResults.length === 0) return mapSearchResults;
+    return mapSearchResults
+      .map((item) => {
+        const meta = computeUserSpotDistanceMeta(myPosition, item.lat, item.lng);
+        return {
+          ...item,
+          distanceMeters: meta.distanceMeters ?? item.distanceMeters,
+          walkingMinutes: meta.walkingMinutes ?? item.walkingMinutes,
+        };
+      })
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+  }, [mapSearchResults, myPosition]);
 
   const selectMapPlaceResult = (place: CampusPlaceResult) => {
     if (!outerCircle) return;
@@ -523,13 +635,12 @@ function MapChapterInner(props: MapChapterProps) {
   const handleRunCampusSearch = async () => {
     const q = mapSearchQuery.trim();
     if (!q || !outerCircle) return;
-    const origin = mapSearchOrigin ?? outerCircle.center;
     setMapSearching(true);
     setMapSearchEmpty(false);
     setActiveQuickCategory(null);
     setMapSearchOpen(true);
     try {
-      const results = await searchCampusNearbyPlaces(q, origin, {
+      const results = await searchCampusNearbyPlaces(q, outerCircle.center, {
         maxRadiusMeters: props.radiusMeters,
         preferCampusCache: true,
         universityId: ownUniId,
@@ -550,16 +661,15 @@ function MapChapterInner(props: MapChapterProps) {
       setMapSearchEmpty(false);
       return;
     }
-    const origin = mapSearchOrigin ?? outerCircle.center;
     setActiveQuickCategory(category);
     setMapSearchOpen(true);
     setMapSearching(true);
     setMapSearchEmpty(false);
     try {
-      const list = await listCampusPlacesByCategory(category, origin, props.radiusMeters, {
+      const list = await listCampusPlacesByCategory(category, outerCircle.center, props.radiusMeters, {
         universityId: ownUniId,
       });
-      // Filter strictly within campus radius around campus center, sorted closest to user/campus
+      // Filter strictly within campus radius around campus center; user-based distance sorting runs in displayedMapSearchResults
       const insideCampus = list
         .filter((p) => distanceMetersBetween(outerCircle.center, [p.lat, p.lng]) <= props.radiusMeters)
         .sort((a, b) => a.distanceMeters - b.distanceMeters);
@@ -575,7 +685,7 @@ function MapChapterInner(props: MapChapterProps) {
     setLocatingMyPos(true);
     const applyPos = (lat: number, lng: number) => {
       setLocatingMyPos(false);
-      setMyPosition([lat, lng]);
+      updateMyPosition(lat, lng);
       if (distanceMetersBetween(outerCircle.center, [lat, lng]) <= props.radiusMeters) {
         setOutOfRadiusNotice(false);
         mapAdapterRef.current?.setView(lat, lng, 17.5);
@@ -676,14 +786,8 @@ function MapChapterInner(props: MapChapterProps) {
       totalRadiusMeters: props.radiusMeters,
       onUpdate: (snap) => {
         if (stopped || document.hidden) return;
-        const prev = lastGeofenceSnapRef.current;
-        const distChanged =
-          snap.distanceMeters === null
-            ? prev.dist !== null
-            : prev.dist === null || Math.abs(snap.distanceMeters - prev.dist) >= 35;
-        if (snap.insideSpace !== prev.inside || distChanged) {
-          lastGeofenceSnapRef.current = { inside: snap.insideSpace, dist: snap.distanceMeters };
-          setGeofenceSnap(snap);
+        if (typeof snap.lat === 'number' && typeof snap.lng === 'number') {
+          updateMyPosition(snap.lat, snap.lng);
         }
         if (!activeUid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activeUid)) {
           return;
@@ -786,7 +890,7 @@ function MapChapterInner(props: MapChapterProps) {
         setSelectedMapPoint,
         cInfo,
         stationModalOpen,
-        setStationModalOpen,
+        openTransitSheet,
         stationSheet,
         cInfoStations,
         cInfoLines,
@@ -795,6 +899,8 @@ function MapChapterInner(props: MapChapterProps) {
         isMarqueeActive,
         renderStationLineCopy,
         delaySummaries,
+        delaySummaryStatus,
+        refreshDelaySummaries,
         outerCircle,
         mapSearchQuery,
         setMapSearchQuery,
@@ -817,7 +923,7 @@ function MapChapterInner(props: MapChapterProps) {
         computeSpotDistanceMeta,
         hasMapSearchDropdown,
         radiusLabel,
-        mapSearchResults,
+        mapSearchResults: displayedMapSearchResults,
         mapSearchEmpty,
         setMapSearchOpen,
         selectMapPlaceResult,
@@ -830,7 +936,6 @@ function MapChapterInner(props: MapChapterProps) {
         openGoogleMapsDirections,
         setMapEngine,
         yahooAreaCode,
-        delayFeedback,
         reportingLineKey,
         handleReportLineStatus,
         customLineInput,

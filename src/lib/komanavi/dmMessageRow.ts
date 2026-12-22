@@ -2,7 +2,26 @@ import { decodeRemoteChatBody } from '@/lib/chatMessageEnvelope';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
 import type { ChatMessage } from '@/types/komanavi';
 
+export const DM_MESSAGE_BASE_SELECT = 'id, room_id, sender_id, body, created_at';
 export const DM_MESSAGE_SELECT = 'id, client_message_id, room_id, sender_id, body, created_at';
+
+let dmClientMessageIdColumnSupported: boolean | null = null;
+
+export function hasDmClientMessageIdColumn(): boolean {
+  return dmClientMessageIdColumnSupported !== false;
+}
+
+export function getDmMessageSelect(): string {
+  return dmClientMessageIdColumnSupported === false ? DM_MESSAGE_BASE_SELECT : DM_MESSAGE_SELECT;
+}
+
+export function markDmClientMessageIdColumnMissing(): void {
+  dmClientMessageIdColumnSupported = false;
+}
+
+export function resetDmClientMessageIdColumnSupportForTests(): void {
+  dmClientMessageIdColumnSupported = null;
+}
 
 export type RemoteDmMessageRow = {
   id?: string;

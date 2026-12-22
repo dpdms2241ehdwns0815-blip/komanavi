@@ -18,7 +18,6 @@ export function useReplySwipe() {
       const point = event.touches[0];
       if (!enabled || event.touches.length !== 1 || !point || point.clientX >= window.innerWidth - 30) return;
       if ((event.target as Element).closest('input, video, a, [data-map-provider]')) return;
-      event.stopPropagation();
       start.current = { x: point.clientX, y: point.clientY, bubble: event.currentTarget };
     },
     onTouchMove(event: TouchEvent<HTMLDivElement>) {

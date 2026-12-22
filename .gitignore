@@ -86,6 +86,7 @@ ios/App/App/*
 !ios/App/App/AppDelegate.swift
 !ios/App/App/CalendarSyncPlugin.swift
 !ios/App/App/AppPermissionsPlugin.swift
+!ios/App/App/VoiceIntroRecorderPlugin.swift
 !ios/App/App/FileSaverPlugin.swift
 !ios/App/App/NativeMapBoundsPlugin.swift
 !ios/App/App/MapPoiTapPlugin.swift

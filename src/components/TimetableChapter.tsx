@@ -73,7 +73,7 @@ import {
 } from '@/lib/calendarSync';
 import { hapticLight } from '@/lib/haptics';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
-import { useOverlayLock } from '@/lib/overlayNavigation';
+import { getActiveOverlayCount, useOverlayLock } from '@/lib/overlayNavigation';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -87,6 +87,15 @@ import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { CourseRoutinePanel } from '@/components/timetable/CourseRoutinePanel';
 import { useCategorySwipe } from '@/components/koma/useCommunitySwipe';
 import { useCourseRoutine } from '@/hooks/useCourseRoutine';
+import { useUnderlayReveal } from '@/hooks/useUnderlayReveal';
+import {
+  SCHEDULE_NOTICE_APPLIED_EVENT,
+  TIMETABLE_OCR_IMPORTED_EVENT,
+  buildCancelNoticeTimetableConfirmUnderlay,
+  resolveTimetableAddUnderlay,
+  type ScheduleNoticeAppliedEventDetail,
+  type TimetableAddSource,
+} from '@/lib/underlayReveal';
 import { memoWithStableCallbacks } from '@/hooks/useStableCallback';
 import {
   buildCourseRoutineKey,
@@ -137,6 +146,7 @@ export interface FriendTimetableOption {
 
 export interface TimetableChapterProps {
   uni: UniversityName;
+  isActive?: boolean;
   faculty?: string;
   year?: string;
   activePlan: PlanCode;
@@ -152,6 +162,7 @@ export interface TimetableChapterProps {
   userId?: string | null;
   userEmail?: string;
   isAdminUser?: boolean;
+  isMasterUser?: boolean;
   authorLabel?: string;
   doodleIdx?: number;
   customPhotoUrl?: string | null;
@@ -223,7 +234,7 @@ const palette = TT_COLORS.map(({ id }) => 'kn-course-' + id);
 const courseTone = (index: number) => palette[normalizeTimetableColorIdx(index)] ?? palette[0];
 
 function TimetableChapterInner(props: TimetableChapterProps) {
-  const isMasterUser = Boolean(props.isAdminUser);
+  const isMasterUser = Boolean(props.isMasterUser || props.isAdminUser);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [inlineReviewSummary, setInlineReviewSummary] = useState<InlineReviewAiSummary | null>(null);
   const [collectiveSignal, setCollectiveSignal] = useState<CourseExamSignalAggregate | null>(null);
@@ -451,28 +462,115 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     });
   }, [classHours, courses]);
   const [capOverflowPopupOpen, setCapOverflowPopupOpen] = useState(false);
-  const lastCapAlertKeyRef = useRef<string>('');
+  const mountedAtRef = useRef<number>(Date.now());
+  const prevCapStateRef = useRef<{
+    plan: PlanCode;
+    totalCredits: number;
+    effectiveCapLimit: number;
+    courseCount: number;
+  } | null>(null);
   useOverlayLock(capOverflowPopupOpen, () => setCapOverflowPopupOpen(false));
+  const hasTimetableBlockingOverlay = Boolean(
+    addSlot || detailCourseId || toolsMenuOpen || importOpen || gpaModalOpen || shareOpen ||
+    taskOverviewOpen || capOverflowPopupOpen || apiKeyRequiredOpen || archiveOpen ||
+    reviewWriteOpen || allReviewsOpen || pendingConfirm || profProfileName ||
+    calendarSyncPopupResult || viralShareInput || planMenuOpen || isTimetableDragging
+  );
+  const {
+    activeSuggestion: timetableUnderlaySuggestion,
+    trigger: triggerTimetableUnderlay,
+    dismiss: dismissTimetableUnderlay,
+    triggerAction: triggerTimetableUnderlayAction,
+    pauseAutoDismiss: pauseTimetableUnderlay,
+    resumeAutoDismiss: resumeTimetableUnderlay,
+  } = useUnderlayReveal({
+    tutorialActive: Boolean(props.tutorialActive),
+    hasBlockingOverlay: hasTimetableBlockingOverlay,
+    getHasBlockingOverlay: () => getActiveOverlayCount() > 0,
+  });
+  const guestSaveSuggestedRef = useRef(false);
+  const lastAppliedNoticeCourseIdRef = useRef<string | null>(null);
+  const isUnauthenticatedGuest =
+    Boolean(props.isGuest) && props.verificationTier !== 'provisional_freshman';
+  const notifyCourseAdded = useCallback(
+    (source: TimetableAddSource = 'manual_or_syllabus') => {
+      const suggestion = resolveTimetableAddUnderlay({
+        isGuest: isUnauthenticatedGuest,
+        source,
+        alreadySuggestedGuestSave: guestSaveSuggestedRef.current,
+      });
+      if (suggestion.id === 'timetable-guest-save' && !propsRef.current.tutorialActive) {
+        guestSaveSuggestedRef.current = true;
+      }
+      triggerTimetableUnderlay(suggestion, {
+        suppressSameSession: suggestion.id === 'timetable-guest-save',
+      });
+    },
+    [isUnauthenticatedGuest, triggerTimetableUnderlay]
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOcrImported = () => notifyCourseAdded('ocr_import');
+    const handleNoticeApplied = (event: Event) => {
+      const detail = (event as CustomEvent<ScheduleNoticeAppliedEventDetail>).detail;
+      const courseId = detail?.courseId ?? null;
+      lastAppliedNoticeCourseIdRef.current = courseId;
+      triggerTimetableUnderlay(
+        buildCancelNoticeTimetableConfirmUnderlay(detail?.appliedCount ?? 1, courseId),
+        { delayMs: 380 }
+      );
+    };
+    window.addEventListener(TIMETABLE_OCR_IMPORTED_EVENT, handleOcrImported);
+    window.addEventListener(SCHEDULE_NOTICE_APPLIED_EVENT, handleNoticeApplied);
+    return () => {
+      window.removeEventListener(TIMETABLE_OCR_IMPORTED_EVENT, handleOcrImported);
+      window.removeEventListener(SCHEDULE_NOTICE_APPLIED_EVENT, handleNoticeApplied);
+    };
+  }, [notifyCourseAdded, triggerTimetableUnderlay]);
   const studentCapSpec = getSemesterCapForStudent(props.uni, props.faculty, props.year);
   const representativeCap = studentCapSpec.capLimit || getDefaultCapForUniversity(props.uni);
   const effectiveCapLimit = props.graduationSettings.capLimit || representativeCap;
   const capOverflowCredits = Math.max(0, totalCredits - effectiveCapLimit);
 
   useEffect(() => {
+    const prev = prevCapStateRef.current;
+    prevCapStateRef.current = {
+      plan: props.activePlan,
+      totalCredits,
+      effectiveCapLimit,
+      courseCount: courses.length,
+    };
+
     if (capOverflowCredits <= 0) {
-      lastCapAlertKeyRef.current = '';
       setCapOverflowPopupOpen(false);
       return;
     }
     if (props.tutorialActive) return;
-    const alertKey = `${props.activePlan}:${totalCredits}:${effectiveCapLimit}`;
-    if (lastCapAlertKeyRef.current !== alertKey) {
-      lastCapAlertKeyRef.current = alertKey;
-      setCapOverflowPopupOpen(true);
+
+    // Skip initial mount and plan switching; also skip immediate post-mount remote hydration
+    // where multiple saved courses hydrate at once from 0 within 1.5s of mount.
+    if (!prev || prev.plan !== props.activePlan) {
+      return;
     }
-  }, [capOverflowCredits, props.activePlan, props.tutorialActive, totalCredits, effectiveCapLimit]);
+    const isInitialBulkHydration =
+      prev.totalCredits === 0 &&
+      prev.courseCount === 0 &&
+      courses.length > 1 &&
+      Date.now() - mountedAtRef.current < 1500;
+    if (isInitialBulkHydration) {
+      return;
+    }
+
+    const creditsIncreased = totalCredits > prev.totalCredits;
+    const capLowered = effectiveCapLimit < prev.effectiveCapLimit;
+    if (!creditsIncreased && !capLowered) {
+      return;
+    }
+
+    setCapOverflowPopupOpen(true);
+  }, [capOverflowCredits, courses.length, props.activePlan, props.tutorialActive, totalCredits, effectiveCapLimit]);
   const activeCourse = detailCourseId ? courses.find((c) => c.id === detailCourseId) ?? null : null;
-  const liveNowMs = useChatClockTick(15_000);
+  const liveNowMs = useChatClockTick(15_000, props.isActive !== false);
   const liveNowDate = useMemo(() => new Date(liveNowMs), [liveNowMs]);
 
   // Compute genuine real-time JST status ("授業中" / "次の授業") for HUD, grid highlights, and widgets
@@ -715,6 +813,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
       reviews: [],
     });
     setAddSlot(null);
+    notifyCourseAdded();
   };
 
   // Contract: findCatalogEntryForCourse(props.courseCatalog, activeCourse, props.uni) keeps university scope.
@@ -775,6 +874,27 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   // <TimetableOverlays /> is composed by TimetableChapterLayout.
   return (
     <TimetableChapterMain
+      underlay={{
+        suggestion: timetableUnderlaySuggestion,
+        onAction: () =>
+          triggerTimetableUnderlayAction((item) => {
+            if (item.actionId === 'open-auth-gate') {
+              props.onRequireAuthGate?.(
+                '大学のメールアドレスを認証すると、登録した時間割をクラウドに保存して端末変更後も引き継げます。',
+                '大学メール認証で時間割を保存'
+              );
+              return;
+            }
+            if (item.actionId === 'open-applied-course' && lastAppliedNoticeCourseIdRef.current) {
+              setDetailCourseId(lastAppliedNoticeCourseIdRef.current);
+              return;
+            }
+            setShareOpen(true);
+          }),
+        onDismiss: dismissTimetableUnderlay,
+        onInteractionStart: pauseTimetableUnderlay,
+        onInteractionEnd: resumeTimetableUnderlay,
+      }}
       mainViewProps={{
         activePlan: props.activePlan,
         accountRoleMode: props.accountRoleMode,
@@ -877,6 +997,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         newProf,
         newRoom,
         newSpanPeriods,
+        notifyCourseAdded,
         palette,
         pendingConfirm,
         proStatus,

@@ -10,6 +10,7 @@ import {
   normalizeTransitLineKey,
   openOfficialYahooTransitUrl,
   type TransitDelayReportStatus,
+  type TransitDelaySummaryStatus,
   type TransitLineDelaySummary,
 } from '@/lib/transitDelayReport';
 import type { CampusMapData, CampusName, UniversityName } from '@/types/komanavi';
@@ -42,8 +43,9 @@ interface MapChapterTransitSheetProps {
     travelMode?: ExternalTravelMode;
   }) => void;
   yahooAreaCode: number;
-  delayFeedback: string | null;
   delaySummaries: Record<string, TransitLineDelaySummary>;
+  delaySummaryStatus: TransitDelaySummaryStatus;
+  refreshDelaySummaries: () => void;
   reportingLineKey: string | null;
   handleReportLineStatus: (lineName: string, status: TransitDelayReportStatus) => Promise<void>;
   customLineInput: string;
@@ -65,8 +67,9 @@ export function MapChapterTransitSheet({
   setExternalTravelMode,
   openGoogleMapsDirections,
   yahooAreaCode,
-  delayFeedback,
   delaySummaries,
+  delaySummaryStatus,
+  refreshDelaySummaries,
   reportingLineKey,
   handleReportLineStatus,
   customLineInput,
@@ -75,6 +78,8 @@ export function MapChapterTransitSheet({
   onRequestStationFavorite,
   onRequestLineFavorite,
 }: MapChapterTransitSheetProps) {
+  const loadingDelaySummaries = delaySummaryStatus === 'loading';
+  const hasDelaySummaries = Object.keys(delaySummaries).length > 0;
   return (
     <>
       {/* Campus Stations & Favorite Lines Expandable Sheet */}
@@ -130,7 +135,7 @@ export function MapChapterTransitSheet({
                           key={mode}
                           type="button"
                           onClick={() => setExternalTravelMode(mode)}
-                          className={`min-h-[36px] min-w-[44px] px-2.5 py-1 rounded-[10px] text-[12px] font-bold transition-colors kn-press ${
+                          className={`px-2.5 py-1 rounded-[10px] text-[11px] font-bold transition-colors kn-press ${
                             externalTravelMode === mode
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -192,7 +197,7 @@ export function MapChapterTransitSheet({
                               onRequestStationFavorite(st);
                             }
                           }}
-                          className={`min-h-[40px] min-w-[44px] max-w-full px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press inline-flex items-center gap-1 ${
+                          className={`max-w-full px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press inline-flex items-center gap-1 ${
                             isFav
                               ? 'kn-transit-star'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -220,20 +225,35 @@ export function MapChapterTransitSheet({
                           yahooAreaCode
                         )
                       }
-                      className="min-h-[36px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold shrink-0 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
+                      className="px-2.5 py-1 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold shrink-0 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
                     >
                       運行状況を見る ↗
                     </button>
                   </div>
 
-                  {delayFeedback && (
-                    <div
-                      role="status"
-                      className="px-3 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-primary)]"
-                    >
-                      {delayFeedback}
+                  {delaySummaryStatus !== 'ready' && (
+                    <div className="kn-card-subtle flex items-center gap-3 p-3">
+                      <p role="status" className="min-w-0 flex-1 text-[12px] text-[var(--kn-text-secondary)]">
+                        {loadingDelaySummaries
+                          ? '遅延情報を確認しています…'
+                          : delaySummaryStatus === 'offline'
+                            ? 'オフラインです。接続を確認してください。'
+                            : '遅延情報を取得できませんでした。'}
+                        {!loadingDelaySummaries && hasDelaySummaries && (
+                          <span className="block">取得済みの情報を表示しています。</span>
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={refreshDelaySummaries}
+                        disabled={loadingDelaySummaries}
+                        className="kn-btn-secondary kn-press min-h-[36px] shrink-0 px-3 text-[12px] font-bold disabled:opacity-50"
+                      >
+                        再試行
+                      </button>
                     </div>
                   )}
+
 
                   <div className="space-y-2">
                     {Array.from(new Set([...(props.favoriteLines ?? []), ...cInfoLines])).map((line) => {
@@ -279,7 +299,7 @@ export function MapChapterTransitSheet({
                             <button
                               type="button"
                               onClick={() => openOfficialYahooTransitUrl(line, yahooAreaCode)}
-                              className="min-h-[36px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors kn-press whitespace-nowrap"
+                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors kn-press whitespace-nowrap"
                             >
                               運行状況を見る ↗
                             </button>
@@ -287,7 +307,7 @@ export function MapChapterTransitSheet({
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleReportLineStatus(line, 'delayed')}
-                              className="min-h-[36px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
+                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
                             >
                               {isBusy ? '送信中...' : '遅延を報告'}
                             </button>
@@ -296,7 +316,7 @@ export function MapChapterTransitSheet({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReportLineStatus(line, 'resumed')}
-                                className="min-h-[36px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
+                                className="px-2.5 py-1.5 kn-control bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
                               >
                                 運転再開を報告
                               </button>
@@ -339,7 +359,7 @@ export function MapChapterTransitSheet({
                             value: clean,
                           });
                         }}
-                        className="min-h-[44px] min-w-[44px] px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors kn-press"
+                        className="px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors kn-press"
                       >
                         追加
                       </button>

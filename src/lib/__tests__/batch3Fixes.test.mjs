@@ -164,7 +164,7 @@ test('Item 1: liveLocationAndPush resolves registration vs transit favorites rac
     '@capacitor/geolocation': { Geolocation: {} },
     '@/lib/firebaseRuntime': { FirebaseRuntime: { isInitialized: async () => ({ initialized: true }) } },
     '@/lib/supabase': { isSupabaseConfigured: true, supabase: fakeSupabase },
-    '@/lib/transitFollowService': { isCommuteWindowJst: () => true },
+    '@/lib/transitFollowService': { isCommuteWindowJst: () => true, doesTransitMatchKeywordList: () => true },
     '@/lib/pushNavigation': { formatCompactPushPreview: (t, b) => ({ title: t, body: b }), parsePushNavigatePayload: () => ({}), shouldSuppressForegroundBanner: () => false },
     '@/lib/safeLogger': { logSafeError: () => {} },
   });
@@ -314,4 +314,97 @@ test('Item 3 & Item 5: timetable slot UUID update wired, March academic year con
   assert.equal(fullRes.courses.length, 1205);
   assert.equal(fullRes.count, 1205);
   assert.deepEqual(requestedRanges, [[0, 999], [1000, 1999]]);
+});
+
+test('Item 6: transit_notice push reception and matching strictly require favorited stations or lines', async () => {
+  const transitStationLines = loadTsModule('src/lib/transitStationLines.ts');
+  const transitFollow = loadTsModule('src/lib/transitFollowService.ts', {
+    '@/data/universities': { getUniversityMeta: () => ({ id: 'ritsumei', region: '関西', campuses: [] }) },
+    '@/lib/transitStationLines': transitStationLines,
+  });
+  assert.equal(
+    transitFollow.doesTransitMatchKeywordList('', '関係ない本文', ['山手線']),
+    false,
+    'Empty lineName must never falsely match a favorited line'
+  );
+  assert.equal(
+    transitFollow.doesTransitMatchKeywordList('中央線', '中央線で遅延', ['山手線', '南草津駅']),
+    false,
+    'Unfavorited line must not match'
+  );
+  assert.equal(
+    transitFollow.doesTransitMatchKeywordList('山手線', '山手線で遅延', ['山手線']),
+    true,
+    'Favorited line must match'
+  );
+  assert.equal(
+    transitFollow.doesTransitMatchKeywordList('琵琶湖線', '遅延が発生', ['南草津駅']),
+    true,
+    'Line serving a favorited station must match'
+  );
+
+  const uid = '33333333-3333-4333-8333-333333333333';
+  const livePush = loadTsModule('src/lib/liveLocationAndPush.ts', {
+    '@capacitor/core': {
+      Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web', isPluginAvailable: () => false },
+      registerPlugin: () => ({ isInitialized: async () => ({ initialized: false }) }),
+    },
+    '@capacitor/push-notifications': { PushNotifications: {} },
+    '@capacitor/local-notifications': { LocalNotifications: {} },
+    '@/lib/nativePermissions': { AppPermissions: {}, checkRealOsPermissions: async () => ({}) },
+    '@/lib/supabase': { isSupabaseConfigured: false, supabase: null },
+    '@/lib/safeLogger': { logSafeError: () => {} },
+    '@/lib/transitFollowService': transitFollow,
+  });
+
+  // No favorites -> transit_notice must be blocked
+  assert.equal(
+    livePush.isFavoriteTransitPushAllowed(
+      { type: 'transit_notice', kind: 'transit_notice', lineName: '山手線', title: '山手線 遅延', body: '遅延' },
+      uid
+    ),
+    false
+  );
+
+  // Register favorite station & line -> matching passes, non-matching blocked
+  await livePush.syncTransitFavoritesToPushTokens({
+    userId: uid,
+    favoriteStations: ['南草津駅'],
+    favoriteLines: ['山手線'],
+  });
+  assert.equal(
+    livePush.isFavoriteTransitPushAllowed(
+      { type: 'transit_notice', kind: 'transit_notice', lineName: '山手線', title: '山手線 遅延', body: '遅延' },
+      uid
+    ),
+    true
+  );
+  assert.equal(
+    livePush.isFavoriteTransitPushAllowed(
+      { type: 'transit_notice', kind: 'transit_notice', lineName: '琵琶湖線', title: '琵琶湖線 遅延', body: '遅延' },
+      uid
+    ),
+    true
+  );
+  assert.equal(
+    livePush.isFavoriteTransitPushAllowed(
+      { type: 'transit_notice', kind: 'transit_notice', lineName: '中央線', title: '中央線 遅延', body: '遅延' },
+      uid
+    ),
+    false
+  );
+
+  // Clearing all favorites -> transit_notice blocked again
+  await livePush.syncTransitFavoritesToPushTokens({
+    userId: uid,
+    favoriteStations: [],
+    favoriteLines: [],
+  });
+  assert.equal(
+    livePush.isFavoriteTransitPushAllowed(
+      { type: 'transit_notice', kind: 'transit_notice', lineName: '山手線', title: '山手線 遅延', body: '遅延' },
+      uid
+    ),
+    false
+  );
 });

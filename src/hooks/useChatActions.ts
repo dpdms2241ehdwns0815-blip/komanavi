@@ -183,11 +183,25 @@ export function useChatActions(params: UseChatAndKomaActionsParams) {
       dmTempIdMapRef: curDmTempIdMapRef,
       dmThreads: curDmThreads,
       komaProfiles: curKomaProfiles,
+      komaThreads,
+      setExternalKomaTarget,
       setDmThreads: curSetDmThreads,
       markDmThreadRead: curMarkDmThreadRead,
       setActiveDmId: curSetActiveDmId,
       switchChapter: curSwitchChapter,
     } = latestRef.current;
+
+    const savedChat = komaThreads.find((thread) => threadId === `dm_promoted_${thread.profileId}`);
+    if (savedChat) {
+      setExternalKomaTarget({
+        seq: Date.now(),
+        kind: 'koma_dm',
+        threadId: savedChat.id,
+        profileId: savedChat.profileId,
+      });
+      curSwitchChapter(4);
+      return;
+    }
 
     const cleanFriendName = (friendName || '').trim();
     const mappedThreadId = curDmTempIdMapRef.current.get(threadId) ?? threadId;

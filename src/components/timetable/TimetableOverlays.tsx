@@ -97,6 +97,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     isNativeApp,
     lastCalendarSync,
     linkedCatalog,
+    notifyCourseAdded,
     pendingConfirm,
     proStatus,
     profProfileName,
@@ -154,7 +155,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
       <div
         ref={toolsSheet.sheetRef}
         {...toolsSheet.bodyHandlers}
-        className={`${getExpandableSheetFrameClass(toolsSheet.isFullscreen, toolsSheet.hasSheetInteracted, 'h-[74dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+        className={`${getExpandableSheetFrameClass(toolsSheet.isFullscreen, toolsSheet.hasSheetInteracted, 'h-auto max-h-[86dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
           toolsSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
         }`}
       >
@@ -176,7 +177,12 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
             </button>
           </div>
         </div>
-        <div ref={toolsSheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 safe-sheet-pb space-y-2">
+        <div
+          ref={toolsSheet.scrollRef}
+          className={`${
+            toolsSheet.isFullscreen ? 'flex-1 min-h-0 overflow-y-auto' : 'overflow-y-auto'
+          } no-scrollbar px-4 pt-3.5 safe-sheet-pb space-y-2`}
+        >
           <button
             type="button"
             data-tutorial-target="tutorial-tools-import-btn"
@@ -322,7 +328,9 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
     onQuickAddCourse={(course) => {
       props.onAddCourse(course);
       setImportOpen(false);
+      notifyCourseAdded?.('manual_or_syllabus');
     }}
+    onImportComplete={() => notifyCourseAdded?.('ocr_import')}
     onClose={() => setImportOpen(false)}
     onApplyCourses={async (imported, matchedCatalogItems) => {
       const saved = await props.onImportCourses(imported, matchedCatalogItems);
@@ -493,7 +501,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
 
 {capOverflowPopupOpen && capOverflowCredits > 0 && (
   <ModalPortal>
-    <div className="absolute inset-0 z-[60] flex items-center justify-center p-5">
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-5">
       <div
         onClick={() => setCapOverflowPopupOpen(false)}
         className="absolute inset-0 kn-overlay-scrim anim-fade"
@@ -502,7 +510,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
         role="dialog"
         aria-modal="true"
         aria-labelledby="cap-overflow-popup-title"
-        className="relative w-full max-w-[344px] bg-[var(--kn-surface-elevated)] rounded-[26px] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-4 text-center"
+        className="relative w-full max-w-[344px] bg-[var(--kn-surface-elevated)] rounded-[26px] border-0 outline-none focus:outline-none p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-4 text-center"
       >
         <div className="kn-toss-warn-orb w-12 h-12 rounded-2xl mx-auto flex items-center justify-center text-white">
           <AppIcon name="alert" className="w-6 h-6" />
@@ -564,7 +572,7 @@ export function TimetableOverlays<T extends OverlayValues>({ values }: { values:
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-sync-complete-title"
-        className="relative w-full max-w-[340px] bg-[var(--kn-surface-elevated)] rounded-[var(--kn-radius-sheet)] border border-[var(--kn-border-subtle)] p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3 text-center"
+        className="relative w-full max-w-[340px] bg-[var(--kn-surface-elevated)] rounded-[var(--kn-radius-sheet)] border-0 outline-none focus:outline-none p-5 shadow-[var(--kn-shadow-sheet)] anim-pop space-y-3 text-center"
       >
         <div className="w-11 h-11 rounded-full bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-primary)]">
           <AppIcon name="calendar" className="w-5 h-5" />

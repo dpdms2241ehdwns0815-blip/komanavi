@@ -167,7 +167,7 @@ export function ClubManagerModal({
               type="button"
               disabled={saving || title.trim().length < 4 || description.trim().length < 8}
               onClick={handleSave}
-              className="min-h-[36px] px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors kn-press smooth-tap"
+              className="px-4 py-1.5 rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors kn-press smooth-tap"
             >
               保存
             </button>
@@ -179,7 +179,7 @@ export function ClubManagerModal({
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className={`relative min-h-[40px] py-2.5 text-[13px] transition-colors kn-press ${
+            className={`relative py-2.5 text-[13px] transition-colors kn-press ${
               tab === 'settings' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
@@ -189,7 +189,7 @@ export function ClubManagerModal({
           <button
             type="button"
             onClick={() => setTab('members')}
-            className={`relative min-h-[40px] py-2.5 text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors kn-press ${
+            className={`relative py-2.5 text-[13px] inline-flex items-center justify-center gap-1.5 transition-colors kn-press ${
               tab === 'members' ? 'font-bold text-[var(--kn-text-primary)]' : 'font-medium text-[var(--kn-text-muted)]'
             }`}
           >
@@ -226,23 +226,15 @@ export function ClubManagerModal({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">カバー画像</div>
+                    <div className="text-[14px] font-semibold text-[var(--kn-text-primary)] truncate">
+                      カバー画像 <span className="text-[11px] font-bold text-[var(--kn-brand)]">必須</span>
+                    </div>
                     <div className="text-[12px] text-[var(--kn-text-muted)] mt-0.5 truncate">
-                      {room.coverImageUrl ? '設定済み' : '未設定'}
+                      {room.coverImageUrl ? '設定済み' : '未設定（写真を設定してください）'}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {room.coverImageUrl && (
-                      <button
-                        type="button"
-                        disabled={coverUploading || saving}
-                        onClick={() => onUpdateCoverFile(null)}
-                        className="min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap shrink-0 inline-flex items-center justify-center disabled:opacity-45 transition-colors kn-press smooth-tap"
-                      >
-                        削除
-                      </button>
-                    )}
-                    <label className="min-h-[36px] px-3.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center cursor-pointer transition-colors kn-press smooth-tap">
+                    <label className="px-3.5 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 inline-flex items-center justify-center cursor-pointer transition-colors kn-press smooth-tap">
                       {coverUploading ? '保存中...' : room.coverImageUrl ? '変更' : '選択'}
                       <input
                         type="file"
@@ -490,7 +482,7 @@ export function ClubManagerModal({
                                     m.role === 'sub_manager' ? 'member' : 'sub_manager'
                                   )
                                 }
-                                className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                               >
                                 {m.role === 'sub_manager' ? '副マネージャー解除' : '副マネージャーにする'}
                               </button>
@@ -499,7 +491,7 @@ export function ClubManagerModal({
                                 <button
                                   type="button"
                                   onClick={() => onChangeMemberRole(m.id, 'member')}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                  className="px-3 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                                 >
                                   権限を解除
                                 </button>
@@ -508,7 +500,7 @@ export function ClubManagerModal({
                             <button
                               type="button"
                               onClick={() => onRemoveMember(m.id)}
-                              className="min-h-[36px] px-3 py-1.5 rounded-full bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                              className="px-3 py-1.5 rounded-full bg-[var(--kn-badge-pink-bg)] text-[12px] font-semibold text-[var(--kn-status-danger)] whitespace-nowrap transition-colors kn-press smooth-tap"
                             >
                               退出させる
                             </button>

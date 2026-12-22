@@ -127,7 +127,7 @@ export function useTutorialFlow({
         targetId === 'tutorial-attendance-plus';
       const dispatchNow = () => {
         if (!keepOpenSheetForSubTarget) {
-          closeAllOverlays();
+          closeAllOverlays({ excludeTags: ['tutorial-hud'] });
         }
         recoveryFrameRef.current = window.requestAnimationFrame(() => {
           recoveryFrameRef.current = null;
@@ -219,7 +219,7 @@ export function useTutorialFlow({
     tutorialLiveRef.current = false;
     suppressTutorialLockPopupRef.current = true;
     try {
-      closeAllOverlays();
+      closeAllOverlays({ excludeTags: ['tutorial-hud'] });
     } finally {
       suppressTutorialLockPopupRef.current = false;
     }

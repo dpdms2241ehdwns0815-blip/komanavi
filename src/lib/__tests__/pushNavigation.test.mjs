@@ -184,8 +184,8 @@ test('4. Push token registration syncs permPush, falls back to OS permission, av
   );
   assert.equal(dispatchSrc.includes('マッチ'), false, 'Social push copy must never use dating-app マッチ phrasing');
   assert.ok(
-    dispatchSrc.includes('トークリクエストが承認されました · メッセージを送れます'),
-    'Approved talk request push must use natural campus talk-approval copy'
+    dispatchSrc.includes("body: 'トークリクエストを承認しました'"),
+    'Approved talk request push must state that the peer accepted the talk request without matching phrasing'
   );
   assert.ok(
     dispatchSrc.includes('sanitizeSocialPreview'),
@@ -241,5 +241,18 @@ test('5. Photo push notifications show 写真 without filenames across DM, KomaT
   assert.equal(
     formatCompactPushPreview('ゼミチャット', 'はやと: [写真] IMG_20261215.heic').body,
     'はやと: 写真'
+  );
+});
+
+test('6. Talk-request acceptance copy has zero matching phrasing and live alerts strictly filter favorite transit', () => {
+  const feedServiceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusFeedService.ts'), 'utf8');
+  assert.ok(feedServiceSrc.includes("previewText: 'トークリクエストを承認しました'"));
+  assert.equal(feedServiceSrc.includes('マッチ'), false);
+
+  const liveAlertsSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useLiveNoticeAlerts.ts'), 'utf8');
+  assert.equal(
+    liveAlertsSrc.includes("n.tag.includes('★') || doesTransitMatchKeywordList"),
+    false,
+    'useLiveNoticeAlerts must strictly verify favorite station/line match via doesTransitMatchKeywordList'
   );
 });

@@ -239,8 +239,8 @@ export function KomaOnboardingStepRenderer({
                     maxLength={20}
                     value={avatarCaption}
                     onChange={(e) => updateAvatarCaption(e.target.value)}
-                    aria-label="アバターのひとこと"
-                    placeholder="ひとこと（20字まで）"
+                    aria-label="自己紹介"
+                    placeholder="自己紹介（20字まで）"
                     className="w-full bg-[var(--kn-surface)] rounded-[var(--kn-radius-sm)] px-3 py-1.5 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] outline-none transition"
                   />
                 </div>

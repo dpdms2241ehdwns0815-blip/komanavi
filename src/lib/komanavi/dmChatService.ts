@@ -3,8 +3,15 @@ import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { formatSocialChatPushPreview } from '@/lib/pushNavigation';
 import { buildChatSystemEventText, encodeRemoteChatBody, encodeRemoteCircleBadge } from '@/lib/chatMessageEnvelope';
 import type { ChatMessage, ChatSystemEventKind, CircleBadgeConfig } from '@/types/komanavi';
-import { REMOTE_UUID_RE, nextRealtimeChannelSeq } from '@/lib/komanavi/shared';
-import { DM_MESSAGE_SELECT, mapRemoteDmMessageRow, type RemoteDmMessageRow } from '@/lib/komanavi/dmMessageRow';
+import { REMOTE_UUID_RE, isMissingColumnPostgrestError, nextRealtimeChannelSeq } from '@/lib/komanavi/shared';
+import {
+  DM_MESSAGE_BASE_SELECT,
+  getDmMessageSelect,
+  hasDmClientMessageIdColumn,
+  mapRemoteDmMessageRow,
+  markDmClientMessageIdColumnMissing,
+  type RemoteDmMessageRow,
+} from '@/lib/komanavi/dmMessageRow';
 
 export async function sendRemoteDmMessage(
   roomId: string,
@@ -14,26 +21,55 @@ export async function sendRemoteDmMessage(
 ): Promise<{ ok: boolean; messageId?: string; message?: ChatMessage; error?: string }> {
   if (!isSupabaseConfigured || !supabase) return { ok: false, error: 'SUPABASE_NOT_CONFIGURED' };
   const legacyId = extra?.id && REMOTE_UUID_RE.test(extra.id) ? extra.id : undefined;
-  const clientMessageId = extra?.clientMessageId ?? legacyId ?? crypto.randomUUID();
+  const rawClientId = extra?.clientMessageId && REMOTE_UUID_RE.test(extra.clientMessageId)
+    ? extra.clientMessageId
+    : undefined;
+  const clientMessageId = rawClientId ?? legacyId ?? crypto.randomUUID();
   const encodedBody = encodeRemoteChatBody(body, extra);
-  const { data, error } = await supabase.from('messages').insert({
-    ...(legacyId && !extra?.clientMessageId ? { id: legacyId } : {}),
-    client_message_id: clientMessageId,
+  const baseRow: {
+    id: string;
+    room_id: string;
+    sender_id: string;
+    msg_type: 'text';
+    body: string;
+    client_message_id?: string;
+  } = {
+    id: clientMessageId,
     room_id: roomId,
     sender_id: senderId,
     msg_type: 'text',
     body: encodedBody,
-  }).select(DM_MESSAGE_SELECT).single();
+  };
+  const useClientMessageIdCol = hasDmClientMessageIdColumn();
+  const insertRow = useClientMessageIdCol ? { ...baseRow, client_message_id: clientMessageId } : baseRow;
+  const initial = await supabase
+    .from('messages')
+    .insert(insertRow)
+    .select(getDmMessageSelect())
+    .single();
+  let insertedRow = (initial.data as RemoteDmMessageRow | null) ?? null;
+  let error = initial.error;
+  if (error && useClientMessageIdCol && isMissingColumnPostgrestError(error)) {
+    markDmClientMessageIdColumnMissing();
+    const retry = await supabase
+      .from('messages')
+      .insert(baseRow)
+      .select(DM_MESSAGE_BASE_SELECT)
+      .single();
+    insertedRow = (retry.data as RemoteDmMessageRow | null) ?? null;
+    error = retry.error;
+  }
   if (error) {
     if (error.code === '23505') {
       // A retry may follow an insert whose response was lost. Only acknowledge a row in this room from this sender.
+      const selectCols = getDmMessageSelect();
       const { data: existing } = await supabase.from('messages')
-        .select(DM_MESSAGE_SELECT)
+        .select(selectCols)
         .eq('room_id', roomId)
         .eq('sender_id', senderId)
-        .eq(legacyId && !extra?.clientMessageId ? 'id' : 'client_message_id', clientMessageId)
+        .eq(hasDmClientMessageIdColumn() && !legacyId ? 'client_message_id' : 'id', clientMessageId)
         .maybeSingle();
-      const message = existing && mapRemoteDmMessageRow(existing, senderId);
+      const message = existing && mapRemoteDmMessageRow(existing as RemoteDmMessageRow, senderId);
       if (message) return { ok: true, messageId: message.id, message };
     }
     return { ok: false, error: error.message };
@@ -48,7 +84,34 @@ export async function sendRemoteDmMessage(
     });
     void dispatchSocialPushEvent({ eventType: 'dm', roomId, previewText });
   }
-  return { ok: true, messageId: data.id, message: mapRemoteDmMessageRow(data, senderId) ?? undefined };
+  if (!insertedRow?.id) return { ok: false, error: 'MESSAGE_INSERT_EMPTY' };
+  const mapped = mapRemoteDmMessageRow(insertedRow, senderId);
+  const confirmed = mapped && !mapped.clientMessageId ? { ...mapped, clientMessageId } : mapped;
+  return { ok: true, messageId: insertedRow.id, message: confirmed ?? undefined };
+}
+
+export async function unsendRemoteDmMessage(
+  roomId: string,
+  messageId: string,
+  senderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !REMOTE_UUID_RE.test(roomId) ||
+    !REMOTE_UUID_RE.test(messageId) ||
+    !REMOTE_UUID_RE.test(senderId)
+  ) {
+    return { ok: true };
+  }
+  const { error } = await supabase
+    .from('messages')
+    .delete()
+    .eq('id', messageId)
+    .eq('room_id', roomId)
+    .eq('sender_id', senderId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 export async function sendRemoteDmSystemEvent(params: {
@@ -299,16 +362,25 @@ export async function fetchRemoteDmRoomMessages(
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId) || !REMOTE_UUID_RE.test(userId)) return [];
   const { data: sessionData } = await supabase.auth.getSession();
   if (sessionData.session?.user.id !== userId) return [];
-  let query = supabase
-    .from('messages')
-    .select(DM_MESSAGE_SELECT)
-    .eq('room_id', roomId)
-    .order('created_at', { ascending: Boolean(afterIso) })
-    .limit(500);
-  if (afterIso) query = query.gte('created_at', afterIso);
-  const { data, error } = await query;
+  const runSelect = (selectCols: string) => {
+    let query = supabase!
+      .from('messages')
+      .select(selectCols)
+      .eq('room_id', roomId)
+      .order('created_at', { ascending: Boolean(afterIso) })
+      .limit(500);
+    if (afterIso) query = query.gte('created_at', afterIso);
+    return query;
+  };
+  let { data, error } = await runSelect(getDmMessageSelect());
+  if (error && hasDmClientMessageIdColumn() && isMissingColumnPostgrestError(error)) {
+    markDmClientMessageIdColumnMissing();
+    const retry = await runSelect(DM_MESSAGE_BASE_SELECT);
+    data = retry.data;
+    error = retry.error;
+  }
   if (error || !data) return [];
-  const rows = afterIso ? data : [...data].reverse();
+  const rows = (afterIso ? data : [...data].reverse()) as unknown as RemoteDmMessageRow[];
   return rows.map((row) => mapRemoteDmMessageRow(row, userId)).filter((msg): msg is ChatMessage => msg !== null);
 }
 
@@ -343,7 +415,8 @@ export function subscribeRemoteDmRoomMessages(
   roomId: string,
   onMessage: (insertedMsg?: ChatMessage) => void,
   onReadStateChange?: (userId: string, readAtMs: number) => void,
-  currentUserId?: string | null
+  currentUserId?: string | null,
+  onMessageDeleted?: (deletedMessageId: string) => void
 ): () => void {
   if (!isSupabaseConfigured || !supabase || !REMOTE_UUID_RE.test(roomId)) return () => {};
   const client = supabase;
@@ -356,6 +429,18 @@ export function subscribeRemoteDmRoomMessages(
         const nextRow = payload.new as RemoteDmMessageRow | undefined;
         const mapped = nextRow ? mapRemoteDmMessageRow(nextRow, currentUserId) : null;
         onMessage(mapped ?? undefined);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'DELETE', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` },
+      (payload) => {
+        const oldRow = payload.old as { id?: string } | undefined;
+        if (oldRow?.id) {
+          onMessageDeleted?.(String(oldRow.id));
+        } else {
+          onMessage(undefined);
+        }
       }
     );
   if (onReadStateChange) {

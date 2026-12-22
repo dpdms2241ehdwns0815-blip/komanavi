@@ -188,9 +188,12 @@ export function catalogCacheKey(uniId: string, academicYear = getCatalogAcademic
 const IDB_VERSION = 1;
 const IDB_STORE = 'universities';
 
+let catalogDbPromise: Promise<IDBDatabase | null> | null = null;
+
 function openCatalogIdb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (catalogDbPromise) return catalogDbPromise;
+  catalogDbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(IDB_NAME, IDB_VERSION);
       req.onupgradeneeded = () => {
@@ -199,12 +202,44 @@ function openCatalogIdb(): Promise<IDBDatabase | null> {
           db.createObjectStore(IDB_STORE, { keyPath: 'cacheKey' });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          catalogDbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        catalogDbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        catalogDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      catalogDbPromise = null;
       resolve(null);
     }
   });
+  return catalogDbPromise;
+}
+
+/**
+ * Closes any open `komanavi_catalog_v3` IndexedDB handle before logout/account-deletion
+ * `indexedDB.deleteDatabase(...)` so database deletion never stalls in `onblocked`.
+ */
+export async function closeCatalogDb(): Promise<void> {
+  const pending = catalogDbPromise;
+  catalogDbPromise = null;
+  if (!pending) return;
+  try {
+    const db = await pending;
+    db?.close();
+  } catch {
+    // Ignore close errors during teardown
+  }
 }
 
 export function createIndexedDbCatalogBackend(): CatalogStoreBackend {
@@ -282,7 +317,21 @@ export async function syncUniversityCatalogFromR2<TCourse = Record<string, unkno
     ''
   ).replace(/\/+$/, '');
   const backend = params.backend ?? createIndexedDbCatalogBackend();
-  const fetcher = params.fetcher ?? fetch;
+  const baseFetcher = params.fetcher ?? fetch;
+  const fetcher: typeof fetch = params.fetcher
+    ? baseFetcher
+    : async (input, init) => {
+        if (typeof AbortController !== 'function' || typeof setTimeout !== 'function' || init?.signal) {
+          return baseFetcher(input, init);
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12_000);
+        try {
+          return await baseFetcher(input, { ...(init ?? {}), signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
 
   const academicYear = params.academicYear ?? getCatalogAcademicYear();
   const stored = (await backend.get(university.db_id, academicYear)) as CachedUniversityCatalog<TCourse> | null;

@@ -75,6 +75,7 @@ interface CourseSearchSheetProps {
   currentUserId?: string | null;
   userEmail?: string;
   isAdminUser?: boolean;
+  isMasterUser?: boolean;
   onToast?: (msg: string) => void;
   onClose: () => void;
   onAddToTimetable: (course: Omit<TimetableCourse, 'id'>) => void;
@@ -142,6 +143,7 @@ export function CourseSearchSheet({
   currentUserId,
   userEmail = '',
   isAdminUser = false,
+  isMasterUser: isMasterUserProp = false,
   onToast,
   onClose,
   onAddToTimetable,
@@ -597,7 +599,7 @@ export function CourseSearchSheet({
     return readLocalByokGeminiKey();
   }, [byokApiKey]);
 
-  const isMasterUser = Boolean(isAdminUser);
+  const isMasterUser = Boolean(isMasterUserProp || isAdminUser);
 
   const resolvedActiveQualityTier: QualityTier = React.useMemo(() => {
     if (!activeCourse) return 'standard';

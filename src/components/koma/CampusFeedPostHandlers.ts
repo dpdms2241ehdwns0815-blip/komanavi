@@ -252,6 +252,11 @@ export function createCampusFeedPostHandlers({
 
   const handleDeletePost = async (postId: string) => {
     setPostMenuId(null);
+    const targetPost = posts.find((p) => p.id === postId);
+    if (!targetPost || targetPost.authorId !== userId) {
+      onToast?.('自分の投稿のみ削除できます');
+      return;
+    }
     if (isRemoteFeed && /^[0-9a-f-]{36}$/i.test(postId)) {
       try {
         await deleteLiveCampusFeedPost(postId);

@@ -306,7 +306,7 @@ test('6. official notice thread contains only its welcome message and database-b
   const serviceSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/universityNoticeService.ts'), 'utf8');
   assert.ok(serviceSrc.includes(".from('university_cancel_notices')"));
   assert.ok(serviceSrc.includes(".from('university_notices')"));
-  assert.ok(serviceSrc.includes(".eq('category', 'university')"));
+  assert.ok(serviceSrc.includes("row.category === 'university'"));
   assert.ok(serviceSrc.includes('formatUniversityNoticeToMessage'));
 
   const universityMessage = formatUniversityNoticeToMessage({

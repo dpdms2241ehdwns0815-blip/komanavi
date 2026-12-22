@@ -163,8 +163,9 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     groupStagedPhotos, setGroupStagedPhotos, photoUploadError, setPhotoUploadError, tgStagedUploadError,
     setTgStagedUploadError, uploading, setUploading, recording, recordSec, audioElRef, tgAttachTab,
     setTgAttachTab, tgStagedPhotos, setTgStagedPhotos, localUploadingPhotos, tgCaption, setTgCaption,
-    tgNativeCamInputRef, inlineToast, tgCameraVideoRef, bindVideo, tgCameraReady, deviceGalleryPhotos,
-    loadingGallery, galleryPermissionRequired, requestGalleryAccess, tgAttachSheet, handleToggleTgDevicePhoto,
+    tgNativeCamInputRef, tgCameraVideoRef, bindVideo, tgCameraReady, deviceGalleryPhotos,
+    loadingGallery, loadingMoreGallery, hasMoreGallery, totalGalleryCount, partialGalleryAccess, loadMoreGalleryPhotos,
+    galleryPermissionRequired, requestGalleryAccess, tgAttachSheet, handleToggleTgDevicePhoto,
     handleCaptureTgCameraFrame, handlePickPhoto, handleSendPendingPhoto, handlePickTgPhotos,
     handleSendTgPhotos, handlePickFile, startVoiceRecording, stopVoiceRecording,
     closeImagePreview, confirmImagePreview, imagePreviewTask, openImagePreview,
@@ -362,12 +363,19 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     );
     setLocalMessages((prev) => {
       const incomingIds = new Set(normalized.map((m) => m.id));
-      const incomingClientIds = new Set(normalized.map((m) => m.clientMessageId));
-      const pendingLocal = prev.filter((m) =>
-        m.deliveryStatus === 'sending' && !incomingIds.has(m.id) &&
-        (!m.clientMessageId || !incomingClientIds.has(m.clientMessageId))
+      const incomingClientIds = new Set(
+        normalized
+          .map((m) => m.clientMessageId)
+          .filter((cid): cid is string => typeof cid === 'string' && cid.length > 0)
       );
-      return pendingLocal.length > 0 ? [...normalized, ...pendingLocal] : normalized;
+      const pendingLocal = prev.filter((m) =>
+        m.deliveryStatus === 'sending' &&
+        !incomingIds.has(m.id) &&
+        (!m.clientMessageId || (!incomingClientIds.has(m.clientMessageId) && !incomingIds.has(m.clientMessageId)))
+      );
+      return pendingLocal.length > 0
+        ? sortMessagesChronologically([...normalized, ...pendingLocal])
+        : normalized;
     });
   }, [props.messages, props.isOfficialNoticeChannel]);
 
@@ -418,12 +426,12 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     if (typeof window === 'undefined') return;
     let rafId = 0;
     const syncScrollOnKeyboard = () => {
-      if (userScrolledUpRef.current || !isNearBottomRef.current) return;
+      if (userScrolledUpRef.current || userTouchActiveRef.current || !isNearBottomRef.current) return;
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         const scroller = scrollContainerRef.current;
-        if (!scroller || userScrolledUpRef.current || !isNearBottomRef.current) return;
+        if (!scroller || userScrolledUpRef.current || userTouchActiveRef.current || !isNearBottomRef.current) return;
         programmaticScrollBottomUntilRef.current = Date.now() + 120;
         scroller.scrollTop = scroller.scrollHeight;
       });
@@ -623,6 +631,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
     setChatSearchOpen, setChatSearchQuery, scrollToMessage, scrollThreadToBottom, triggerMessageHighlight,
     scrollContainerRef, visibleMessagesRef, ensureVisibleMessageCountRef, entryWatermarkRef,
     pendingScrollMsgRef, msgRefs, prependAnchorRef, userScrolledUpRef, userTouchActiveRef,
+    lastUserScrollGestureAtRef,
     entryPinToBottomRef, isNearBottomRef, programmaticScrollBottomUntilRef, prevThreadScrollKeyRef,
     prevTailMsgIdRef, setIsNearBottom, setScrolledNewCount, resolvedMediaMap,
   });
@@ -701,7 +710,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({
           title: `${props.partnerName} | コマナビ`,
-          text: 'コマナビでトークを始めましょう。',
+          text: 'トークを開始しました',
           url: shareUrl,
         });
         return;
@@ -857,7 +866,6 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
           setPickedPin,
           setPickedPinLabel,
           setMapPickerOpen,
-          inlineToast,
           photoInputRef,
           tgPhotoInputRef,
           tgNativeCamInputRef,
@@ -927,8 +935,11 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
         handleSendTgPhotos,
         handleShareThread,
         handleToggleTgDevicePhoto,
+        hasMoreGallery,
         imagePreviewTask,
         loadingGallery,
+        loadingMoreGallery,
+        loadMoreGalleryPhotos,
         localMessages,
         mapPickerOpen,
         mapPickerSheet,
@@ -937,6 +948,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
         myReactions,
         openImagePreview,
         openMediaBubble,
+        partialGalleryAccess,
         pendingPhoto,
         pendingQualityMode,
         photoUploadError,
@@ -947,6 +959,7 @@ export function RichChatThreadViewContent(props: RichChatThreadViewProps) {
         renameEditing,
         requestGalleryAccess,
         resolvedMediaMap,
+        totalGalleryCount,
         setBadgeEditing,
         setBadgeEnabled,
         setBadgeLabel,

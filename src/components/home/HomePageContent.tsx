@@ -21,8 +21,8 @@ export function HomePageContent({
     handleLogout, handleMarkAllNotificationsRead, handleMarkDmThreadRead, handleMarkKomaOneTimeOpened, handleMarkKomaThreadRead, handleMessageFleaSeller, handleNotificationGroupInviteAccepted, handleOnboardingComplete,
     handleOnboardingUploadPhoto, handleOpenCourseSearchForUni, handleOpenDmThread, handleOpenLegalCenter, handleOpenPostView, handleOpenRankSheet, handlePromoteKomaToMap, handleQrFriendAdded,
     handleRefreshHomeBoards, handleRemoveProfilePhoto, handleRenameDmThread, handleRenameMiniBoard, handleReplaceActivePlanCourses, handleReplaceTransitFavorites, handleReportPost, handleRequestRegisterFromGuest,
-    handleRespondIcebreakerRequest, handleRestoreHiddenPosts, handleRetryDmMessage, handleSaveNickname, handleSaveSemesterArchive, handleSelectBoardFromDrawer, handleSelectDoodle, handleSelectNotificationItem,
-    handleSelectPlan, handleSendDm, handleSendKomaOneTimePhoto, handleSendKomaText, handleSendMessageFromMap, handleStartKomaChat, handleSubmitMiniBoardRequest, handleSubmitTakedownReport,
+    handleRespondIcebreakerRequest, handleRestoreHiddenPosts, handleRetryDmMessage, handleUnsendDmMessage, handleSaveNickname, handleSaveSemesterArchive, handleSelectBoardFromDrawer, handleSelectDoodle, handleSelectNotificationItem,
+    handleSelectPlan, handleSendDm, handleSendKomaOneTimePhoto, handleSendKomaText, handleUnsendKomaMessage, handleSendMessageFromMap, handleStartKomaChat, handleSubmitMiniBoardRequest, handleSubmitTakedownReport,
     handleSwapCourses, handleToggleAcademicNoticePush, handleToggleAccountRoleMode, handleToggleAiLiveSim, handleToggleBoardFav, handleToggleCalendar, handleToggleCamera, handleToggleClipboard,
     handleToggleConveniencePushKind, handleToggleFavoriteLine, handleToggleFavoriteStation, handleToggleFirstPeriodReminder, handleToggleKomaLike, handleToggleLocationSharing, handleToggleMicrophone, handleTogglePostLike,
     handleTogglePush, handleToggleStorage, handleUnblockAuthor, handleUnblockKomaProfile, handleUpdateCourse, handleUpdateCourseTips, handleUpdateDmThreadCircleBadge, handleUpdateGraduationSettings,
@@ -30,7 +30,7 @@ export function HomePageContent({
     isGuestRef, isMasterEmail, komaGenderSelf, komaProfiles, komaPurposeBadge, komaResetSignal, komaShowFaculty, komaShowGender,
     komaShowGrade, komaThreads, lastRankDelta, legalCenterState, mapRadiusMeters, maybeOpenInitialSetup, maybeOpenPostTutorialGuestPopup, migrationConflict,
     msgResetToAllSignal, msgToggleFilterSignal, myKonomiCards, myPhotos, myPrivateCustomCards, myQaAnswers, mySpecs, nickname,
-    notice, notices, officialAccountVerified, offlineQueueScope, onboarded, openAcJpUpgradeModal, openAuthFromGuest, peerDriftPts,
+    notices, officialAccountVerified, offlineQueueScope, onboarded, openAcJpUpgradeModal, openAuthFromGuest, peerDriftPts,
     pendingBoardPostId, pendingGroupInviteId, pendingGroupOpenMode, pendingHomeNoticeTarget, pendingMiniSlug, pendingSyncCount, pendingTimetableCourseTarget, permCalendar,
     permCamera, permClipboard, permLocation, permMicrophone, permPush, permStorage, plans, posts,
     provisionalReadOnly, provisionalStatus, purchasedLikes, qaTypingThreadIds, qaUnreadPendingThreadIds, recoverStepContext, refreshLiveTransit, releaseBoardDirectory,
@@ -50,7 +50,6 @@ export function HomePageContent({
   return (
     <HomeAppView
       onboarded={onboarded}
-      notice={notice}
       pendingSyncCount={pendingSyncCount}
       onboardingProps={{
         uni: uni,
@@ -189,12 +188,14 @@ export function HomePageContent({
         handleRespondIcebreakerRequest: handleRespondIcebreakerRequest,
         handleRestoreHiddenPosts: handleRestoreHiddenPosts,
         handleRetryDmMessage: handleRetryDmMessage,
+        handleUnsendDmMessage: handleUnsendDmMessage,
         handleSaveSemesterArchive: handleSaveSemesterArchive,
         handleSelectBoardFromDrawer: handleSelectBoardFromDrawer,
         handleSelectPlan: handleSelectPlan,
         handleSendDm: handleSendDm,
         handleSendKomaOneTimePhoto: handleSendKomaOneTimePhoto,
         handleSendKomaText: handleSendKomaText,
+        handleUnsendKomaMessage: handleUnsendKomaMessage,
         handleSendMessageFromMap: handleSendMessageFromMap,
         onStartChat: handleStartKomaChat,
         handleSubmitMiniBoardRequest: handleSubmitMiniBoardRequest,

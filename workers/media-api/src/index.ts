@@ -21,6 +21,7 @@
 import {
   isAssetProtectedByTakedownReports,
   runWeeklyMediaCleanup,
+  sanitizeWorkerErrorCode,
   sendCronFailureAlert,
   type CleanupStoreAdapter,
 } from './cleanup.ts';
@@ -197,7 +198,8 @@ function buildCorsHeaders(req: Request, env: MediaApiEnv): Record<string, string
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Guest-Device-Id',
-    'Access-Control-Max-Age': '600',
+    'Access-Control-Expose-Headers': 'X-Media-Original-Missing, Content-Length',
+    'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
 }
@@ -710,18 +712,14 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
     }
 
     // -------------------------------------------------------------------------
-    // GET /media/chat/{key} — Authenticated Private Chat Media Proxy
+    // GET /media/chat/{key} & POST /media/chat — Authenticated Private Chat Media Proxy
+    // POST /media/chat shares a single fixed URL so browsers cache CORS preflight
+    // across all chat photos (`Access-Control-Max-Age: 86400`).
     // -------------------------------------------------------------------------
-    if (req.method === 'GET' && pathname.startsWith('/media/chat/')) {
-      const auth = await authenticate(req, env);
-      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
-
-      let rawKey: string;
-      try {
-        rawKey = decodeURIComponent(pathname.slice('/media/chat/'.length));
-      } catch {
-        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
-      }
+    const servePrivateChatMedia = async (
+      rawKey: string,
+      auth: { ok: true; userId: string }
+    ): Promise<Response> => {
       if (!rawKey.startsWith('chat/') || rawKey.includes('..')) {
         return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
       }
@@ -741,7 +739,24 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       }
       const obj = await env.R2_CHAT_PRIVATE.get(rawKey);
       if (!obj || !obj.body) {
-        return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, cors);
+        const extraHeaders: Record<string, string> = {};
+        // When a `_thumb` / `-thumb` key is missing, check whether the original also vanished
+        // so the client skips a wasted second round-trip for expired media.
+        const origKey = rawKey.replace(/(_thumb|-thumb)(\.[a-z0-9]+)$/i, '$2');
+        if (origKey !== rawKey) {
+          try {
+            const origHead =
+              typeof env.R2_CHAT_PRIVATE.head === 'function'
+                ? await env.R2_CHAT_PRIVATE.head(origKey)
+                : await env.R2_CHAT_PRIVATE.get(origKey);
+            if (!origHead) {
+              extraHeaders['X-Media-Original-Missing'] = '1';
+            }
+          } catch {
+            // Non-fatal: client falls back cleanly
+          }
+        }
+        return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, cors, extraHeaders);
       }
 
       const rawContentType = (obj.httpMetadata?.contentType ?? '').split(';', 1)[0].trim().toLowerCase();
@@ -765,6 +780,31 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    };
+
+    if (req.method === 'POST' && pathname === '/media/chat') {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      const body = (await req.json().catch(() => null)) as { key?: unknown } | null;
+      const rawKey = typeof body?.key === 'string' ? body.key.trim() : '';
+      if (!rawKey) {
+        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
+      }
+      return servePrivateChatMedia(rawKey, auth);
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/media/chat/')) {
+      const auth = await authenticate(req, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: auth.error }, auth.status, cors);
+
+      let rawKey: string;
+      try {
+        rawKey = decodeURIComponent(pathname.slice('/media/chat/'.length));
+      } catch {
+        return jsonResponse({ ok: false, error: 'INVALID_CHAT_MEDIA_KEY' }, 400, cors);
+      }
+      return servePrivateChatMedia(rawKey, auth);
     }
 
     // -------------------------------------------------------------------------
@@ -1274,6 +1314,10 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           name: 'expire_overdue_provisional_freshmen',
           body: '{}',
         },
+        {
+          name: 'purge_expired_security_and_abuse_logs',
+          body: JSON.stringify({ p_audit_retention_days: 90 }),
+        },
       ];
       const rpcSettled = await Promise.allSettled(
         preCleanupRpcs.map((rpc) =>
@@ -1287,7 +1331,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       rpcSettled.forEach((result, idx) => {
         const rpcName = preCleanupRpcs[idx].name;
         if (result.status === 'rejected') {
-          const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+          const reason = sanitizeWorkerErrorCode(result.reason);
           rpcErrors.push(`${rpcName}:${reason}`);
           console.error(
             JSON.stringify({
@@ -1336,7 +1380,7 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
       }
     } catch (error) {
       const failure = error as { scanned?: unknown; processedCount?: unknown; successCount?: unknown; maxWaitMs?: unknown; failureCount?: unknown; message?: unknown };
-      const errMsg = typeof failure.message === 'string' ? failure.message : 'MEDIA_PURGE_BATCH_FAILED';
+      const errCode = sanitizeWorkerErrorCode(error);
       console.error(JSON.stringify({
         event: 'media_purge_batch',
         requestType: 'scheduled_cleanup',
@@ -1346,13 +1390,13 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
         successCount: typeof failure.successCount === 'number' ? failure.successCount : 0,
         failureCount: typeof failure.failureCount === 'number' ? failure.failureCount : 1,
         maxWaitMs: typeof failure.maxWaitMs === 'number' ? failure.maxWaitMs : 0,
-        error: errMsg,
+        error: errCode,
         ...(rpcErrors.length > 0 ? { rpcErrors } : {}),
       }));
       await sendCronFailureAlert(env, fetcher, {
         event: 'media_purge_batch_failed',
-        message: `Scheduled media cleanup failed: ${errMsg}`,
-        errors: [...rpcErrors, errMsg],
+        message: `Scheduled media cleanup failed: ${errCode}`,
+        errors: [...rpcErrors, errCode],
       });
       throw new Error('MEDIA_PURGE_BATCH_FAILED');
     }

@@ -145,7 +145,7 @@ export function KomaTomoUnlockGate({
 
         <div className="p-5 space-y-4 bg-[var(--kn-surface)]">
           <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] text-center break-words tabular-nums">
-            .ac.jp認証済みの在学生が{status.threshold}人に達すると、キャンパス限定のグループ募集・フィードが永久に解放されます。
+            在学生認証{status.threshold}人で開放されます
           </p>
 
           <div className="space-y-2.5">
@@ -157,7 +157,7 @@ export function KomaTomoUnlockGate({
             >
               <span>
                 {copiedFeedback
-                  ? 'コピーしました！同期に送ろう'
+                  ? 'コピーしました'
                   : status.remainingCount <= 1
                     ? '同期にシェアしてあと1人集める'
                     : `同期にシェアしてあと${status.remainingCount}人集める`}

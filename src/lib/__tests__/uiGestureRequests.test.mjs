@@ -28,13 +28,14 @@ test('Nickname form trims and saves on submit, reports failures and releases its
       nickDraft: '  新しい名前  ', nicknameSaving: false,
       props: { onSaveNickname: async (name) => { calls.push(name); if (fail) throw new Error('同期失敗'); } },
       setNicknameSaving: (value) => states.push(['busy', value]),
-      setNicknameSaveResult: (value) => states.push(['result', value]),
+      showAppToast: (value, tone) => states.push(['result', value, tone]),
       setNickDraft: (value) => states.push(['draft', value]), Error,
     });
     await handler({ preventDefault() {} });
     assert.deepEqual(calls, ['新しい名前']);
     assert.deepEqual(states.at(-1), ['busy', false]);
-    assert.ok(states.some(([key, value]) => key === 'result' && value === (fail ? '同期失敗' : 'ニックネームを保存しました')));
+    assert.deepEqual(states.find(([key]) => key === 'result'),
+      ['result', fail ? '同期失敗' : 'ニックネームを保存しました', fail ? 'error' : undefined]);
     assert.equal(states.some(([key]) => key === 'draft'), !fail);
   }
 });

@@ -1,3 +1,4 @@
+import { sortGroupsByRecommended } from '../ranking/groupRanking.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +44,6 @@ const {
   buildDefaultCampusGroups,
   canHostCampusGroup,
   isGroupAutoArchived,
-  rankCampusGroupsForStudent,
 } = await import('../campusGroups.ts');
 import { parseSignedTestPayload as parseSesSnsWebhookPayload } from '../../../workers/media-api/tests/snsTestHelper.mjs';
 
@@ -171,7 +171,9 @@ test('Instagram Campus Feed allows casual 1-char photo captions, blocks dating/s
 
 test('3+ Campus Groups rank free-slot matches first, update manner temperature, and enforce 24h auto-archive', () => {
   const groups = buildDefaultCampusGroups('立命館大学');
-  const ranked = rankCampusGroupsForStudent(groups, ['水曜 3限'], ['カフェ巡り・珈琲']);
+  const ranked = sortGroupsByRecommended(groups, Date.parse(groups[0].createdAt), {
+    freeSlotLabels: ['水曜 3限'], interestTags: ['カフェ巡り・珈琲'],
+  });
   assert.equal(ranked[0].group.id, 'cg_study_lib');
   assert.ok(ranked[0].matchedFreeSlots.includes('水曜 3限'));
 
@@ -420,10 +422,11 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
   assert.equal(feedComp.includes('キャンパスの日常・写真を投稿'), false, 'Top input must be search bar instead of post button');
   assert.ok(feedComp.includes('searchQuery'), 'CampusInstagramFeed must support live search');
   const recruitment = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
-  for (const view of [feedComp, recruitment]) {
-    assert.match(view, /kn-topics[^"]*overflow-x-auto[^"]*touch-pan-x/, 'Topic strips allow horizontal scrolling and yield at edges');
-    assert.ok(view.includes('strip.scrollLeft'), 'Selected topics stay in view');
-  }
+  assert.match(recruitment, /kn-topics[^"]*overflow-x-auto[^"]*touch-pan-x/, 'Recruitment topics scroll horizontally and yield at edges');
+  assert.ok(recruitment.includes('strip.scrollLeft'), 'Selected recruitment topics stay in view');
+  assert.ok(feedComp.includes('className="koma-feed-categories"') && feedComp.includes('FEED_FILTERS.map'));
+  const feedStyles = fs.readFileSync(path.join(repoRoot, 'src/styles/komaFeedTimeline.css'), 'utf8');
+  assert.match(feedStyles, /\.koma-feed-categories\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
 
   const aiTutor = fs.readFileSync(path.join(repoRoot, 'src/components/MyAiTutorPanel.tsx'), 'utf8');
   assert.ok(aiTutor.includes('callUserByokAi'), 'My AI Tutor must call user BYOK API only');

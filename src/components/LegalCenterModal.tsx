@@ -145,7 +145,7 @@ export function LegalCenterModal({
                     setShowTakedownForm(false);
                     e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
-                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
+                  className={`px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
                     !showTakedownForm && tab === t.id
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
@@ -160,7 +160,7 @@ export function LegalCenterModal({
                   setShowTakedownForm(true);
                   e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                 }}
-                className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
+                className={`px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 whitespace-nowrap transition-colors kn-press ${
                   showTakedownForm
                     ? 'bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-badge-pink-bg)] text-[var(--kn-status-danger)] hover:opacity-90'
@@ -196,7 +196,7 @@ export function LegalCenterModal({
                   <button
                     type="button"
                     onClick={() => setShowTakedownForm(true)}
-                    className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-bold shrink-0 whitespace-nowrap inline-flex items-center gap-1 transition-opacity hover:opacity-90 kn-press"
+                    className="px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-bold shrink-0 whitespace-nowrap inline-flex items-center gap-1 transition-opacity hover:opacity-90 kn-press"
                   >
                     <span>申告フォーム</span>
                     <AppIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0" />

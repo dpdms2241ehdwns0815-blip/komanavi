@@ -49,6 +49,7 @@ type MemberProfileRow = {
   doodle_no?: number | null;
   avatar_url?: string | null;
   role?: 'manager' | 'sub_manager' | 'member' | string | null;
+  joined_at?: string | null;
 };
 
 type GroupRow = {
@@ -75,6 +76,12 @@ type GroupRow = {
   is_archived: boolean;
   report_count?: number;
   is_blinded?: boolean;
+  same_gender_eligible?: boolean;
+  recent_joins_24h?: number;
+  recent_messages_24h?: number;
+  last_activity_at?: string;
+  campus?: string;
+  campus_purpose_category?: string;
   auto_archive_at: string;
   created_at: string;
   last_message?: LastMessageRow | null;
@@ -165,6 +172,11 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
       delete rawExtras.joinedOverride;
       delete rawExtras.myClubProfile;
       delete rawExtras.deletedOverride;
+      // Once the server has an authoritative cover_image_url, never let a stale
+      // creation-time coverImageUrlOverride (such as GROUP_DEFAULT_COVER) hide it.
+      if (row.cover_image_url) {
+        delete rawExtras.coverImageUrlOverride;
+      }
     }
     const extras = rawExtras ? {
       ...rawExtras,
@@ -205,7 +217,7 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
             campusMeta,
             role: cleanRole as 'manager' | 'sub_manager' | 'member',
             verifiedLabel: '在学メール認証済',
-            joinedAt: (row.created_at || new Date().toISOString()).slice(0, 10),
+            joinedAt: mp.joined_at ?? '',
           };
         })
       : undefined;
@@ -220,6 +232,12 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         campusSpot: row.campus_spot,
         scheduleLabel: row.schedule_label,
         genderPolicy: row.gender_policy,
+        sameGenderEligible: row.same_gender_eligible,
+        recentJoins24h: row.recent_joins_24h,
+        recentMessages24h: row.recent_messages_24h,
+        lastActivityAt: row.last_activity_at ?? row.last_message?.created_at,
+        campus: row.campus,
+        purposeCategory: row.campus_purpose_category,
         minMembers: row.min_members,
         maxMembers: row.max_members,
         isUnlimited: row.max_members === 0,
@@ -230,6 +248,8 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
         hasAuthoritativeMembership: true,
         hostName: hostProf?.nickname?.trim() || row.host_name,
         hostUserId: row.host_user_id,
+        hostFaculty: hostProf?.faculty ?? undefined,
+        hostYear: hostProf?.grade ?? undefined,
         ...(typeof doodleIdxFromNo(row.host_doodle_no ?? hostProf?.doodle_no) === 'number'
           ? { hostDoodleIdx: doodleIdxFromNo(row.host_doodle_no ?? hostProf?.doodle_no) }
           : {}),
@@ -252,49 +272,84 @@ export async function fetchCampusGroups(universityName: string, viewerId: string
   });
 }
 
+function isRetryableAuthOrRlsError(error: unknown): boolean {
+  const record = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+  const details = [record.code, record.message, record.details, record.hint]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ')
+    .toLowerCase();
+  return (
+    details.includes('42501') ||
+    details.includes('row-level security') ||
+    details.includes('permission denied') ||
+    details.includes('jwt') ||
+    details.includes('pgrst301')
+  );
+}
+
 export async function fetchCampusGroupMessages(groupId: string, userId: string, cancellation: AbortSignal) {
   const client = supabase;
   if (!client) throw new Error('GROUP_AUTH_REQUIRED');
-  const { data, error } = await withRequestTimeout(12_000, (signal) => client.from('campus_group_messages')
-    .select('id, sender_id, sender_name, body, is_safety_checkin, created_at')
-    .eq('group_id', groupId).order('created_at', { ascending: false }).order('id', { ascending: false })
-    .limit(120).abortSignal(signal), cancellation);
+  const queryMessages = () =>
+    withRequestTimeout(
+      12_000,
+      (signal) =>
+        client
+          .from('campus_group_messages')
+          .select('id, sender_id, sender_name, body, is_safety_checkin, created_at')
+          .eq('group_id', groupId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(120)
+          .abortSignal(signal),
+      cancellation
+    );
+  let { data, error } = await queryMessages();
+  if (error && !cancellation.aborted && isRetryableAuthOrRlsError(error)) {
+    try {
+      const refreshed = await withRequestTimeout(6_000, () => client.auth.refreshSession(), cancellation);
+      if (!refreshed.error && refreshed.data?.session && !cancellation.aborted) {
+        const retried = await queryMessages();
+        data = retried.data;
+        error = retried.error;
+      }
+    } catch {
+      // Keep original error if session refresh fails or aborts
+    }
+  }
   if (error) throw error;
   const rows = (data ?? []) as LastMessageRow[];
   const senderIds = Array.from(new Set(rows.map((r) => r.sender_id).filter((id) => UUID_RE.test(id))));
   let profilesById = new Map<string, PublicProfileAvatarRow>();
-  if (senderIds.length > 0) {
-    try {
-      const profileRes = await client.rpc('get_same_university_public_profiles', { p_user_ids: senderIds });
-      profilesById = new Map(
-        ((profileRes.data ?? []) as PublicProfileAvatarRow[]).map((profile) => [profile.id, profile])
-      );
-    } catch {
-      // keep message fallback names/doodles when profile enrichment is unavailable
-    }
-  }
   const reactionMap = new Map<string, { counts: Record<string, number>; myReaction?: string }>();
-  if (rows.length > 0 && UUID_RE.test(groupId)) {
-    try {
-      const rxRes = await client
-        .from('message_reactions')
-        .select('user_id, message_id, emoji')
-        .eq('thread_id', groupId);
-      if (!rxRes.error && Array.isArray(rxRes.data)) {
-        for (const rx of rxRes.data as Array<{ user_id?: string | null; message_id?: string | null; emoji?: string | null }>) {
-          const mid = rx.message_id ? String(rx.message_id) : '';
-          const emoji = rx.emoji ? String(rx.emoji) : '';
-          if (!mid || !emoji) continue;
-          const entry = reactionMap.get(mid) ?? { counts: {} };
-          entry.counts[emoji] = (entry.counts[emoji] ?? 0) + 1;
-          if (rx.user_id === userId) {
-            entry.myReaction = emoji;
-          }
-          reactionMap.set(mid, entry);
-        }
+  const [profileRes, rxRes] = await Promise.all([
+    senderIds.length > 0
+      ? Promise.resolve(client.rpc('get_same_university_public_profiles', { p_user_ids: senderIds }))
+          .catch(() => ({ data: [] as PublicProfileAvatarRow[], error: null }))
+      : Promise.resolve({ data: [] as PublicProfileAvatarRow[], error: null }),
+    rows.length > 0 && UUID_RE.test(groupId)
+      ? Promise.resolve(
+          client
+            .from('message_reactions')
+            .select('user_id, message_id, emoji')
+            .eq('thread_id', groupId)
+        ).catch(() => ({ data: null, error: null }))
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  profilesById = new Map(
+    ((profileRes.data ?? []) as PublicProfileAvatarRow[]).map((profile) => [profile.id, profile])
+  );
+  if (!rxRes.error && Array.isArray(rxRes.data)) {
+    for (const rx of rxRes.data as Array<{ user_id?: string | null; message_id?: string | null; emoji?: string | null }>) {
+      const mid = rx.message_id ? String(rx.message_id) : '';
+      const emoji = rx.emoji ? String(rx.emoji) : '';
+      if (!mid || !emoji) continue;
+      const entry = reactionMap.get(mid) ?? { counts: {} };
+      entry.counts[emoji] = (entry.counts[emoji] ?? 0) + 1;
+      if (rx.user_id === userId) {
+        entry.myReaction = emoji;
       }
-    } catch {
-      // ignore reaction lookup fallback
+      reactionMap.set(mid, entry);
     }
   }
   return sortMessagesChronologically(
@@ -454,6 +509,38 @@ export async function sendCampusGroupMessage(params: {
   }
 }
 
+export async function unsendCampusGroupMessage(params: {
+  groupId: string;
+  messageId: string;
+  senderId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (
+    !isSupabaseConfigured ||
+    !supabase ||
+    !UUID_RE.test(params.groupId) ||
+    !UUID_RE.test(params.messageId) ||
+    !UUID_RE.test(params.senderId)
+  ) {
+    return { ok: true };
+  }
+  const client = supabase;
+  try {
+    const { error } = await withRequestTimeout(12_000, (signal) =>
+      client
+        .from('campus_group_messages')
+        .delete()
+        .eq('id', params.messageId)
+        .eq('group_id', params.groupId)
+        .eq('sender_id', params.senderId)
+        .abortSignal(signal)
+    );
+    if (error) return { ok: false, error: campusGroupError(error) };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: campusGroupError(err) };
+  }
+}
+
 export async function sendCampusGroupSystemEvent(params: {
   groupId: string;
   messageId?: string;
@@ -498,7 +585,8 @@ export async function reportCampusGroup(
 export function subscribeCampusGroupRealtime(params: {
   groupId: string;
   userId?: string | null;
-  onMessagesChanged: (senderId?: string) => void;
+  onMessagesChanged: (senderId?: string, insertedMsg?: CampusOpenChatMessage) => void;
+  onMessageDeleted?: (deletedMessageId: string) => void;
   onGroupChanged?: () => void;
   onTypingChange?: (peerName: string, isTyping: boolean) => void;
 }): { sendTyping: (senderName: string, isTyping: boolean) => void; unsubscribe: () => void } {
@@ -516,7 +604,21 @@ export function subscribeCampusGroupRealtime(params: {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'campus_group_messages', filter: `group_id=eq.${params.groupId}` },
         (payload) => {
-          const senderId = (payload?.new as { sender_id?: string } | undefined)?.sender_id;
+          if (payload?.eventType === 'DELETE') {
+            const oldRow = payload.old as { id?: string } | undefined;
+            if (oldRow?.id) {
+              params.onMessageDeleted?.(String(oldRow.id));
+              return;
+            }
+            params.onMessagesChanged();
+            return;
+          }
+          const row = payload?.new as LastMessageRow | undefined;
+          const senderId = row?.sender_id;
+          if (payload?.eventType === 'INSERT' && row?.id && row?.created_at && params.userId) {
+            params.onMessagesChanged(senderId, mapMessageRow(row, params.userId));
+            return;
+          }
           params.onMessagesChanged(senderId);
         }
       )
@@ -595,12 +697,22 @@ export async function uploadGroupCoverImage(
     purpose?: MediaPurpose;
     mode?: MediaQualityMode;
     pathPrefix?: string;
+    onProgress?: (pct: number) => void;
   }
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const targetLabel = options?.label ?? '代表画像';
   const purpose: MediaPurpose = options?.purpose ?? 'board';
   const mode: MediaQualityMode = purpose === 'avatar' ? 'standard' : (options?.mode ?? 'standard');
   const pathPrefix = options?.pathPrefix ?? 'group_cover';
+  let maxReportedPct = 0;
+  const emitProgress = (pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (clamped > maxReportedPct) {
+      maxReportedPct = clamped;
+      options?.onProgress?.(clamped);
+    }
+  };
+  emitProgress(8);
 
   const check = await verifyAndResolveImageBlob(file, file.name);
   if (!check.ok) {
@@ -614,15 +726,20 @@ export async function uploadGroupCoverImage(
   }
 
   let normalizedFile: File = file;
-  try {
-    normalizedFile = await prepareBrowserRenderableImageFile(file);
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error && err.message ? err.message : 'この画像形式を読み込めませんでした。別の画像をお試しください。',
-    };
+  const rawMime = (file.type || '').split(';', 1)[0].trim().toLowerCase();
+  if (rawMime !== 'image/webp' && rawMime !== 'image/jpeg' && rawMime !== 'image/png') {
+    emitProgress(14);
+    try {
+      normalizedFile = await prepareBrowserRenderableImageFile(file);
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error && err.message ? err.message : 'この画像形式を読み込めませんでした。別の画像をお試しください。',
+      };
+    }
   }
 
+  emitProgress(20);
   let uploadBlob: Blob = normalizedFile;
   let uploadExt = check.mime.includes('png') ? 'png' : check.mime.includes('webp') ? 'webp' : 'jpg';
   let preprocessed: ProcessedImageResult | undefined;
@@ -634,6 +751,7 @@ export async function uploadGroupCoverImage(
   } catch {
     // Non-destructive fallback to original blob only if already a direct JPEG/PNG/WebP under server cap
   }
+  emitProgress(32);
 
   const uploadType = uploadBlob.type.toLowerCase();
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(uploadType)) {
@@ -649,8 +767,10 @@ export async function uploadGroupCoverImage(
         purpose,
         mode,
         preprocessed,
+        onProgress: (pct) => emitProgress(32 + pct * 0.66),
       });
       if (hybrid.ok && hybrid.publicUrl) {
+        emitProgress(100);
         return { ok: true, url: hybrid.publicUrl };
       }
       if (hybrid.nsfwBlocked) {
@@ -671,16 +791,21 @@ export async function uploadGroupCoverImage(
       return { ok: false, error: '画像を圧縮してもサーバーの保存上限を超えています。小さい画像をお試しください。' };
     }
 
+    const storageClient = supabase;
     const objectPath = `${userId}/${pathPrefix}_${Date.now()}.${uploadExt}`;
     let storageFailure = '';
+    emitProgress(68);
     try {
-      const { error } = await supabase.storage
-        .from('post-images')
-        .upload(objectPath, uploadBlob, {
-          upsert: true,
-          contentType: uploadBlob.type || 'image/webp',
-        });
+      const { error } = await withRequestTimeout(15_000, () =>
+        storageClient.storage
+          .from('post-images')
+          .upload(objectPath, uploadBlob, {
+            upsert: true,
+            contentType: uploadBlob.type || 'image/webp',
+          })
+      );
       if (!error) {
+        emitProgress(88);
         const mod = await moderatePublicImageUpload({
           purpose,
           blob: uploadBlob,
@@ -694,6 +819,7 @@ export async function uploadGroupCoverImage(
         }
         const { data } = supabase.storage.from('post-images').getPublicUrl(objectPath);
         if (data?.publicUrl) {
+          emitProgress(100);
           return { ok: true, url: data.publicUrl };
         }
         storageFailure = 'PUBLIC_URL_MISSING';
@@ -724,7 +850,9 @@ export async function uploadGroupCoverImage(
   }
 
   try {
+    emitProgress(85);
     const dataUrl = await blobToDataUrl(uploadBlob);
+    emitProgress(100);
     return { ok: true, url: dataUrl };
   } catch {
     return { ok: false, error: '画像の読み込みに失敗しました。別の画像でお試しください。' };
@@ -776,7 +904,7 @@ export function campusGroupError(error: unknown): string {
     return 'この募集カテゴリはサーバーで未対応です。アプリを更新して再試行してください。';
   }
   if (normalized.includes('42501') || normalized.includes('row-level security')) {
-    return 'この操作を保存する権限がありません。大学アカウントでログインし直してください。';
+    return 'この操作を保存できませんでした。ログイン状態や権限を確認して再試行してください。';
   }
   if (normalized.includes('42p01') || normalized.includes('42883') || normalized.includes('does not exist')) {
     return 'グループ機能のサーバー更新が必要です。管理者にお知らせください。';

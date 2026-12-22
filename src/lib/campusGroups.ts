@@ -7,11 +7,9 @@
  * Domain types and static constants live in campusGroups.constants.ts.
  */
 
-// @ts-expect-error TS5097: Node's test runner needs the explicit TypeScript extension.
 import { BLOCKED_GROUP_PATTERNS, CAMPUS_GROUP_CATEGORIES, DEMO_CAMPUS_GROUP_IDS, MANNER_FEEDBACK_OPTIONS, MIN_CAMPUS_GROUP_MEMBERS, MIN_HOST_MANNER_TEMP } from './campusGroups.constants.ts';
-import type { CampusGroupCategory, CampusGroupRoom, ClubExtrasData, ClubMemberProfile, ClubMemberRole, CreateCampusGroupInput, MannerFeedbackId, RankedCampusGroup, CircleBadgeTone } from './campusGroups.constants.ts';
+import type { CampusGroupCategory, CampusGroupRoom, ClubExtrasData, ClubMemberProfile, ClubMemberRole, CreateCampusGroupInput, MannerFeedbackId, CircleBadgeTone } from './campusGroups.constants.ts';
 
-// @ts-expect-error TS5097: Node's test runner needs the explicit TypeScript extension.
 export { CIRCLE_BADGE_OPTIONS, CAMPUS_GROUP_CATEGORIES, MIN_CAMPUS_GROUP_MEMBERS, MIN_MIXED_GENDER_GROUP_MEMBERS, MANNER_FEEDBACK_OPTIONS, MIN_HOST_MANNER_TEMP, DEMO_CAMPUS_GROUP_IDS } from './campusGroups.constants.ts';
 export type { CampusGroupCategory, CampusGroupGenderPolicy, CampusOpenChatMsgType, CampusOpenChatMessage, ClubMemberRole, ClubMemberProfile, ClubJoinRequest, ClubMeetupSchedule, ClubBoardComment, ClubBoardPost, ClubPollOption, ClubPoll, CircleBadgeTone, CircleBadgeConfig, ClubExtrasData, CampusGroupRoom, CreateCampusGroupInput, MannerFeedbackId, RankedCampusGroup } from './campusGroups.constants.ts';
 
@@ -865,6 +863,17 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
       ? extras.joinedOverride
       : room.joined;
 
+  const rawOverrideCover = extras?.coverImageUrlOverride;
+  const hasAuthoritativeRemoteCover = Boolean(
+    room.coverImageUrl && /^https?:\/\//i.test(room.coverImageUrl)
+  );
+  const resolvedCoverImageUrl =
+    rawOverrideCover === ''
+      ? null
+      : hasAuthoritativeRemoteCover
+        ? room.coverImageUrl
+        : rawOverrideCover ?? room.coverImageUrl;
+
   return {
     ...room,
     archived: room.hasAuthoritativeMembership && room.archived
@@ -878,7 +887,7 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     campusSpot: extras?.campusSpotOverride ?? room.campusSpot,
     maxMembers: extras?.maxMembersOverride ?? room.maxMembers,
     isUnlimited: extras?.isUnlimitedOverride ?? room.isUnlimited,
-    coverImageUrl: extras?.coverImageUrlOverride ?? room.coverImageUrl,
+    coverImageUrl: resolvedCoverImageUrl,
     memberNames: authoritativeNames ?? baseMemberNames,
     messages: mergedMessages,
     isPersistentClub: extras?.isPersistentClub ?? room.isPersistentClub ?? true,
@@ -909,54 +918,6 @@ export function mergeClubExtras(room: CampusGroupRoom, extras?: ClubExtrasData |
     polls: extras?.polls ?? room.polls ?? [],
     myClubProfile: extras?.myClubProfile ?? room.myClubProfile,
   };
-}
-
-function normalizeSlotToken(raw: string): string {
-  return (raw || '')
-    .replace(/曜日?/g, '')
-    .replace(/\s+/g, '')
-    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-}
-
-export function rankCampusGroupsForStudent(
-  groups: CampusGroupRoom[],
-  myFreeSlotLabels: string[] = [],
-  myInterestTags: string[] = []
-): RankedCampusGroup[] {
-  const normalizedSlots = myFreeSlotLabels.map((s) => ({
-    raw: s,
-    norm: normalizeSlotToken(s),
-    dayChar: normalizeSlotToken(s).slice(0, 1),
-  }));
-
-  return groups
-    .map((group) => {
-      const hay = normalizeSlotToken(`${group.title} ${group.scheduleLabel} ${group.description} ${group.category}`);
-      const matchedFreeSlots: string[] = [];
-      for (const slot of normalizedSlots) {
-        if (!slot.norm) continue;
-        if (hay.includes(slot.norm)) {
-          matchedFreeSlots.push(slot.raw);
-        } else if (slot.dayChar && /[月火水木金土]/.test(slot.dayChar) && hay.includes(slot.dayChar) && group.scheduleLabel.includes('限')) {
-          // Soft day match if period wasn't exact
-          if (matchedFreeSlots.length === 0 && hay.includes(slot.norm.slice(0, 2))) {
-            matchedFreeSlots.push(slot.raw);
-          }
-        }
-      }
-
-      const fullRaw = `${group.title} ${group.description} ${group.category}`;
-      const matchedTags = myInterestTags.filter((tag) => {
-        const clean = tag.trim();
-        if (clean.length < 2) return false;
-        const parts = clean.split(/[・/\s]+/).filter((p) => p.length >= 2);
-        return parts.some((p) => fullRaw.includes(p));
-      });
-
-      const score = matchedFreeSlots.length * 10 + matchedTags.length * 4 + (group.joined ? 2 : 0);
-      return { group, matchedFreeSlots, matchedTags, score };
-    })
-    .sort((a, b) => b.score - a.score);
 }
 
 export function isDemoCampusGroupId(groupId: string): boolean {

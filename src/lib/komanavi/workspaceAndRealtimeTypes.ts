@@ -90,6 +90,7 @@ export const VALID_KOMA_PURPOSE_BADGES = new Set<KomaPurposeBadge>([
 
 export interface RemoteUpdateEventInfo {
   table?: string;
+  eventType?: string;
   senderId?: string;
   roomId?: string;
 }

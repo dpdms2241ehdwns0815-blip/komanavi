@@ -67,7 +67,7 @@ export function TimetableImportReviewSection({
                   {travelConflicts.length > 0 && (
                     <div className="rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface)] border-0 px-3.5 py-2.5 text-[12px] font-semibold text-[var(--kn-status-warning)] flex items-center gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-warning)] shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 break-words">キャンパス間の移動時間に注意（例: {travelConflicts[0].fromCampus} → {travelConflicts[0].toCampus}）</span>
+                      <span className="min-w-0 break-words">キャンパス間移動に注意（{travelConflicts[0].fromCampus} → {travelConflicts[0].toCampus}）</span>
                     </div>
                   )}
                   {/* Summary Status Header */}
@@ -140,7 +140,7 @@ export function TimetableImportReviewSection({
                     const showEditForm =
                       editingItemId === it.id;
                     const actionChipBase =
-                      'min-h-[36px] min-w-[36px] rounded-[var(--kn-radius-xs)] px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 border-0 transition-colors kn-press smooth-tap';
+                      'rounded-[var(--kn-radius-xs)] px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 border-0 transition-colors kn-press smooth-tap';
                     const actionChipIdle =
                       'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]';
                     const actionChipActive = 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]';
@@ -348,7 +348,7 @@ export function TimetableImportReviewSection({
                                     onClose();
                                     onOpenCourseSearch(inlineSearchQuery || it.editedName);
                                   }}
-                                  className="min-h-[36px] min-w-[36px] px-1.5 text-[12px] font-semibold text-[var(--kn-link)] hover:underline shrink-0 whitespace-nowrap kn-press"
+                                  className="text-[11px] font-semibold text-[var(--kn-link)] hover:underline shrink-0 whitespace-nowrap kn-press"
                                 >
                                   詳細検索
                                 </button>
@@ -356,7 +356,7 @@ export function TimetableImportReviewSection({
                             </div>
                             {inlineSearchResults.length === 0 ? (
                               <div className="text-[12px] text-[var(--kn-text-secondary)] px-1 py-1">
-                                一致するシラバスがありません。下の編集欄でそのまま登録できます。
+                                一致するシラバスがありません
                               </div>
                             ) : (
                               <div

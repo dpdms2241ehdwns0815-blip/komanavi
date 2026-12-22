@@ -139,6 +139,13 @@ export function useAccountSessionBootstrap(args: Params) {
     setSemesterArchives,
     setNickname,
     setPlans,
+    entryBootEvaluatedRef,
+    isGuestRef,
+    setGuestAdmissionYear,
+    setGuestEntryPopup,
+    setIsGuest,
+    setOnboarded,
+    suppressEntryPopupOnLogoutRef,
   ]);
 
   // Commercial-app local-first chat persistence: hydrate deep IndexedDB chat history

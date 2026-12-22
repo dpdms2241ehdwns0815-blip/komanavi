@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getChatMediaCachedUrlSync, getChatMediaSignedUrl } from '@/lib/chatMediaService';
-import { isPrivateChatMediaExpired } from '@/lib/media/mediaUploadClient';
+import {
+  invalidatePrivateChatMediaUrl,
+  isPrivateChatMediaExpired,
+} from '@/lib/media/mediaUploadClient';
 
 export function isDirectPlayableMediaUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -42,6 +45,13 @@ export function useResolvedChatMediaState(
   const retryRef = useCallback((ref: string) => {
     if (!ref) return;
     failedAtRef.current.delete(ref);
+    invalidatePrivateChatMediaUrl(ref);
+    setResolvedMap((prev) => {
+      if (!prev[ref]) return prev;
+      const next = { ...prev };
+      delete next[ref];
+      return next;
+    });
     setFailedMap((prev) => {
       if (!prev[ref]) return prev;
       const next = { ...prev };
@@ -84,9 +94,12 @@ export function useResolvedChatMediaState(
 
   const pendingRefs = useMemo(() => {
     const unique = new Set<string>();
-    for (const ref of stableRefs) {
+    // Prioritize newest messages first (tail of chronological list sits in the visible viewport).
+    for (let i = stableRefs.length - 1; i >= 0; i -= 1) {
+      const ref = stableRefs[i];
       if (!ref || isDirectPlayableMediaUrl(ref)) continue;
       if (mergedMap[ref]) continue;
+      if (isPrivateChatMediaExpired(ref)) continue;
       unique.add(ref);
     }
     return Array.from(unique);
@@ -95,15 +108,17 @@ export function useResolvedChatMediaState(
   useEffect(() => {
     const now = Date.now();
     const toFetch = pendingRefs.filter((ref) => {
-      if (inFlightRef.current.has(ref)) return false;
+      if (inFlightRef.current.has(ref) || expiredMap[ref]) return false;
       const failedAt = failedAtRef.current.get(ref);
-      return !(failedAt && now - failedAt < 15_000);
+      return !(failedAt && now - failedAt < 30_000);
     });
     if (toFetch.length === 0) return;
 
+    const activeTimers: number[] = [];
     toFetch.forEach((ref) => {
       inFlightRef.current.add(ref);
       let settled = false;
+      let lastReportedPct = 0;
       // Delay revealing the spinner briefly so fast IndexedDB disk hits (~2-20ms) paint silently with 0 flash.
       const spinnerTimer =
         typeof window !== 'undefined'
@@ -111,14 +126,17 @@ export function useResolvedChatMediaState(
               if (!settled && mountedRef.current) {
                 setProgressMap((prev) => (prev[ref] !== undefined ? prev : { ...prev, [ref]: 5 }));
               }
-            }, 90)
+            }, 120)
           : null;
+      if (spinnerTimer !== null) activeTimers.push(spinnerTimer);
       void getChatMediaSignedUrl(ref, {
         preferThumb,
         userId,
         onProgress: (pct) => {
           if (!mountedRef.current) return;
           const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+          if (clamped < 100 && clamped - lastReportedPct < 10) return;
+          lastReportedPct = clamped;
           setProgressMap((prev) => ((prev[ref] ?? 0) >= clamped ? prev : { ...prev, [ref]: clamped }));
         },
       })
@@ -160,7 +178,13 @@ export function useResolvedChatMediaState(
           inFlightRef.current.delete(ref);
         });
     });
-  }, [pendingRefs, preferThumb, userId, retryTick]);
+
+    return () => {
+      for (const timerId of activeTimers) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [pendingRefs, preferThumb, userId, retryTick, expiredMap]);
 
   return { resolvedMap: mergedMap, progressMap, failedMap, expiredMap, retryRef };
 }

@@ -1,10 +1,17 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import type { ComponentProps, Dispatch, HTMLAttributes, RefObject, SetStateAction } from 'react';
+import { useEffect, type ComponentProps, type Dispatch, type HTMLAttributes, type RefObject, type SetStateAction } from 'react';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass, useExpandableSheet } from '@/lib/useSwipeToClose';
 import { AppIcon } from '@/components/AppIcon';
+import { UnderlayRevealLayout } from '@/components/ui/UnderlayRevealLayout';
+import { useUnderlayReveal } from '@/hooks/useUnderlayReveal';
+import { getActiveOverlayCount } from '@/lib/overlayNavigation';
+import {
+  DEFAULT_UNDERLAY_DEBOUNCE_MS,
+  buildRoutineCompletedUnderlaySuggestion,
+} from '@/lib/underlayReveal';
 import { courseSlotsOverlap, formatCoursePeriodLabel, getCourseSpanPeriods } from '@/lib/timetableSpan';
 import { cleanRoomLabel } from '@/lib/cleanRoomLabel';
 import { buildGoogleCalendarCourseUrl } from '@/lib/native';
@@ -32,6 +39,10 @@ const MyAiTutorPanel = dynamic(
 export interface CourseDetailOverlayProps {
   values: {
     activeCourse: TimetableCourse | null;
+    activePlanTasks: CourseTaskItem[];
+    allReviewsOpen: boolean;
+    apiKeyRequiredOpen: boolean;
+    archiveOpen: boolean;
     classHours: ReturnType<typeof getClassHours>;
     collectiveSignal: CourseExamSignalAggregate | null;
     courseCrowdSummaries: CourseCancelCrowdSummaryRow[];
@@ -55,11 +66,14 @@ export interface CourseDetailOverlayProps {
     isMasterUser: boolean;
     linkedCatalog: CourseCatalogItem | null;
     palette: string[];
+    pendingConfirm: { title: string; message: string; confirmLabel: string; danger?: boolean; onConfirm: () => void } | null;
+    profProfileName: string | null;
     props: TimetableChapterProps;
     resolvedExamQualityTier: QualityTier;
     resolvedExamTips: string[];
     resolvedTipsNotice: string;
     resolveCourseColorIdx: (course: TimetableCourse) => number;
+    reviewWriteOpen: boolean;
     routineStore: CourseRoutineStore;
     scaleSpec: { label: string; max: number; grades: { label: GradeLabel; pts: number | null }[] };
     selectDetailTab: (nextTab: 'manage' | 'ai' | 'reviews') => void;
@@ -72,6 +86,7 @@ export interface CourseDetailOverlayProps {
     setPendingConfirm: Dispatch<SetStateAction<{ title: string; message: string; confirmLabel: string; danger?: boolean; onConfirm: () => void } | null>>;
     setProfProfileName: Dispatch<SetStateAction<string | null>>;
     setReviewWriteOpen: Dispatch<SetStateAction<boolean>>;
+    setTaskOverviewOpen: Dispatch<SetStateAction<boolean>>;
     updateCourseAttendance: ComponentProps<typeof CourseRoutinePanel>['onUpdateAttendance'];
     addTask: (course: TimetableCourse, draft: NewTaskDraft) => CourseTaskItem | null;
     toggleTaskCompleted: (taskId: string) => void;
@@ -121,10 +136,59 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
     setPendingConfirm,
     setProfProfileName,
     setReviewWriteOpen,
+    setTaskOverviewOpen,
     updateCourseAttendance,
     addTask,
     toggleTaskCompleted,
   } = values;
+
+  const hasChildOverlay = Boolean(
+    !activeCourse ||
+      detailTab !== 'manage' ||
+      values.archiveOpen ||
+      values.reviewWriteOpen ||
+      values.allReviewsOpen ||
+      values.pendingConfirm ||
+      values.profProfileName ||
+      values.apiKeyRequiredOpen
+  );
+  const {
+    activeSuggestion: routineUnderlaySuggestion,
+    trigger: triggerRoutineUnderlayRaw,
+    dismiss: dismissRoutineUnderlay,
+    triggerAction: triggerRoutineUnderlayAction,
+    pauseAutoDismiss: pauseRoutineUnderlay,
+    resumeAutoDismiss: resumeRoutineUnderlay,
+  } = useUnderlayReveal({
+    tutorialActive: Boolean(props.tutorialActive),
+    hasBlockingOverlay: hasChildOverlay,
+    getHasBlockingOverlay: () => getActiveOverlayCount() > 1,
+  });
+
+  useEffect(() => {
+    dismissRoutineUnderlay();
+  }, [activeCourse?.id, detailTab, dismissRoutineUnderlay]);
+
+  const planTasks = values.activePlanTasks;
+  const triggerRoutineUnderlay = (
+    kind: 'task_completed' | 'attendance_recorded',
+    completedTaskId?: string
+  ) => {
+    const remainingIncompleteCount = planTasks.filter(
+      (t) => !t.completed && t.id !== completedTaskId
+    ).length;
+    const suggestion = buildRoutineCompletedUnderlaySuggestion({
+      kind,
+      remainingIncompleteCount,
+    });
+    triggerRoutineUnderlayRaw(
+      suggestion,
+      kind === 'attendance_recorded'
+        ? { debounceMs: DEFAULT_UNDERLAY_DEBOUNCE_MS }
+        : undefined
+    );
+  };
+
   return (
     <>
 {/* Course Detail Modal with Unified 3-Part Flex Layout & Balanced AI Tutor */}
@@ -139,14 +203,32 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
         courseSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
       }`}
     >
+      <UnderlayRevealLayout
+        suggestion={routineUnderlaySuggestion}
+        onAction={() =>
+          triggerRoutineUnderlayAction((item) => {
+            if (item.actionId === 'open_task_overview') {
+              setDetailCourseId(null);
+              setTaskOverviewOpen(true);
+            } else {
+              courseSheet.animateClose();
+            }
+          })
+        }
+        onDismiss={dismissRoutineUnderlay}
+        onInteractionStart={pauseRoutineUnderlay}
+        onInteractionEnd={resumeRoutineUnderlay}
+        useSafeAreaBottom
+        foregroundClassName="bg-[var(--kn-surface-elevated)]"
+      >
       {/* Fixed Top Header (shrink-0) */}
       <div
         ref={courseSheet.headerDragZoneRef}
         {...courseSheet.headerHandlers}
-        className="shrink-0 px-4 pt-2 pb-3 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] cursor-grab active:cursor-grabbing select-none"
+        className="shrink-0 px-4 pt-1 pb-1.5 border-b border-[var(--kn-border-subtle)] bg-[var(--kn-surface-elevated)] cursor-grab active:cursor-grabbing select-none"
       >
         <SheetGrabberBar grabberProps={courseSheet.grabberProps} isFullscreen={courseSheet.isFullscreen} />
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <span
               className={`inline-block font-num px-2.5 py-0.5 kn-tag whitespace-nowrap shrink-0 ${
@@ -155,82 +237,18 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
             >
               {['月', '火', '水', '木', '金', '土'][activeCourse.day] ?? '月'}曜 {formatCoursePeriodLabel(activeCourse)} · {activeCourse.credits}単位
             </span>
-            <h3 className="kn-title mt-1.5 [overflow-wrap:anywhere]">{activeCourse.name}</h3>
-            <div className="text-[12px] text-[var(--kn-text-secondary)] mt-1 flex items-center gap-1.5 flex-wrap">
-              <span className="max-w-full [overflow-wrap:anywhere]">{cleanRoomLabel(activeCourse.room) || '教室未定'} ·</span>
-              <button
-                type="button"
-                onClick={() => setProfProfileName(activeCourse.prof)}
-                className="min-h-[44px] min-w-[44px] max-w-full text-left [overflow-wrap:anywhere] font-semibold text-[var(--kn-text-primary)] hover:opacity-75 kn-press"
-              >
-                {activeCourse.prof} ›
-              </button>
-              <div className="inline-flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-[var(--kn-radius-sm)] shrink-0">
-                {([
-                  { id: 'normal', label: '通常' },
-                  { id: 'cancelled', label: '休講' },
-                  { id: 'makeup', label: '補講' },
-                ] as const).map((st) => {
-                  const isActiveStatus = (activeCourse.status ?? 'normal') === st.id;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => props.onUpdateCourse(activeCourse.id, { status: st.id })}
-                      className={`min-h-[44px] min-w-[44px] px-2 py-0.5 kn-control text-[11px] font-semibold whitespace-nowrap transition-colors kn-press ${
-                        isActiveStatus
-                          ? st.id === 'cancelled'
-                            ? 'crayon-pink-badge'
-                            : st.id === 'makeup'
-                              ? 'crayon-blue-badge'
-                              : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const span = getCourseSpanPeriods(activeCourse);
-                  const startT = classHours?.[activeCourse.period - 1]?.[0];
-                  const endT = classHours?.[activeCourse.period + span - 2]?.[1] ?? classHours?.[activeCourse.period - 1]?.[1];
-                  const calRange: readonly [string, string] | undefined = startT && endT ? [startT, endT] : classHours?.[activeCourse.period - 1];
-                  const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse, calRange);
-                  window.open(url, '_blank', 'noopener,noreferrer');
-                }}
-                className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
-              >
-                <AppIcon name="calendar" className="w-3 h-3" />
-                <span>カレンダー追加 ↗</span>
-              </button>
-              {(activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl) && (
-                <a
-                  href={activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="min-h-[44px] min-w-[44px] px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
-                >
-                  <AppIcon name="book" className="w-3 h-3" />
-                  <span>公式シラバス ↗</span>
-                </a>
-              )}
-            </div>
+            <h3 className="kn-title mt-0.5 [overflow-wrap:anywhere]">{activeCourse.name}</h3>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setArchiveOpen(true)}
-              className="min-h-[44px] min-w-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 transition-colors kn-press"
+              className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 transition-colors kn-press"
             >
               まとめ
             </button>
             <button
+              type="button"
               onClick={courseSheet.animateClose}
               aria-label="閉じる"
               className="w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center shrink-0 transition-colors kn-press"
@@ -239,7 +257,76 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
             </button>
           </div>
         </div>
-        <div className="mt-3">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-[var(--kn-text-secondary)]">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1">
+            <span className="max-w-full [overflow-wrap:anywhere]">{cleanRoomLabel(activeCourse.room) || '教室未定'} ·</span>
+            <button
+              type="button"
+              onClick={() => setProfProfileName(activeCourse.prof)}
+              className="min-h-7 min-w-[44px] max-w-full text-left [overflow-wrap:anywhere] font-semibold text-[var(--kn-text-primary)] hover:opacity-75 kn-press"
+            >
+              {activeCourse.prof} ›
+            </button>
+          </div>
+          <div className="inline-flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-[var(--kn-radius-sm)] shrink-0">
+            {([
+              { id: 'normal', label: '通常' },
+              { id: 'cancelled', label: '休講' },
+              { id: 'makeup', label: '補講' },
+            ] as const).map((st) => {
+              const isActiveStatus = (activeCourse.status ?? 'normal') === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => props.onUpdateCourse(activeCourse.id, { status: st.id })}
+                  className={`px-2 py-0.5 kn-control text-[11px] font-semibold whitespace-nowrap transition-colors kn-press ${
+                    isActiveStatus
+                      ? st.id === 'cancelled'
+                        ? 'crayon-pink-badge'
+                        : st.id === 'makeup'
+                          ? 'crayon-blue-badge'
+                          : 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
+                      : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="mt-0.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const span = getCourseSpanPeriods(activeCourse);
+              const startT = classHours?.[activeCourse.period - 1]?.[0];
+              const endT = classHours?.[activeCourse.period + span - 2]?.[1] ?? classHours?.[activeCourse.period - 1]?.[1];
+              const calRange: readonly [string, string] | undefined = startT && endT ? [startT, endT] : classHours?.[activeCourse.period - 1];
+              const url = buildGoogleCalendarCourseUrl(props.uni, activeCourse, calRange);
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }}
+            className="px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
+          >
+            <AppIcon name="calendar" className="w-3 h-3" />
+            <span>カレンダー追加 ↗</span>
+          </button>
+          {(activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl) && (
+            <a
+              href={activeCourse.syllabusUrl || linkedCatalog?.syllabusUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="px-2.5 py-0.5 kn-control text-[11px] font-semibold bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors kn-press"
+            >
+              <AppIcon name="book" className="w-3 h-3" />
+              <span>公式シラバス ↗</span>
+            </a>
+          )}
+        </div>
+        <div className="mt-1.5">
           <SegmentedTabs
             value={detailTab}
             onChange={selectDetailTab}
@@ -280,6 +367,8 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
             onAddTask={addTask}
             onToggleTask={toggleTaskCompleted}
             onDeleteTask={deleteTask}
+            onAttendanceRecorded={() => triggerRoutineUnderlay('attendance_recorded')}
+            onTaskCompleted={(taskId) => triggerRoutineUnderlay('task_completed', taskId)}
             onToast={props.onToast}
           />
 
@@ -304,11 +393,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                 return sameSlot || sameTitle;
               });
               if (matchedCrowd.length === 0) {
-                return (
-                  <p className="text-[11px] text-[var(--kn-text-muted)] leading-relaxed">
-                    まだ報告はありません
-                  </p>
-                );
+                return null;
               }
               return (
                 <div className="space-y-1.5">
@@ -345,7 +430,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
               value={crowdReportDetail}
               onChange={(e) => setCrowdReportDetail(e.target.value)}
               maxLength={80}
-              placeholder="補足メモ（任意：変更後の教室名や掲示場所など）"
+              placeholder="補足メモ"
               className="w-full h-[44px] px-3 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)]"
             />
             <div className="grid grid-cols-3 gap-1.5">
@@ -361,7 +446,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   type="button"
                   disabled={crowdReportSubmitting}
                   onClick={() => void handleSubmitCourseCrowdReport(item.type)}
-                  className="min-w-[44px] h-[44px] px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] kn-press disabled:opacity-50"
+                  className="h-9 px-2 rounded-xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[11px] font-bold text-[var(--kn-text-primary)] kn-press disabled:opacity-50"
                 >
                   {item.label}
                 </button>
@@ -380,7 +465,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     key={t.id}
                     type="button"
                     onClick={() => setGradeTab(t.id)}
-                    className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
+                    className={`px-2.5 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                       gradeTab === t.id
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -446,7 +531,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   <button
                     type="button"
                     onClick={() => props.onUpdateCourse(activeCourse.id, { actualGrade: undefined })}
-                    className="min-h-[44px] min-w-[44px] text-[var(--kn-text-primary)] font-semibold underline shrink-0"
+                    className="text-[var(--kn-text-primary)] font-semibold underline shrink-0"
                   >
                     確定を解除
                   </button>
@@ -501,7 +586,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       onClick={() => {
                         props.onUpdateCourse(activeCourse.id, { spanPeriods: spanOpt });
                       }}
-                      className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors kn-press disabled:opacity-40 ${
+                      className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold transition-colors kn-press disabled:opacity-40 ${
                         currentSpan === spanOpt
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -545,7 +630,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     props.onUpdateCourse(activeCourse.id, { colorLocked: true });
                   }
                 }}
-                className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline shrink-0"
+                className="text-[11px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] underline shrink-0"
               >
                 {activeCourse.colorLocked ? '自動に戻す' : '色を固定'}
               </button>
@@ -556,7 +641,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                   key={index}
                   onClick={() => props.onUpdateCourse(activeCourse.id, { colorIdx: index, colorLocked: true })}
                   aria-label={`カラー ${index + 1}`}
-                  className={`min-w-[44px] h-[44px] ${color} kn-control border kn-press ${
+                  className={`h-7 ${color} kn-control border kn-press ${
                     resolveCourseColorIdx(activeCourse) === index
                       ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                       : 'border-[var(--kn-border-subtle)]'
@@ -612,7 +697,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     type="button"
                     disabled={examTipsRefreshing}
                     onClick={() => void handleRefreshLinkedExamTips(true)}
-                    className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white disabled:opacity-50 whitespace-nowrap shrink-0 kn-press"
+                    className="px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white disabled:opacity-50 whitespace-nowrap shrink-0 kn-press"
                   >
                     {examTipsRefreshing ? '分析中...' : '↻ 再分析'}
                   </button>
@@ -625,7 +710,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       setDetailCourseId(null);
                       props.onOpenLegalReport?.(tgt);
                     }}
-                    className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-white/85 hover:text-white underline whitespace-nowrap shrink-0"
+                    className="text-[11px] font-semibold text-white/85 hover:text-white underline whitespace-nowrap shrink-0"
                   >
                     申告
                   </button>
@@ -645,7 +730,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       <button
                         type="button"
                         onClick={props.onNavigateToAiSettings}
-                        className="min-h-[44px] min-w-[44px] px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
+                        className="px-3 py-1 rounded-[var(--kn-radius-xs)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
                       >
                         AI設定を開く →
                       </button>
@@ -757,7 +842,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                 type="button"
                 data-tutorial-target="tutorial-prof-profile-btn"
                 onClick={() => setProfProfileName(activeCourse.prof)}
-                className="min-h-[44px] min-w-[44px] px-3 py-1 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0 kn-press"
+                className="px-3 py-1 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0 kn-press"
               >
                 教授プロフィール ›
               </button>
@@ -800,7 +885,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                       }
                       setAllReviewsOpen(true);
                     }}
-                    className="min-h-[44px] min-w-[44px] font-num text-[11px] font-bold text-[var(--kn-text-primary)] underline kn-press"
+                    className="font-num text-[11px] font-bold text-[var(--kn-text-primary)] underline kn-press"
                   >
                     全{linkedCatalog.userReviews.length}件 ›
                   </button>
@@ -823,7 +908,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     }
                     setReviewWriteOpen(true);
                   }}
-                  className="min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
+                  className="px-2.5 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold kn-press"
                 >
                   レビューを投稿
                 </button>
@@ -879,7 +964,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                                 },
                               })
                             }
-                            className="min-h-[44px] min-w-[44px] text-[var(--kn-status-danger)] font-bold underline"
+                            className="text-[var(--kn-status-danger)] font-bold underline"
                           >
                             削除
                           </button>
@@ -930,7 +1015,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
                     }
                     setReviewWriteOpen(true);
                   }}
-                  className="min-h-[44px] min-w-[44px] px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold kn-press"
+                  className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold kn-press"
                 >
                   最初のレビューを投稿する
                 </button>
@@ -941,6 +1026,7 @@ export function CourseDetailOverlay({ values }: CourseDetailOverlayProps) {
       )}
       </div>
       </div>
+      </UnderlayRevealLayout>
     </div>
   </div>
   </ModalPortal>

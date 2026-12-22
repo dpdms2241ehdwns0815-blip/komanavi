@@ -151,6 +151,11 @@ export function TelegramAttachSheetModal({
     cameraReady,
     deviceGalleryPhotos,
     loadingGallery,
+    loadingMoreGallery,
+    hasMoreGallery,
+    totalGalleryCount,
+    partialGalleryAccess,
+    loadMoreGalleryPhotos,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
     pauseCameraPreview,
@@ -601,7 +606,10 @@ export function TelegramAttachSheetModal({
 
   return (
     <ModalPortal>
-      <div ref={sheet.overlayRef} className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')}>
+      <div
+        ref={sheet.overlayRef}
+        className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')}
+      >
         <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
         <div
           ref={sheet.sheetRef}
@@ -610,9 +618,7 @@ export function TelegramAttachSheetModal({
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
-            `kn-attach-size rounded-t-[24px] ${
-              openTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
-            }`
+            'kn-attach-size rounded-t-[24px]'
           )} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
@@ -641,6 +647,11 @@ export function TelegramAttachSheetModal({
                 stagedPhotos={stagedPhotos}
                 deviceGalleryPhotos={deviceGalleryPhotos}
                 loadingGallery={loadingGallery}
+                loadingMoreGallery={loadingMoreGallery}
+                hasMoreGallery={hasMoreGallery}
+                totalGalleryCount={totalGalleryCount}
+                partialGalleryAccess={partialGalleryAccess}
+                onLoadMoreGallery={() => void loadMoreGalleryPhotos()}
                 permissionRequired={galleryPermissionRequired}
                 cameraReady={cameraReady}
                 bindVideo={bindVideo}
@@ -794,6 +805,7 @@ export function TelegramAttachSheetModal({
                 setPin={setPickedPin}
                 setLabel={setPickedPinLabel}
                 isFullscreen={sheet.isFullscreen}
+                hasBottomDock
                 send={() => {
                   const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
                   onSendAttachment({ text, mediaType: 'text' });

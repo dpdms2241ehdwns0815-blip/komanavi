@@ -12,6 +12,7 @@
  * 4) React in-memory authenticated state (via `onResetState`)
  */
 
+import { clearAllBusDepartureReminders } from '@/lib/busDepartureReminders';
 import { clearChatDeviceAnchor } from '@/lib/chatReinstallPolicy';
 import { clearChatMediaSignedUrlCache } from '@/lib/chatMediaService';
 import { clearDeviceIndexedDbCaches, clearPersistedState } from '@/lib/komanaviService';
@@ -79,6 +80,7 @@ export async function runAccountExitCleanup(
 
   // 3) Async IndexedDB & Android home widget snapshot cleanup (safe no-op on Web)
   await Promise.allSettled([
+    clearAllBusDepartureReminders(),
     clearLocalChatStore(),
     deps.clearDeviceIndexedDbCaches(),
     deps.clearTimetableWidgetSnapshot(),

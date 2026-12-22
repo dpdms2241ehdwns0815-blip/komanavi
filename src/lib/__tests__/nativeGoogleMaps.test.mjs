@@ -11,9 +11,14 @@ import {
   canUseNativeGoogleMaps,
   clearNativeMapSnapshotsForTests,
   clearNativeMapTransparencyForTests,
+  computeAllowedPanRadiusMeters,
+  computeCampusFitZoom,
+  computeNormalizedChapterMapRect,
   getCachedNativeMapSnapshot,
   getNativeMapChapterSliding,
   getNativeMapTransparencyState,
+  hasRectChangedSignificantly,
+  isNativeMapModalActive,
   isRectSettledOnScreen,
   isValidGoogleMapsApiKey,
   releaseNativeMapTransparency,
@@ -21,6 +26,7 @@ import {
   setCachedNativeMapSnapshot,
   setNativeMapChapterSliding,
   subscribeNativeMapChapterSliding,
+  subscribeNativeMapModalActive,
   waitForNativeChapterSlideIdle,
 } from '../nativeGoogleMaps.ts';
 import { clampCoordinateToRadius, computeRadiusBoundingBox, distanceMetersBetween } from '../geo.ts';
@@ -322,8 +328,20 @@ test('CampusMapAdapter enforces native minZoom and radius clamping and MapChapte
   assert.ok(adapterSrc.includes('maxBoundsViscosity: isFreeZoom ? 0 : 1.0'));
   assert.ok(adapterSrc.includes('bounceAtZoomLimits: !isFreeZoom'));
   assert.ok(adapterSrc.includes('inertia: true'));
-  assert.ok(adapterSrc.includes('Math.max(11, fitZoom - 0.35)'));
+  assert.ok(adapterSrc.includes('Math.max(12, fitZoom - ELASTIC_MIN_ZOOM_GIVE)'));
+  assert.ok(adapterSrc.includes('computeAllowedPanRadiusMeters'));
   assert.ok(adapterSrc.includes('pickerLabel'));
+
+  // Tight framing & zoom-aware dynamic pan clamping math
+  const fit500 = computeCampusFitZoom(35.0324, 500, 360, 560);
+  const fit1000 = computeCampusFitZoom(35.0324, 1000, 360, 560);
+  assert.ok(fit500 > fit1000 && fit500 >= 15.2 && fit1000 >= 14.2);
+  assert.equal(computeAllowedPanRadiusMeters(1000, fit1000, fit1000), 0);
+  assert.equal(computeAllowedPanRadiusMeters(1000, fit1000 - 0.1, fit1000), 0);
+  const panAtPlus1 = computeAllowedPanRadiusMeters(1000, fit1000 + 1, fit1000);
+  const panAtPlus3 = computeAllowedPanRadiusMeters(1000, fit1000 + 3, fit1000);
+  assert.ok(panAtPlus1 > 400 && panAtPlus1 < 550);
+  assert.ok(panAtPlus3 > 750 && panAtPlus3 <= 820);
 
   assert.ok(mapChapterSrc.includes('prefetchCampusBuildings'));
   assert.ok(mapChapterSrc.includes('findCachedCampusBuildingAt'));
@@ -655,16 +673,30 @@ test('native Android snapshot bridge, proguard keep rules, swipe hook, and Campu
     'utf8'
   ) + fs.readFileSync(path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'), 'utf8');
 
-  // Android native plugin exposes visibility toggle, loaded callback, and compressed snapshot capture
+  // Android native plugin exposes visibility toggle, warm pause/resume, instant spring-back, snappy zoom, and snapshot capture
   assert.ok(boundsPluginSrc.includes('public void setMapVisible(PluginCall call)'));
   assert.ok(boundsPluginSrc.includes('public void waitForMapLoaded(PluginCall call)'));
   assert.ok(boundsPluginSrc.includes('public void captureSnapshot(PluginCall call)'));
+  assert.ok(boundsPluginSrc.includes('public void zoomBySnappy(PluginCall call)'));
+  assert.ok(boundsPluginSrc.includes('public static void onGestureReleased('));
+  assert.ok(boundsPluginSrc.includes('setTiltGesturesEnabled(false)'));
+  assert.ok(boundsPluginSrc.includes('setRotateGesturesEnabled(false)'));
   assert.ok(boundsPluginSrc.includes('googleMap.snapshot('));
   assert.ok(boundsPluginSrc.includes('setOnMapLoadedCallback'));
 
-  // Touch guard skips hidden native map views
+  // MainActivity pre-warms Google Maps LATEST renderer on app start
+  const mainActivitySrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/MainActivity.java'),
+    'utf8'
+  );
+  assert.ok(mainActivitySrc.includes('MapsInitializer.initialize('));
+  assert.ok(mainActivitySrc.includes('MapsInitializer.Renderer.LATEST'));
+
+  // Touch guard skips hidden native map views and triggers instant native spring-back on ACTION_UP
   assert.ok(touchGuardSrc.includes('container.getVisibility() != View.VISIBLE'));
   assert.ok(touchGuardSrc.includes('targetMapView.isShown()'));
+  assert.ok(touchGuardSrc.includes('NativeMapBoundsPlugin.onGestureReleased('));
+  assert.ok(touchGuardSrc.includes('NativeMapBoundsPlugin.onGestureStarted('));
 
   // ProGuard keeps GoogleMap snapshot & map-loaded callback interfaces
   assert.ok(proguardSrc.includes('GoogleMap$SnapshotReadyCallback'));
@@ -674,9 +706,204 @@ test('native Android snapshot bridge, proguard keep rules, swipe hook, and Campu
   assert.ok(swipeHookSrc.includes('setNativeMapChapterSliding'));
   assert.ok(swipeHookSrc.includes('beginChapterSlide('));
   assert.ok(adapterSrc.includes('subscribeNativeMapChapterSliding'));
+  assert.ok(adapterSrc.includes('subscribeNativeMapModalActive'));
   assert.ok(adapterSrc.includes('waitForNativeChapterSlideIdle'));
   assert.ok(adapterSrc.includes('waitForNativeMapLoaded'));
   assert.ok(adapterSrc.includes('setNativeMapVisible'));
   assert.ok(adapterSrc.includes('captureNativeMapSnapshot'));
   assert.ok(adapterSrc.includes('showSnapshotCover'));
+});
+
+test('chat attachments keep a clipped map while standalone meetup modals support native transparency', () => {
+  clearNativeMapTransparencyForTests();
+  const modalEvents = [];
+  const unsubscribe = subscribeNativeMapModalActive((active) => modalEvents.push(active));
+  try {
+    assert.equal(isNativeMapModalActive(), false);
+    acquireNativeMapTransparency('chapter_1', 'chapter');
+    assert.equal(isNativeMapModalActive(), false);
+    assert.deepEqual(modalEvents, []);
+
+    acquireNativeMapTransparency('chat_modal_1', 'modal');
+    assert.equal(isNativeMapModalActive(), true);
+    assert.deepEqual(modalEvents, [true]);
+
+    releaseNativeMapTransparency('chat_modal_1');
+    assert.equal(isNativeMapModalActive(), false);
+    assert.deepEqual(modalEvents, [true, false]);
+  } finally {
+    unsubscribe();
+    clearNativeMapTransparencyForTests();
+  }
+
+  const locationPickerSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/chat/ChatLocationPicker.tsx'),
+    'utf8'
+  );
+  const chatOverlaysSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/chat/ChatThreadOverlays.tsx'),
+    'utf8'
+  );
+  const tgAttachSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/chat/TelegramAttachSheetModal.tsx'),
+    'utf8'
+  );
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  const touchGuardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapTouchGuard.java'),
+    'utf8'
+  );
+
+  // ChatLocationPicker keeps mapSeedCenterRef stable across GPS resolve, sizes map with absolute inset-0, and reports engine
+  assert.ok(locationPickerSrc.includes('mapSeedCenterRef'));
+  assert.ok(locationPickerSrc.includes('onEngineChange={handleEngineChange}'));
+  assert.ok(locationPickerSrc.includes('className="absolute inset-0"'));
+  assert.ok(locationPickerSrc.includes("isNativeMap ? '!bg-transparent' : ''"));
+
+  assert.ok(locationPickerSrc.includes("hasBottomDock ? 'osm' : resolveConfiguredMapProvider()"));
+  assert.ok(locationPickerSrc.includes('provider={provider}'));
+  assert.ok(!chatOverlaysSrc.includes('isNativeLocationAttach'));
+  assert.ok(!tgAttachSrc.includes('isNativeLocationAttach'));
+  assert.ok(chatOverlaysSrc.includes('isNativeMapPicker'));
+  assert.ok(chatOverlaysSrc.includes('isNativeMeetupViewer'));
+  assert.ok(tgAttachSrc.includes("getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')"));
+
+  // globals.css makes .kn-location transparent in native modal mode and layers map tools/results above Leaflet panes
+  assert.ok(cssSrc.includes('html.kn-native-map-active[data-native-map-mode="modal"] .kn-location'));
+  assert.ok(cssSrc.includes('.kn-map-tools { position:absolute; right:10px; top:10px; z-index:410;'));
+  assert.ok(cssSrc.includes('.kn-map-results { position:absolute; inset:0 0 auto; z-index:425;'));
+
+  // NativeMapTouchGuard permits touches on <capacitor-google-map> inside [data-native-map-modal="true"] modals
+  assert.ok(touchGuardSrc.includes('data-native-map-modal=\\"true\\"'));
+});
+
+test('map FPS optimizations and full-bleed floating chrome stay intact across native and Leaflet maps', () => {
+  const touchGuardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapTouchGuard.java'),
+    'utf8'
+  );
+  const nativeSurfaceSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'),
+    'utf8'
+  );
+  const leafletSurfaceSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/LeafletMapSurface.tsx'),
+    'utf8'
+  );
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+  const mapCanvasSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/MapCanvas.tsx'),
+    'utf8'
+  );
+  const mapChapterViewSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/MapChapterView.tsx'),
+    'utf8'
+  );
+
+  // NativeMapTouchGuard caches reflection handles and gesture bounds so 60-120Hz ACTION_MOVE avoids reflection stalls
+  assert.ok(touchGuardSrc.includes('cachedGetMapBoundsMethod'));
+  assert.ok(touchGuardSrc.includes('lockedMapBounds'));
+  assert.ok(touchGuardSrc.includes('isLockedMapStillInteractive'));
+
+  // NativeGoogleMapSurface throttles GPU snapshot capture and never captures on every onCameraIdle
+  assert.ok(nativeSurfaceSrc.includes('lastSnapshotMetaRef'));
+  assert.ok(nativeSurfaceSrc.includes('18_000'));
+  assert.ok(nativeSurfaceSrc.includes('nativeGestureActiveRef.current'));
+  assert.ok(
+    !nativeSurfaceSrc.includes('scheduleSnapshotCapture(180)'),
+    'onCameraIdle must not trigger per-pan glReadPixels snapshot stalls'
+  );
+
+  // Leaflet batches tile requests until panning settles and avoids per-tile CSS filters.
+  assert.ok(leafletSurfaceSrc.includes('preferCanvas: true'));
+  assert.ok(leafletSurfaceSrc.includes('keepBuffer: 2'));
+  assert.ok(leafletSurfaceSrc.includes('updateWhenIdle: true'));
+  assert.ok(!cssSrc.includes('.komanavi-leaflet .leaflet-tile-pane {\n  filter:'));
+  assert.ok(cssSrc.includes('html.kn-native-map-active .komanavi-marquee-loop'));
+
+  // Full-bleed map frame floats search + quick categories inside MapCanvas and uses single-row floating bottom docks
+  assert.ok(mapCanvasSrc.includes('top-3 inset-x-3 z-[425]'));
+  assert.ok(mapCanvasSrc.includes('rounded-full bg-white shadow-[0_4px_16px_rgba(25,31,40,0.12)]'));
+  assert.ok(mapCanvasSrc.includes('handleSelectQuickCategory'));
+  assert.ok(mapChapterViewSrc.includes('handleSelectQuickCategory,'));
+});
+
+test('Google Maps startup pre-warm, 0ms touch fast-path, camera-move detach, and overdraw guards are wired', () => {
+  // Off-screen pre-warm rect (Map chapter at 3 * 360 = 1080) normalizes cleanly to x=0
+  assert.deepEqual(
+    computeNormalizedChapterMapRect(
+      { left: 1080, top: 96, right: 1440, bottom: 720, width: 360, height: 624 },
+      360,
+      800
+    ),
+    { left: 0, top: 96, width: 360, height: 624 }
+  );
+  // Already settled on-screen rect keeps exact coordinates
+  assert.deepEqual(
+    computeNormalizedChapterMapRect(
+      { left: 0, top: 96, right: 360, bottom: 720, width: 360, height: 624 },
+      360,
+      800
+    ),
+    { left: 0, top: 96, width: 360, height: 624 }
+  );
+  // Collapsed rect returns null
+  assert.equal(
+    computeNormalizedChapterMapRect(
+      { left: 0, top: 96, right: 0, bottom: 96, width: 0, height: 0 },
+      360,
+      800
+    ),
+    null
+  );
+
+  // Redundant updateMapBounds guard ignores <= 2px jitter and catches real resizes
+  assert.equal(
+    hasRectChangedSignificantly(
+      { left: 0, top: 96, width: 360, height: 624 },
+      { left: 1, top: 97, width: 360, height: 623 },
+      2
+    ),
+    false
+  );
+  assert.equal(
+    hasRectChangedSignificantly(
+      { left: 0, top: 96, width: 360, height: 624 },
+      { left: 0, top: 96, width: 360, height: 590 },
+      2
+    ),
+    true
+  );
+
+  const boundsPluginSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapBoundsPlugin.java'),
+    'utf8'
+  );
+  const touchGuardSrc = fs.readFileSync(
+    path.join(repoRoot, 'android/app/src/main/java/jp/komanavi/app/NativeMapTouchGuard.java'),
+    'utf8'
+  );
+  const nativeSurfaceSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/map/NativeGoogleMapSurface.tsx'),
+    'utf8'
+  );
+  const viewportSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/HomeChapterViewport.tsx'),
+    'utf8'
+  );
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
+
+  // Android native FPS & 0ms touch fast-path
+  assert.ok(boundsPluginSrc.includes('googleMap.setOnCameraMoveListener(null);'));
+  assert.ok(boundsPluginSrc.includes('public void setObstacleRects(PluginCall call)'));
+  assert.ok(touchGuardSrc.includes('hitsAnyObstacle'));
+  assert.ok(touchGuardSrc.includes('mapObstacleRectsCss'));
+
+  // Background pre-warm, obstacle sync, bounds dedup, and inactive sibling chapter overdraw suppression
+  assert.ok(nativeSurfaceSrc.includes('CHAPTER_MAP_PREWARM_DELAY_MS'));
+  assert.ok(nativeSurfaceSrc.includes('setNativeMapObstacleRects'));
+  assert.ok(nativeSurfaceSrc.includes('hasRectChangedSignificantly'));
+  assert.ok(viewportSrc.includes('data-chapter-active={activeChapter === 3'));
+  assert.ok(cssSrc.includes('data-native-map-sliding="true"'));
+  assert.ok(cssSrc.includes('.komanavi-chapter-slide[data-chapter-active="false"]'));
 });

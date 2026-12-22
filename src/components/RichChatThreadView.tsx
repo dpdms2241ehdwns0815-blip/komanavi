@@ -85,6 +85,7 @@ export interface RichChatThreadViewProps {
   /** Ensures a real persisted room/thread UUID exists before private chat media upload. */
   onEnsureThreadId?: () => Promise<string | null>;
   onUpdateMessage?: (msgId: string, patch: Partial<UnifiedChatMessage>) => void;
+  onUnsendMessage?: (msgId: string) => void | Promise<boolean>;
   onApplyNoticeToTimetable?: (noticeText: string) => void;
   externalPartnerTyping?: boolean;
   lastOutgoingRead?: boolean;

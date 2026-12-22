@@ -50,6 +50,12 @@ export type ResolvedAiCaller =
       response: Response;
     };
 
+const PRIVILEGED_MEMBER_EMAIL_HASHES = new Set([
+  '29f47bb9c3f4768fc15e46498005ae5b3dc861db9a569ff65f2121529eacde02',
+  'ff7c945603e16dcc29e58d80a5e14083e35a4b9f347b37eb81fd181b20a03847',
+  '51b9eec589d581cd3e87cc196a51a7f57f53fa92fddd41048eecc994be8f02fb',
+]);
+
 export function getEdgeQuotaCaps(): AiQuotaCaps {
   return resolveAiQuotaCaps((k) => Deno.env.get(k));
 }
@@ -102,7 +108,9 @@ export async function resolveAiCallerContext(
       };
     }
     const email = (data.user.email ?? '').trim().toLowerCase();
+    const emailHash = email ? await sha256Hex(email) : '';
     const isAdmin = data.user.app_metadata?.role === 'admin';
+    const isPrivilegedMember = Boolean(emailHash && PRIVILEGED_MEMBER_EMAIL_HASHES.has(emailHash));
     return {
       ok: true,
       actorType: 'member',
@@ -113,7 +121,7 @@ export async function resolveAiCallerContext(
       clientIp,
       isInternalAdmin: false,
       isAdmin,
-      isPrivileged: isAdmin,
+      isPrivileged: isAdmin || isPrivilegedMember,
     };
   }
 

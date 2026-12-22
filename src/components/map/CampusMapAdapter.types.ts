@@ -30,7 +30,6 @@ export interface CampusMapAdapterProps {
   totalRadiusMeters: number;
   campusEdgeRadiusMeters: number;
   radiusMeters: MapRadiusMeters | 0;
-  locationSharing: boolean;
   pins: CampusMapPinItem[];
   activePinId: string | null;
   provider?: MapProvider;

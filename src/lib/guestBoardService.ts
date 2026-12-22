@@ -1,3 +1,4 @@
+import { normalizeOfficialBadge } from '@/lib/anonymousAuthorMask';
 import { normalizeBoardPostImages, sanitizeExternalMediaUrl } from '@/lib/boardMedia';
 import { extractCourseTagFromBody, normalizeFleaPostStatus } from '@/lib/boardPostMeta';
 import { parseFleaSpotValue } from '@/lib/fleaMeetupSpot';
@@ -61,9 +62,16 @@ export async function fetchGuestBoardList(
       const rel = formatRelativeTimeJa(createdAt);
       const commentCount = Math.max(0, Number(row.comments_count ?? 0) || 0);
       const boardName = typeof row.category === 'string' && row.category ? row.category : '何でも板';
-      const isAnon = row.is_anonymous !== false;
-      const authorNick =
-        !isAnon && typeof row.author_nickname === 'string' && row.author_nickname.trim()
+      const isOfficial = Boolean(row.is_official);
+      const officialBadge = isOfficial
+        ? (normalizeOfficialBadge(typeof row.official_badge === 'string' ? row.official_badge : null) ?? '公式ガイド')
+        : undefined;
+      const hotPinned = Boolean(row.hot_pinned);
+      const hotPinUntil = typeof row.hot_pin_until === 'string' ? row.hot_pin_until : null;
+      const isAnon = isOfficial ? false : row.is_anonymous !== false;
+      const authorNick = isOfficial
+        ? 'コマナビ'
+        : !isAnon && typeof row.author_nickname === 'string' && row.author_nickname.trim()
           ? row.author_nickname.trim()
           : '匿名';
       const rawBody =
@@ -88,8 +96,10 @@ export async function fetchGuestBoardList(
         id: String(row.id ?? ''),
         board: boardName,
         author: authorNick,
+        ...(isOfficial ? { isOfficial: true, officialBadge } : {}),
+        ...(hotPinned ? { hotPinned: true, hotPinUntil } : {}),
         anon: isAnon,
-        isMine: Boolean(row.is_mine),
+        isMine: isOfficial ? false : Boolean(row.is_mine),
         time: rel.label,
         createdAtIso: createdAt ?? undefined,
         createdMinutesAgo: rel.minutesAgo,
@@ -191,9 +201,16 @@ export async function fetchGuestPostDetail(
     const createdAt = typeof p.created_at === 'string' ? p.created_at : null;
     const rel = formatRelativeTimeJa(createdAt);
     const boardName = typeof p.category === 'string' && p.category ? p.category : '何でも板';
-    const isAnonPost = p.is_anonymous !== false;
-    const postAuthorNick =
-      !isAnonPost && typeof p.author_nickname === 'string' && p.author_nickname.trim()
+    const isOfficialPost = Boolean(p.is_official);
+    const officialBadgePost = isOfficialPost
+      ? (normalizeOfficialBadge(typeof p.official_badge === 'string' ? p.official_badge : null) ?? '公式ガイド')
+      : undefined;
+    const hotPinnedPost = Boolean(p.hot_pinned);
+    const hotPinUntilPost = typeof p.hot_pin_until === 'string' ? p.hot_pin_until : null;
+    const isAnonPost = isOfficialPost ? false : p.is_anonymous !== false;
+    const postAuthorNick = isOfficialPost
+      ? 'コマナビ'
+      : !isAnonPost && typeof p.author_nickname === 'string' && p.author_nickname.trim()
         ? p.author_nickname.trim()
         : '匿名';
 
@@ -245,8 +262,10 @@ export async function fetchGuestPostDetail(
       id: String(p.id ?? postId),
       board: boardName,
       author: postAuthorNick,
+      ...(isOfficialPost ? { isOfficial: true, officialBadge: officialBadgePost } : {}),
+      ...(hotPinnedPost ? { hotPinned: true, hotPinUntil: hotPinUntilPost } : {}),
       anon: isAnonPost,
-      isMine: Boolean(p.is_mine),
+      isMine: isOfficialPost ? false : Boolean(p.is_mine),
       time: rel.label,
       createdAtIso: createdAt ?? undefined,
       createdMinutesAgo: rel.minutesAgo,

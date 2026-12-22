@@ -54,6 +54,7 @@ import type {
 } from '@/types/komanavi';
 
 interface MessagesChapterProps {
+  isActive?: boolean;
   swipeEdges?: { left?: () => void; right?: () => void };
   toggleFilterSignal?: number;
   resetToAllSignal?: number;
@@ -100,6 +101,7 @@ interface MessagesChapterProps {
   universityId?: string;
   onBlockUser?: (userId: string, name: string) => Promise<void> | void;
   onRetryDmMessage?: (threadId: string, msg: ChatMessage) => void;
+  onUnsendDmMessage?: (threadId: string, msgId: string) => Promise<boolean>;
   readWatermarks?: Record<string, RoomReadWatermark>;
   onApplyOfficialAccount?: (payload: {
     organizationName: string;
@@ -119,16 +121,16 @@ interface MessagesChapterProps {
 }
 
 function MessagesChapterInner(props: MessagesChapterProps) {
-  const chatNowMs = useChatClockTick();
+  const chatNowMs = useChatClockTick(15_000, props.isActive !== false);
   const [threadPrefs, setThreadPrefs] = useState<DmThreadPrefs>(() => loadDmThreadPrefs(props.userId));
 
   useEffect(() => {
     setThreadPrefs(loadDmThreadPrefs(props.userId));
   }, [props.userId]);
 
-  // Pre-warm cached 320px chat thumbnails from local IndexedDB (0 network calls) while browsing the list
+  // Pre-warm cached 320px chat thumbnails from local IndexedDB (0 network calls) during idle time while viewing the list
   useEffect(() => {
-    if (props.activeThreadId || !props.userId || props.dmThreads.length === 0) return;
+    if (props.isActive === false || props.activeThreadId || !props.userId || props.dmThreads.length === 0) return;
     const refs: string[] = [];
     for (const thread of props.dmThreads.slice(0, 8)) {
       const msgs = thread.messages ?? [];
@@ -142,10 +144,31 @@ function MessagesChapterInner(props: MessagesChapterProps) {
       }
       if (refs.length >= 24) break;
     }
-    if (refs.length > 0) {
-      void prewarmPrivateChatThumbsFromDisk(refs, props.userId);
+    if (refs.length === 0) return;
+    const targetUserId = props.userId;
+    const reqIdle = (
+      window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    const cancelIdle = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    let idleId: number | null = null;
+    let fallbackTimer: number | null = null;
+    if (typeof reqIdle === 'function') {
+      idleId = reqIdle(() => {
+        void prewarmPrivateChatThumbsFromDisk(refs, targetUserId);
+      }, { timeout: 1200 });
+    } else {
+      fallbackTimer = window.setTimeout(() => {
+        void prewarmPrivateChatThumbsFromDisk(refs, targetUserId);
+      }, 250);
     }
-  }, [props.activeThreadId, props.dmThreads, props.userId]);
+    return () => {
+      if (idleId !== null && typeof cancelIdle === 'function') cancelIdle(idleId);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    };
+  }, [props.isActive, props.activeThreadId, props.dmThreads, props.userId]);
 
   const persistPrefs = (next: DmThreadPrefs) => {
     setThreadPrefs(next);
@@ -514,8 +537,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
                 メッセージは在学生限定です
               </h2>
               <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal]">
-                大学メール（<span className="font-num font-semibold">.ac.jp</span>
-                ）の認証後、同じ大学の友だちとメッセージや待ち合わせ位置を共有できます。
+                大学メール（<span className="font-num font-semibold">.ac.jp</span>）の認証後に利用できます。
               </p>
             </div>
             <button
@@ -865,7 +887,7 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             actions={actions}
             footerNote={
               menuThread.category === '公式・通知'
-                ? '大学からのお知らせは削除できません。通知をオフにできます。'
+                ? '大学からのお知らせは削除できません'
                 : undefined
             }
             onClose={() => setThreadMenuId(null)}

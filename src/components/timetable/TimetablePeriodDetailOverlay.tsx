@@ -19,6 +19,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
     addMode, addSlot, addSlotCandidates, addSlotFacultyScope, addSlotQuery, addSlotSheet,
     handlePickSyllabus,
     newColorIdx, newColorLocked, newCredits, newName, newProf, newRoom, newSpanPeriods,
+    notifyCourseAdded,
     palette, props, setAddMode, setAddSlot, setAddSlotFacultyScope, setAddSlotQuery,
     setNewColorIdx, setNewColorLocked, setNewCredits, setNewName, setNewProf, setNewRoom,
     setNewSpanPeriods, setSummaryLang, studentFaculty, summaryLang,
@@ -83,7 +84,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                 key={lang}
                 type="button"
                 onClick={() => setSummaryLang(lang)}
-                className={`min-h-[44px] min-w-[44px] px-2.5 py-1 kn-control font-num text-[11px] font-bold uppercase transition-colors ${
+                className={`px-2.5 py-1 kn-control font-num text-[11px] font-bold uppercase transition-colors ${
                   summaryLang === lang
                     ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                     : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -124,7 +125,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               <button
                 type="button"
                 onClick={() => setAddSlotFacultyScope('my_faculty')}
-                className={`min-h-[44px] min-w-[44px] px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
+                className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors smooth-tap ${
                   addSlotFacultyScope === 'my_faculty'
                     ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -135,7 +136,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
               <button
                 type="button"
                 onClick={() => setAddSlotFacultyScope('all')}
-                className={`min-h-[44px] min-w-[44px] px-3 py-1 kn-control text-[11px] font-semibold transition-colors smooth-tap ${
+                className={`px-3 py-1 kn-control text-[11px] font-semibold transition-colors smooth-tap ${
                   addSlotFacultyScope === 'all'
                     ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                     : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -162,7 +163,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     <button
                       type="button"
                       onClick={() => setAddSlotFacultyScope('all')}
-                      className="min-h-[44px] min-w-[44px] kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
+                      className="kn-btn-primary px-4 py-2 text-[12px] font-bold smooth-tap"
                     >
                       全学部の講義から探す ›
                     </button>
@@ -173,7 +174,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                       if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
                       setAddMode('manual');
                     }}
-                    className={`min-h-[44px] min-w-[44px] ${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
+                    className={`${addSlotFacultyScope === 'my_faculty' && studentFaculty ? 'px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold' : 'kn-btn-primary px-4 py-2 text-[12px] font-bold'} smooth-tap`}
                   >
                     {addSlotQuery.trim()
                       ? `「${addSlotQuery.trim()}」を手入力で追加 ›`
@@ -194,7 +195,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     if (addSlotQuery.trim()) setNewName(addSlotQuery.trim());
                     setAddMode('manual');
                   }}
-                  className="min-h-[44px] min-w-[44px] text-[12px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
+                  className="text-[12px] font-bold text-[var(--kn-text-primary)] underline shrink-0 smooth-tap"
                 >
                   手入力で1秒登録 ›
                 </button>
@@ -248,7 +249,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                         e.stopPropagation();
                         handlePickSyllabus(item);
                       }}
-                      className="min-h-[44px] min-w-[44px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
+                      className="px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 transition-colors smooth-tap"
                     >
                       追加
                     </button>
@@ -308,6 +309,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
             setNewSpanPeriods(1);
             setNewColorLocked(false);
             setAddSlot(null);
+            notifyCourseAdded?.();
           }}
           className={`flex min-w-0 flex-col gap-4 ${addSlotSheet.isFullscreen ? 'flex-1 pt-1' : ''}`}
         >
@@ -372,7 +374,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     type="button"
                     disabled={disabled}
                     onClick={() => setNewSpanPeriods(spanOpt)}
-                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
+                    className={`py-2 px-2 rounded-[var(--kn-radius-sm)] font-num text-[12px] font-bold border transition-colors smooth-tap disabled:opacity-40 ${
                       newSpanPeriods === spanOpt
                         ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] border-[var(--kn-brand)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] border-[var(--kn-border-subtle)] hover:text-[var(--kn-text-primary)]'
@@ -395,7 +397,7 @@ export function TimetablePeriodDetailOverlay({ values }: TimetablePeriodDetailOv
                     setNewColorIdx(index);
                     setNewColorLocked(true);
                   }}
-                  className={`min-h-[44px] min-w-[44px] ${color} kn-control border transition ${
+                  className={`${addSlotSheet.isFullscreen ? 'h-9' : 'h-7'} ${color} kn-control border transition ${
                     normalizeTimetableColorIdx(newColorIdx) === index
                       ? 'border-[var(--kn-border-focus)] border-[2px] scale-105'
                       : 'border-[var(--kn-border-subtle)]'

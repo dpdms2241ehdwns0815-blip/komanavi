@@ -10,9 +10,10 @@ export type { RemoteMyKomaProfile, RemoteUpdateEventInfo, RemoteWorkspaceSnapsho
 
 export async function fetchRemoteWorkspace(
   userId: string,
-  fallbackUni: UniversityName
+  fallbackUni: UniversityName,
+  overrideUni?: UniversityName | null
 ): Promise<RemoteWorkspaceSnapshot | null> {
-  return fetchWorkspaceSnapshot(userId, fallbackUni);
+  return fetchWorkspaceSnapshot(userId, fallbackUni, overrideUni);
 }
 
 export async function toggleRemoteKomaLike(
@@ -95,16 +96,19 @@ export function subscribeRemoteUpdates(
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'chat_members', filter: `user_id=eq.${safeUid}` },
-        () => onRefreshNeeded()
+        (payload) => {
+          const row = (payload?.new ?? payload?.old) as { room_id?: string } | undefined;
+          onRefreshNeeded({ table: 'chat_members', eventType: payload?.eventType, roomId: row?.room_id });
+        }
       )
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_invitations', filter: `user_id=eq.${safeUid}` },
         () => onRefreshNeeded()
       )
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
-        const row = payload?.new as { sender_id?: string; room_id?: string } | undefined;
-        onRefreshNeeded({ table: 'messages', senderId: row?.sender_id, roomId: row?.room_id });
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+        const row = (payload?.new ?? payload?.old) as { sender_id?: string; room_id?: string } | undefined;
+        onRefreshNeeded({ table: 'messages', eventType: payload?.eventType, senderId: row?.sender_id, roomId: row?.room_id });
       })
       .on(
         'postgres_changes',

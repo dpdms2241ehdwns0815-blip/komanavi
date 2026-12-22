@@ -3,11 +3,11 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { checkRealOsPermissions } from '@/lib/nativePermissions';
+import { AppPermissions, checkRealOsPermissions } from '@/lib/nativePermissions';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { logSafeError } from '@/lib/safeLogger';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
-import { isCommuteWindowJst } from '@/lib/transitFollowService';
+import { doesTransitMatchKeywordList, isCommuteWindowJst } from '@/lib/transitFollowService';
 import {
   formatCompactPushPreview,
   parsePushNavigatePayload,
@@ -42,9 +42,6 @@ export interface LiveLocationPingRow {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FirebaseRuntime = registerPlugin<{ isInitialized(): Promise<{ initialized: boolean }> }>('FirebaseRuntime');
-const AppBadgeBridge = registerPlugin<{
-  setBadgeCount?(options: { count: number }): Promise<void>;
-}>('AppPermissions');
 
 let lastSyncedNativeBadgeCount: number | null = null;
 
@@ -55,8 +52,8 @@ export async function syncNativeAppBadge(count: number): Promise<void> {
   if (lastSyncedNativeBadgeCount === clamped) return;
   lastSyncedNativeBadgeCount = clamped;
   try {
-    if (Capacitor.isPluginAvailable('AppPermissions') && typeof AppBadgeBridge.setBadgeCount === 'function') {
-      await AppBadgeBridge.setBadgeCount({ count: clamped });
+    if (Capacitor.isPluginAvailable('AppPermissions') && typeof AppPermissions.setBadgeCount === 'function') {
+      await AppPermissions.setBadgeCount({ count: clamped });
     }
     if (clamped === 0 && Capacitor.isPluginAvailable('PushNotifications')) {
       await PushNotifications.removeAllDeliveredNotifications();
@@ -272,17 +269,35 @@ function readCachedTransitFavoritesForUser(userId: string): { stations: string[]
     const scope = userId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     const raw = window.localStorage.getItem(`komanavi_transit_follow_v1_${scope}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { favoriteStations?: unknown; favoriteLines?: unknown };
+    const parsed = JSON.parse(raw) as { favoriteStations?: unknown; favoriteLines?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return null;
     const stations = Array.isArray(parsed.favoriteStations)
       ? Array.from(new Set(parsed.favoriteStations.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((s) => s.trim()))).slice(0, 30)
       : [];
     const lines = Array.isArray(parsed.favoriteLines)
       ? Array.from(new Set(parsed.favoriteLines.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((l) => l.trim()))).slice(0, 30)
       : [];
-    return stations.length > 0 || lines.length > 0 ? { stations, lines } : null;
+    return { stations, lines };
   } catch {
     return null;
   }
+}
+
+/** Ensures incoming transit delay push notifications only surface for the user's favorited stations/lines. */
+export function isFavoriteTransitPushAllowed(
+  payload: Pick<PushNavigatePayload, 'type' | 'kind' | 'lineName' | 'title' | 'body'>,
+  userId?: string | null
+): boolean {
+  const eventKind = payload.type || payload.kind;
+  if (eventKind !== 'transit_notice') return true;
+  if (!userId) return false;
+  const favs = readCachedTransitFavoritesForUser(userId);
+  const keywords = favs ? [...favs.stations, ...favs.lines] : [];
+  if (keywords.length === 0) return false;
+  if (typeof doesTransitMatchKeywordList !== 'function') return false;
+  const lineTarget = (payload.lineName || payload.title || '').trim();
+  const detailTarget = `${payload.title || ''} ${payload.body || ''}`.trim();
+  return doesTransitMatchKeywordList(lineTarget, detailTarget, keywords);
 }
 
 async function persistNativePushTokenRow(
@@ -400,8 +415,10 @@ function ensureNativePushRuntimeListeners(platform: 'ios' | 'android'): void {
     if (!isConvenienceNativePushAllowed(payload.type, conveniencePushPrefsEnabled)) {
       return;
     }
-    if (payload.type === 'transit_notice' && !isCommuteWindowJst()) {
-      return;
+    if (payload.type === 'transit_notice') {
+      if (!isCommuteWindowJst() || !isFavoriteTransitPushAllowed(payload, activePushConfig?.userId)) {
+        return;
+      }
     }
 
     const isAppHidden = typeof document !== 'undefined' && document.hidden;

@@ -336,7 +336,8 @@ export function useLiveNoticeAlerts({
   const realtimeNoticeRowIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!hydrated || !onboarded) return;
-    if (prevUniForNoticesRef.current !== uni) {
+    const uniChanged = prevUniForNoticesRef.current !== uni;
+    if (uniChanged) {
       prevUniForNoticesRef.current = uni;
       setRemoteNotices([]);
       setOfficialAccountVerified(false);
@@ -350,15 +351,19 @@ export function useLiveNoticeAlerts({
       const ensured = ensureMandatoryUniversityNoticeThread(prev, uni, officialAccountVerifiedRef.current, {
         installAnchorIso,
       });
-      if (!installAnchorIso) return ensured;
       return ensured.map((t) => {
         if (!isMandatoryUniversityNoticeThread(t)) return t;
-        const filteredMsgs = t.messages.filter(
-          (m) =>
+        const filteredMsgs = t.messages.filter((m) => {
+          if (uniChanged && m.id?.startsWith('uni_notice_') && !m.id.startsWith('uni_notice_init_')) {
+            return false;
+          }
+          if (!installAnchorIso) return true;
+          return (
             !m.id?.startsWith('uni_notice_') ||
             m.id.startsWith('uni_notice_init_') ||
             isNoticeAtOrAfterAnchor(m.createdAtIso, installAnchorIso)
-        );
+          );
+        });
         return filteredMsgs.length === t.messages.length ? t : { ...t, messages: filteredMsgs };
       });
     });
@@ -367,6 +372,40 @@ export function useLiveNoticeAlerts({
       uni,
       sinceIso: installAnchorIso,
       enableRealtime: Boolean(sessionUserId && !isGuest),
+      onUniversityNoticesLoaded: (rows) => {
+        const mapped: NoticeItem[] = rows.map((row) => {
+          const rawCat = String(row.category ?? 'university');
+          const category: NoticeItem['category'] =
+            rawCat === 'transit' || rawCat === 'university' || rawCat === 'course' || rawCat === 'circle'
+              ? rawCat
+              : 'university';
+          const important = Boolean(row.is_important);
+          const classified = classifyNoticeKindAndTag({
+            category,
+            campusCode: row.campus_code ?? null,
+            title: row.title,
+            important,
+          });
+          return {
+            id: row.id,
+            important,
+            category,
+            noticeKind: classified.noticeKind,
+            campusCode: row.campus_code ?? null,
+            expiresAtIso: row.expires_at ?? null,
+            courseId: row.course_id ?? null,
+            courseTitle: row.course_title ?? null,
+            tag: classified.tag,
+            title: row.title,
+            time: formatNoticeRelativeDate(row.published_at),
+            detail: row.body || row.title,
+            sourceUrl: row.source_url ?? null,
+            publishedAtIso: row.published_at ?? null,
+            metadata: row.metadata ?? null,
+          };
+        });
+        setRemoteNotices(mapped);
+      },
       onCancelRowsLoaded: (incomingRows, meta) => {
         if (incomingRows.length === 0) return;
         if (meta?.isRealtimeInsert) {
@@ -398,7 +437,6 @@ export function useLiveNoticeAlerts({
         }
         const publishedAtIso = notice.publishedAtIso ?? new Date().toISOString();
         setRemoteNotices((prev) => {
-          if (prev.some((x) => x.id === notice.id || x.title === notice.title)) return prev;
           const item: NoticeItem = {
             id: notice.id,
             category: 'university',
@@ -412,8 +450,16 @@ export function useLiveNoticeAlerts({
             time: formatNoticeRelativeDate(publishedAtIso),
             sourceUrl: notice.sourceUrl ?? null,
             publishedAtIso,
+            metadata: notice.metadata ?? null,
           };
-          return [item, ...prev].slice(0, 30);
+          if (classified.noticeKind === 'cafeteria') {
+            const withoutOldCaf = prev.filter(
+              (x) => x.id !== notice.id && x.noticeKind !== 'cafeteria' && x.campusCode !== 'cafeteria'
+            );
+            return [item, ...withoutOldCaf].slice(0, 40);
+          }
+          if (prev.some((x) => x.id === notice.id || x.title === notice.title)) return prev;
+          return [item, ...prev].slice(0, 40);
         });
       },
       onNoticesBatch: (incomingMsgs) => {
@@ -747,7 +793,7 @@ export function useLiveNoticeAlerts({
       const isFavoriteTransit =
         isTransitAlert &&
         watchFavKeywords.length > 0 &&
-        (n.tag.includes('★') || doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords));
+        doesTransitMatchKeywordList(n.title, n.detail, watchFavKeywords);
       if (isTransitAlert && (!isFavoriteTransit || !inCommuteHours)) {
         continue;
       }

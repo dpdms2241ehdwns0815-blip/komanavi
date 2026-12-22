@@ -1,0 +1,794 @@
+.koma-feed-timeline {
+  background: var(--kn-surface);
+  min-block-size: 100%;
+}
+
+.koma-feed-tools {
+  border-block-end: 1px solid #F2F4F6;
+  background: var(--kn-surface);
+}
+
+.koma-feed-tools-inner,
+.koma-feed-list {
+  max-inline-size: 38rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.koma-feed-tools-inner {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.koma-feed-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.koma-feed-categories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.koma-feed-category,
+.koma-feed-saved {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  color: #8B95A1;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  transition: color 150ms ease;
+}
+
+.koma-feed-category[aria-pressed="true"] {
+  color: var(--kn-text-primary);
+  font-weight: 700;
+  position: relative;
+}
+
+.koma-feed-category[aria-pressed="true"]::after {
+  position: absolute;
+  inset: auto calc(50% - 1.375rem) 0;
+  block-size: 2.5px;
+  border-radius: var(--kn-radius-pill);
+  background: var(--kn-text-primary);
+  content: '';
+}
+
+.koma-feed-saved {
+  inline-size: 2.5rem;
+  border-radius: 0.625rem;
+}
+
+.koma-feed-saved[aria-pressed="true"] {
+  background: var(--kn-badge-blue-bg);
+  color: var(--kn-brand);
+}
+
+.koma-feed-utility-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.875rem 0.25rem;
+}
+
+.koma-feed-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2rem;
+  padding-inline: 0.25rem;
+  margin-inline-start: -0.25rem;
+  border-radius: 0.5rem;
+  color: #4E5968;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.koma-feed-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2rem;
+  padding-inline: 0.25rem;
+  margin-inline-end: -0.25rem;
+  border-radius: 0.5rem;
+  color: #8B95A1;
+  font-size: 0.84375rem;
+  font-weight: 600;
+}
+
+.koma-feed-applied-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  padding-block-end: 0.5rem;
+}
+
+.koma-feed-applied-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-inline-size: 100%;
+  min-block-size: 1.875rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--kn-radius-pill);
+  background: var(--kn-badge-blue-bg);
+  color: var(--kn-badge-blue-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.koma-feed-card {
+  border-block-end: 1px solid #F2F4F6;
+  min-inline-size: 0;
+  cursor: pointer;
+  color: var(--kn-text-primary);
+}
+
+.koma-feed-card-inner {
+  background: var(--kn-surface);
+  padding-block: 1.25rem 0.9375rem;
+  min-inline-size: 0;
+}
+
+.koma-feed-identity {
+  gap: 0.6875rem;
+  min-block-size: 2.5rem;
+}
+
+.koma-feed-author {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.96875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--kn-text-primary);
+}
+
+.koma-feed-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3125rem;
+  min-inline-size: 0;
+  margin-block-start: 0.0625rem;
+  color: #8B95A1;
+  font-size: 0.78125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.koma-feed-follow {
+  min-block-size: 2rem;
+  padding-inline: 0.5rem;
+  margin-inline-end: -0.5rem;
+  border-radius: 0.5rem;
+  color: var(--kn-brand);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.koma-feed-follow[aria-pressed="true"] {
+  color: #8B95A1;
+  font-weight: 500;
+}
+
+.koma-feed-menu {
+  inline-size: 2rem;
+  block-size: 2.25rem;
+  border-radius: 0.5rem;
+}
+
+.koma-feed-context {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.625rem;
+  margin-block-start: 0.5rem;
+}
+
+.koma-feed-context-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 1.5rem;
+  font-size: 0.78125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6B7684;
+  overflow-wrap: anywhere;
+}
+
+.koma-feed-photos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin-block-start: 0.875rem;
+  border: 1px solid rgba(25, 31, 40, 0.06);
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #F9FAFB;
+}
+
+.koma-feed-photos:is([data-count="1"], [data-count="2"]) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.koma-feed-photos[data-count="1"] .koma-feed-photo {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  border-radius: 1rem;
+  border: 1px solid rgba(25, 31, 40, 0.06);
+  background: #F9FAFB;
+}
+
+.koma-feed-photos[data-count="2"] {
+  gap: 0.5rem;
+}
+
+.koma-feed-photos[data-count="2"] .koma-feed-photo {
+  flex: 1 1 0%;
+  max-inline-size: calc((100% - 0.5rem) / 2);
+  aspect-ratio: 3 / 4;
+  border-radius: 0.875rem;
+  border: 1px solid rgba(25, 31, 40, 0.06);
+  background: #F9FAFB;
+  box-shadow: none;
+}
+
+.koma-feed-photos[data-count="3"],
+.koma-feed-photos[data-count="4"] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(var(--koma-feed-photo-rows), minmax(0, 1fr));
+  max-block-size: 17.5rem;
+}
+
+.koma-feed-photos[data-count="3"] {
+  --koma-feed-photo-rows: 2;
+  aspect-ratio: 16 / 10;
+}
+
+.koma-feed-photos[data-count="4"] {
+  --koma-feed-photo-rows: 3;
+  aspect-ratio: 16 / 10;
+}
+
+.koma-feed-photos[data-count="3"] > .koma-feed-photo-lead,
+.koma-feed-photos[data-count="4"] > .koma-feed-photo-lead {
+  grid-row: 1 / -1;
+}
+
+.koma-feed-photo + .koma-feed-photo {
+  box-shadow: 0 0 0 1px rgba(25, 31, 40, 0.06);
+}
+
+.koma-feed-photo {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: transform 140ms ease;
+}
+
+.koma-feed-photo:active {
+  transform: scale(0.99);
+}
+
+.koma-feed-photo img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.koma-feed-photos[data-count="1"] img {
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  object-fit: contain;
+}
+
+.koma-feed-card .koma-feed-photo:focus-visible {
+  outline-offset: -3px;
+  border-radius: 0.875rem;
+}
+
+.koma-feed-photo-badge {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 1.375rem;
+  padding-inline: 0.4375rem;
+  border-radius: var(--kn-radius-pill);
+  background: rgba(25, 31, 40, 0.72);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.koma-feed-photo-lead .koma-feed-photo-badge {
+  inset-inline: auto 0.5rem;
+  inset-block-end: 0.5rem;
+}
+
+.koma-feed-caption {
+  font-size: 0.96875rem;
+  line-height: 1.66;
+  letter-spacing: -0.005em;
+  color: #191F28;
+}
+
+.koma-feed-caption strong {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  color: #191F28;
+  margin-block-end: 0.375rem;
+}
+
+.koma-feed-tag {
+  max-inline-size: 100%;
+  min-block-size: 1.5rem;
+  color: var(--kn-brand);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.koma-feed-actions {
+  display: flex;
+  align-items: center;
+  column-gap: 0.875rem;
+  margin-block-start: 0.75rem;
+  margin-inline-start: -0.375rem;
+}
+
+.koma-feed-actions button {
+  min-inline-size: 2rem;
+  min-block-size: 2.25rem;
+  justify-content: center;
+  padding-inline: 0.375rem;
+  border-radius: 0.5rem;
+  color: #8B95A1;
+  font-size: 0.84375rem;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.koma-feed-actions button[aria-pressed="true"] {
+  color: var(--kn-brand);
+}
+
+.koma-feed-actions button[aria-label="いいね"][aria-pressed="true"] {
+  color: #F04452;
+}
+
+.koma-feed-actions .koma-feed-action-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding-inline: 0.375rem;
+}
+
+.koma-feed-action-slot .font-num {
+  min-inline-size: 0;
+  white-space: nowrap;
+  font-weight: 500;
+  color: #6B7684;
+}
+
+.koma-feed-actions button[aria-label="いいね"][aria-pressed="true"] .font-num {
+  color: #F04452;
+  font-weight: 600;
+}
+
+.koma-feed-actions button:hover {
+  background: #F2F4F6;
+}
+
+.koma-feed-actions svg,
+.koma-feed-actions .kn-campus-icon {
+  inline-size: 1.1875rem;
+  block-size: 1.1875rem;
+  flex: none;
+}
+
+.koma-feed-heart {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.koma-feed-heart-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.koma-feed-heart-sparks > span,
+.koma-feed-heart-celebrate::after {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 50%;
+}
+
+.koma-feed-heart-sparks > span {
+  inset: 50% auto auto 50%;
+  inline-size: 0.25rem;
+  block-size: 0.25rem;
+  background: #F04452;
+  transform-origin: 50% 50%;
+}
+
+.koma-feed-heart-sparks > span:nth-child(1) {
+  --koma-spark-x: -0.9375rem;
+  --koma-spark-y: -0.625rem;
+}
+
+.koma-feed-heart-sparks > span:nth-child(2) {
+  --koma-spark-x: -0.25rem;
+  --koma-spark-y: -1.125rem;
+}
+
+.koma-feed-heart-sparks > span:nth-child(3) {
+  --koma-spark-x: 0.8125rem;
+  --koma-spark-y: -0.8125rem;
+}
+
+.koma-feed-heart-sparks > span:nth-child(4) {
+  --koma-spark-x: 0.9375rem;
+  --koma-spark-y: 0.4375rem;
+}
+
+.koma-feed-heart-sparks > span:nth-child(5) {
+  --koma-spark-x: -0.8125rem;
+  --koma-spark-y: 0.5625rem;
+}
+
+.koma-feed-heart-celebrate::after {
+  inset: 0;
+  border: 1px solid #F04452;
+  content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .koma-feed-heart-celebrate svg {
+    animation: koma-feed-heart-bounce 420ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  .koma-feed-heart-celebrate::after {
+    animation: koma-feed-heart-ring 480ms ease-out both;
+  }
+
+  .koma-feed-heart-sparks > span {
+    animation: koma-feed-heart-spark 520ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .koma-feed-heart-sparks { display: none; }
+}
+
+@keyframes koma-feed-heart-bounce {
+  0% { transform: scale(0.8); }
+  38% { transform: scale(1.32) rotate(-7deg); }
+  68% { transform: scale(0.95) rotate(2deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes koma-feed-heart-ring {
+  0% { opacity: 0.65; transform: scale(0.65); }
+  100% { opacity: 0; transform: scale(2.05); }
+}
+
+@keyframes koma-feed-heart-spark {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  40% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(var(--koma-spark-x), var(--koma-spark-y)) rotate(30deg) scale(0.35); }
+}
+
+.koma-feed-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 4rem 1rem;
+  text-align: center;
+}
+
+.koma-feed-empty-action {
+  min-block-size: 2.625rem;
+  padding-inline: 1.125rem;
+  border-radius: 0.75rem;
+  background: var(--kn-badge-blue-bg);
+  color: var(--kn-badge-blue-ink);
+  font-size: 0.84375rem;
+  font-weight: 700;
+}
+
+/* ── Toss-inspired Post Detail, Author Strip & Comments ── */
+.koma-post-divider {
+  block-size: 10px;
+  background: #F2F4F6;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.koma-post-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.koma-post-section-header h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #191F28;
+}
+
+.koma-post-author-posts {
+  padding-block: 1.375rem;
+  background: var(--kn-surface);
+}
+
+.koma-post-author-posts .koma-post-section-header {
+  padding-inline: 1.25rem;
+  margin-block-end: 0.875rem;
+}
+
+.koma-post-author-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #8B95A1;
+}
+
+.koma-post-author-strip {
+  display: flex;
+  gap: 0.625rem;
+  overflow-x: auto;
+  padding-inline: 1.25rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.koma-post-author-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.koma-post-author-strip > li {
+  flex: 0 0 15rem;
+  list-style: none;
+}
+
+.koma-post-author-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-block-size: 8.25rem;
+  padding: 1.0625rem 1.125rem;
+  border-radius: 1.125rem;
+  background: #F2F4F6;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.koma-post-author-card:active {
+  background: #E5E8EB;
+}
+
+.koma-post-author-card-meta {
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: #8B95A1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 100%;
+}
+
+.koma-post-author-card-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.90625rem;
+  font-weight: 500;
+  line-height: 1.56;
+  color: #333D4B;
+  overflow-wrap: anywhere;
+}
+
+.koma-post-comments-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 3.5rem 1rem 4rem;
+  text-align: center;
+}
+
+.koma-post-comments-empty p {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #4E5968;
+}
+
+.koma-post-comments-empty span {
+  font-size: 0.875rem;
+  color: #8B95A1;
+}
+
+.koma-post-comment-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.koma-post-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-block-start: 0.375rem;
+}
+
+.koma-post-comment-like,
+.koma-post-comment-reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 1.875rem;
+  padding-inline: 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #8B95A1;
+  transition: color 140ms ease;
+}
+
+.koma-post-comment-like[aria-pressed="true"] {
+  color: #F04452;
+  font-weight: 600;
+}
+
+.koma-post-comment-composer {
+  border-block-start: 1px solid #F2F4F6;
+  background: var(--kn-surface);
+  flex-shrink: 0;
+}
+
+.koma-post-reply-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  background: #F9FAFB;
+  font-size: 0.78125rem;
+  color: #4E5968;
+}
+
+.koma-post-emoji-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.koma-post-emoji-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.koma-post-emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.375rem;
+  block-size: 2.25rem;
+  border-radius: 0.75rem;
+  font-size: 1.3125rem;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.koma-post-emoji-btn:hover {
+  background: #F2F4F6;
+}
+
+.koma-post-comment-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 1rem calc(0.625rem + var(--kn-sheet-content-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.koma-post-comment-input {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: #F2F4F6;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 0.25rem 0.3125rem 0.25rem 1rem;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.koma-post-comment-input:focus-within {
+  background: var(--kn-surface);
+  border-color: #D1D6DB;
+}
+
+.koma-post-comment-input input {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  background: transparent;
+  padding-block: 0.4375rem;
+  font-size: 0.90625rem;
+  color: #191F28;
+  outline: none;
+}
+
+.koma-post-comment-input input::placeholder {
+  color: #8B95A1;
+}
+
+.koma-post-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 9999px;
+  background: var(--kn-brand);
+  color: var(--kn-brand-ink);
+  flex-shrink: 0;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.koma-post-send-btn:disabled {
+  background: #D1D6DB;
+  color: #FFFFFF;
+  opacity: 0.9;
+}
+
+.koma-feed-tools button:focus-visible,
+.koma-feed-card button:focus-visible {
+  outline: 2px solid var(--kn-border-focus);
+  border-radius: 0.5rem;
+}

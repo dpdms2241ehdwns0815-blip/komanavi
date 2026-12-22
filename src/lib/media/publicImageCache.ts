@@ -386,11 +386,17 @@ export async function resolveCachedPublicImageUrl(
     }
 
     if (typeof fetch !== 'function') return null;
+    const fetchController = typeof AbortController === 'function' ? new AbortController() : null;
+    const fetchTimer =
+      fetchController && typeof setTimeout === 'function'
+        ? setTimeout(() => fetchController.abort(), 12_000)
+        : undefined;
     try {
       const resp = await fetch(trimmed, {
         method: 'GET',
         mode: 'cors',
         cache: 'force-cache',
+        ...(fetchController ? { signal: fetchController.signal } : {}),
       });
       if (!resp.ok || epoch !== cacheEpoch) {
         if (resp.status >= 400 && resp.status < 500) {
@@ -416,6 +422,8 @@ export async function resolveCachedPublicImageUrl(
       // Transient offline / network errors use a short cooldown so reconnection recovers caching cleanly.
       markPublicImageFetchFailed(trimmed, TRANSIENT_FETCH_FAIL_COOLDOWN_MS);
       return null;
+    } finally {
+      if (fetchTimer !== undefined && typeof clearTimeout === 'function') clearTimeout(fetchTimer);
     }
   })();
 

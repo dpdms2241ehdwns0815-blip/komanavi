@@ -28,7 +28,6 @@ interface MyPageProfileEditOverlayProps {
   onRemovePhoto: () => void;
   onOpenAvatar: () => void;
   onPhotoFile: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  photoUploadError: string | null;
   editForm: React.ReactNode;
   onOpenQr: () => void;
 }
@@ -60,7 +59,6 @@ export function MyPageProfileEditOverlay(props: MyPageProfileEditOverlayProps) {
           onOpenAvatar={props.onOpenAvatar}
           onOpenQr={props.onOpenQr}
           onPhotoFile={props.onPhotoFile}
-          photoUploadError={props.photoUploadError}
           editForm={props.editForm}
         />
     </>
@@ -88,7 +86,7 @@ export function MyPageDoodlePicker(props: MyPageDoodlePickerProps) {
             <button
               type="button"
               onClick={props.onRollRandomDoodle}
-              className="min-h-[44px] min-w-[44px] shrink-0 px-2 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
+              className="shrink-0 px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] active:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] smooth-tap"
             >
               ランダム切替
             </button>

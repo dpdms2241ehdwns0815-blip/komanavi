@@ -9,6 +9,16 @@ on:
     - cron: "30 7 * * 1-5"
     - cron: "30 23 * * 5"
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Sync target environment (all | prod | qa)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - prod
+          - qa
 
 concurrency:
   group: campus-convenience-sync
@@ -17,9 +27,10 @@ concurrency:
 jobs:
   sync-convenience:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Trigger sync-campus-convenience Edge Function (batch 1/2)
+      - name: Trigger sync-campus-convenience Edge Function (prod batch 1/2)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.target != 'qa' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -33,8 +44,8 @@ jobs:
             -d '{"batch": 1}'
           echo
 
-      - name: Trigger sync-campus-convenience Edge Function (batch 2/2)
-        if: ${{ always() }}
+      - name: Trigger sync-campus-convenience Edge Function (prod batch 2/2)
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.target != 'qa') }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -47,3 +58,26 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"batch": 2}'
           echo
+
+      - name: Trigger sync-campus-convenience Edge Function (QA/dev batch 1/2 & 2/2)
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.target != 'prod') }}
+        continue-on-error: true
+        env:
+          DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          DEV_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}
+          DEV_INTERNAL_CRON_SECRET: ${{ secrets.DEV_INTERNAL_CRON_SECRET }}
+        run: |
+          if [ -z "$DEV_SUPABASE_URL" ] || [ -z "$DEV_SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "DEV_SUPABASE_URL or DEV_SUPABASE_SERVICE_ROLE_KEY is not set. Skipping QA cafeteria sync."
+            exit 0
+          fi
+          for batch in 1 2; do
+            echo "Syncing QA campus convenience batch ${batch}/2..."
+            curl -sS --fail-with-body --max-time 140 \
+              -X POST "${DEV_SUPABASE_URL}/functions/v1/sync-campus-convenience" \
+              -H "Authorization: Bearer ${DEV_SUPABASE_SERVICE_ROLE_KEY}" \
+              -H "X-Internal-Secret: ${DEV_INTERNAL_CRON_SECRET}" \
+              -H "Content-Type: application/json" \
+              -d "{\"batch\": ${batch}}"
+            echo
+          done

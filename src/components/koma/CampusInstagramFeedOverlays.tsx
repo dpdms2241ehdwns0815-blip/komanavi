@@ -1,6 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { CampusFeedAuthorPosts } from '@/components/koma/CampusFeedAuthorPosts';
+import { CampusFeedCommentComposer } from '@/components/koma/CampusInstagramFeedComments';
 import { CampusInstagramPostOverlay } from '@/components/koma/CampusInstagramPostOverlay';
 import { InstagramFeedSearchOverlay } from '@/components/koma/InstagramFeedSearchOverlay';
 import { CampusFollowListSheet } from '@/components/koma/CampusFollowListSheet';
@@ -8,7 +10,7 @@ import { CampusIcon } from '@/components/ui/CampusIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
-import { MAX_DAILY_ICEBREAKERS } from '@/lib/campusFeed';
+import { MAX_DAILY_ICEBREAKERS, type CampusFeedPost } from '@/lib/campusFeed';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { TossActionPopup } from '@/components/TossActionPopup';
@@ -18,9 +20,22 @@ import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
 import { resolveKomaMemberAvatar as resolveFeedAvatar } from '@/components/koma/komaShared';
 
-type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'myPageSwipe' | 'newCaption' | 'newFilter' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
+type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotoFiles' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReeditComposerPhoto' | 'handleRetryAllFailedFeedPhotos' | 'handleRetryComposerPhoto' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'myPageSwipe' | 'newCaption' | 'newFilter' | 'newPhotoMetaMap' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'newTitle' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onSharePost' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotoMetaMap' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setNewTitle' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
 
-export function CampusInstagramFeedOverlays({ values, detailModal }: { values: OverlayValueKeys; detailModal: ReactNode }) {
+export function CampusInstagramFeedOverlays({
+  values,
+  detailModal,
+  commentAuthorPosts = [],
+  onOpenCommentPost,
+  onOpenCommentAuthor,
+}: {
+  values: OverlayValueKeys;
+  detailModal: ReactNode;
+  commentAuthorPosts?: readonly CampusFeedPost[];
+  onOpenCommentPost?: (postId: string) => void;
+  onOpenCommentAuthor?: (post: CampusFeedPost) => void;
+}) {
+  const [sheetCommentSort, setSheetCommentSort] = useState<'popular' | 'latest'>('popular');
   const {
     FILTER_CSS,
     FeedCommentsThread,
@@ -250,7 +265,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     setIceError(null);
                     setIceMessage(e.target.value);
                   }}
-                  placeholder="ひとことメッセージ（任意）"
+                  placeholder="メッセージ"
                   className={`w-full bg-transparent text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] leading-[1.7] outline-none resize-none ${
                     iceSheet.isFullscreen ? 'flex-1 min-h-[160px] text-[15px]' : 'text-[14px]'
                   }`}
@@ -300,9 +315,14 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                 <SheetGrabberBar grabberProps={commentSheet.grabberProps} isFullscreen={commentSheet.isFullscreen} />
                 <div className="flex items-center justify-between gap-2">
                   <div className="w-9 shrink-0" />
-                  <h3 className="text-[15px] font-bold font-num tabular-nums text-[var(--kn-text-primary)]">
-                    コメント {commentSheetPost.comments.length > 0 ? `(${commentSheetPost.comments.length})` : ''}
-                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">コメント</h3>
+                    {commentSheetPost.comments.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-bold font-num tabular-nums text-[var(--kn-text-secondary)]">
+                        {commentSheetPost.comments.length}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     aria-label="閉じる"
@@ -332,94 +352,84 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                       }
                     );
                 return (
-                  <div className="px-4 py-2.5 bg-[var(--kn-surface-subtle)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
-                    <UserAvatar
-                      doodleIdx={sheetAv.doodleIdx}
-                      customPhotoUrl={sheetAv.photoUrl}
-                      sizeClass="w-8 h-8 shrink-0"
-                    />
+                  <div className="px-4 py-2.5 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center gap-2.5 shrink-0">
+                    <div className="shrink-0 rounded-full ring-1 ring-[var(--kn-border-subtle)]">
+                      <UserAvatar
+                        doodleIdx={sheetAv.doodleIdx}
+                        customPhotoUrl={sheetAv.photoUrl}
+                        sizeClass="w-8 h-8 shrink-0"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12px] font-bold text-[var(--kn-text-primary)] truncate">
-                        {commentSheetPost.authorName}
-                        <span className="font-normal font-num tabular-nums text-[var(--kn-text-secondary)] ml-1.5">
+                      <div className="flex items-baseline gap-1.5 text-[12.5px] font-bold text-[var(--kn-text-primary)] truncate">
+                        <span className="truncate">{commentSheetPost.authorName}</span>
+                        <span className="font-normal font-num tabular-nums text-[11px] text-[var(--kn-text-muted)] shrink-0">
                           {formatNoticeRelativeDate(commentSheetPost.createdAtIso || commentSheetPost.createdAt, { now: feedNowMs })}
                         </span>
                       </div>
-                      <p className="text-[12px] text-[var(--kn-text-secondary)] truncate">{commentSheetPost.caption}</p>
+                      <p className="text-[12.5px] text-[var(--kn-text-secondary)] truncate mt-0.5">{formatInlineBodyPreviewText(commentSheetPost.caption)}</p>
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Scrollable Comment Stream with Nested Replies */}
+              {/* Scrollable Comment Stream with Sort & Author Posts */}
               <div
                 ref={commentSheet.scrollRef}
-                className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 bg-[var(--kn-surface)]"
+                className="flex-1 min-h-0 overflow-y-auto no-scrollbar bg-[var(--kn-surface)]"
               >
-                <FeedCommentsThread
-                  post={commentSheetPost}
-                  myName={myName}
-                  myDoodleIdx={myDoodleIdx}
-                  myAvatarUrl={myAvatarUrl}
-                  peerHints={feedPeerHints}
-                  nowMs={feedNowMs}
-                  onReply={(commentId: any,parentId: any,authorName: any) =>
-                    setReplyTargetComment({ postId: commentSheetPost.id, commentId, parentId, authorName })
-                  }
-                  onOpenAuthorProfile={openCommenterProfile}
-                />
-              </div>
-
-
-              <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
-                {replyTargetComment?.postId === commentSheetPost.id && (
-                  <div className="px-4 py-1 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
-                    <span className="truncate font-medium">
-                      ↪ <strong className="text-[var(--kn-text-primary)]">{replyTargetComment.authorName}</strong>さんへ返信中
-                    </span>
+                <div className="px-4 pt-3 pb-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      aria-label="返信をキャンセル"
-                      onClick={() => setReplyTargetComment(null)}
-                      className="min-w-[36px] min-h-[36px] -mr-2 rounded-full hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)] flex items-center justify-center shrink-0 kn-press smooth-tap"
+                      onClick={() => setSheetCommentSort((prev) => (prev === 'popular' ? 'latest' : 'popular'))}
+                      aria-label="コメントの並び替え"
+                      className="koma-feed-sort-btn kn-press smooth-tap"
                     >
-                      <CampusIcon name="close" className="w-3.5 h-3.5" />
+                      <span>{sheetCommentSort === 'popular' ? '人気順' : '新着順'}</span>
+                      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-[var(--kn-text-muted)]">
+                        <path d="M5.5 3v10m0-10L3.25 5.25M5.5 3l2.25 2.25M10.5 13V3m0 10l2.25-2.25M10.5 13l-2.25-2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
                     </button>
                   </div>
-                )}
-                <div className="px-3.5 pt-2.5 pb-[calc(0.625rem+var(--kn-sheet-content-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-3 flex items-center gap-2">
-                  <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8 shrink-0" />
-                  <div className="flex-1 flex items-center gap-1.5 bg-[var(--kn-surface-subtle)] focus-within:bg-[var(--kn-surface)] focus-within:ring-[1.5px] focus-within:ring-[var(--kn-border-focus)] kn-control pl-3.5 pr-1 py-1 transition">
-                    <input
-                      type="text"
-                      maxLength={140}
-                      autoFocus
-                      value={commentDraft}
-                      onChange={(e: any) => setCommentDraft(e.target.value)}
-                      onKeyDown={(e: any) => {
-                        if (e.key === 'Enter' && commentDraft.trim()) {
-                          e.preventDefault();
-                          handleAddComment(commentSheetPost.id);
-                        }
-                      }}
-                      placeholder={
-                        replyTargetComment?.postId === commentSheetPost.id
-                          ? `${replyTargetComment.authorName}さんへ返信`
-                          : 'コメントを入力'
-                      }
-                      className="flex-1 min-w-0 bg-transparent text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={!commentDraft.trim()}
-                      onClick={() => handleAddComment(commentSheetPost.id)}
-                      className="min-h-[36px] px-3.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap shrink-0 disabled:opacity-35 kn-press smooth-tap"
-                    >
-                      投稿
-                    </button>
-                  </div>
+                  <FeedCommentsThread
+                    post={commentSheetPost}
+                    myName={myName}
+                    myDoodleIdx={myDoodleIdx}
+                    myAvatarUrl={myAvatarUrl}
+                    peerHints={feedPeerHints}
+                    nowMs={feedNowMs}
+                    sortMode={sheetCommentSort}
+                    onReply={(commentId: any, parentId: any, authorName: any) =>
+                      setReplyTargetComment({ postId: commentSheetPost.id, commentId, parentId, authorName })
+                    }
+                    onOpenAuthorProfile={openCommenterProfile}
+                  />
                 </div>
+                {commentAuthorPosts.length > 0 && onOpenCommentPost && onOpenCommentAuthor && (
+                  <>
+                    <div className="koma-post-divider" aria-hidden="true" />
+                    <CampusFeedAuthorPosts
+                      posts={commentAuthorPosts}
+                      nowMs={feedNowMs}
+                      onOpenPost={onOpenCommentPost}
+                      onOpenAuthor={() => onOpenCommentAuthor(commentSheetPost)}
+                    />
+                  </>
+                )}
               </div>
+
+              <CampusFeedCommentComposer
+                postId={commentSheetPost.id}
+                draft={commentDraft}
+                reply={replyTargetComment}
+                myDoodleIdx={myDoodleIdx}
+                myAvatarUrl={myAvatarUrl}
+                autoFocus
+                onChange={setCommentDraft}
+                onCancelReply={() => setReplyTargetComment(null)}
+                onSend={handleAddComment}
+              />
             </div>
           </div>
         </ModalPortal>
@@ -449,7 +459,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     },
                   ]
                 : []),
-              ...(isMineMenu || isMasterUser
+              ...(isMineMenu
                 ? [
                     {
                       key: 'delete',
@@ -581,20 +591,20 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                     onChange={(e: any) => setEditCaption(e.target.value)}
                     rows={5}
                     maxLength={500}
-                    placeholder="いまのキャンパスでの出来事を書こう..."
+                    placeholder="本文"
                     className="w-full rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2.5 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] resize-none transition-colors"
                   />
                 </div>
                 <div>
                   <label className="block text-[12px] font-semibold text-[var(--kn-text-secondary)] mb-1">
-                    場所・スポット（任意）
+                    場所
                   </label>
                   <input
                     type="text"
                     value={editSpotLabel}
                     onChange={(e: any) => setEditSpotLabel(e.target.value)}
                     maxLength={40}
-                    placeholder="例: 安田講堂前・図書館"
+                    placeholder="場所"
                     className="w-full min-h-[40px] rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] focus:bg-[var(--kn-surface)] px-3.5 py-2 text-[14px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-[1.5px] focus:ring-[var(--kn-border-focus)] transition-colors"
                   />
                 </div>
@@ -686,7 +696,7 @@ export function CampusInstagramFeedOverlays({ values, detailModal }: { values: O
                               }
                             });
                           }}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
+                          className="px-3 py-1.5 rounded-[var(--kn-radius-xs)] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] whitespace-nowrap shrink-0 kn-press smooth-tap"
                         >
                           解除する
                         </button>

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shouldPreserveQaDemoData } from '@/data/seedCore';
 import { appendOptimisticDmMessage, createOptimisticDmMessage, generateClientMessageUuid, mergeDmMessageUpdates, promoteDmThread, settleOptimisticDmMessage } from '@/lib/chatEngine';
-import { createRemoteChatRoom, fetchRemoteDmRoomMessages, fetchRemoteRoomPeerReadAtMs, getUniversityId, sendRemoteDmMessage, subscribeRemoteDmRoomMessages } from '@/lib/komanaviService';
-import { markLiveOneTimePhotoOpenedRemote, sendLiveKomaMessageRemote } from '@/lib/liveSocialService';
+import { createRemoteChatRoom, fetchRemoteDmRoomMessages, fetchRemoteRoomPeerReadAtMs, getUniversityId, sendRemoteDmMessage, subscribeRemoteDmRoomMessages, unsendRemoteDmMessage } from '@/lib/komanaviService';
+import { markLiveOneTimePhotoOpenedRemote, sendLiveKomaMessageRemote, unsendLiveKomaMessageRemote } from '@/lib/liveSocialService';
 import { setActiveForegroundChatRoom } from '@/lib/pushNavigation';
 import { computeReadDelayMs, computeTypingDelayMs, generateQaDmReply, generateQaKomaReply } from '@/lib/qaLiveSimulation';
 import { isMandatoryUniversityNoticeThread } from '@/lib/universityNoticeService';
@@ -155,7 +155,26 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
           )
         );
       },
-      sessionUserId
+      sessionUserId,
+      (deletedMessageId) => {
+        if (cancelled) return;
+        setDmThreads((previous) =>
+          previous.map((thread) => {
+            if (thread.id !== activeDmId) return thread;
+            const nextMsgs = thread.messages.filter(
+              (m) => m.id !== deletedMessageId && m.clientMessageId !== deletedMessageId
+            );
+            if (nextMsgs.length === thread.messages.length) return thread;
+            const latest = nextMsgs[nextMsgs.length - 1];
+            return {
+              ...thread,
+              messages: nextMsgs,
+              ...(latest?.time ? { time: latest.time } : {}),
+              ...(latest?.createdAtIso ? { lastMessageAt: latest.createdAtIso } : {}),
+            };
+          })
+        );
+      }
     );
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void refreshRoomDelta();
@@ -340,8 +359,10 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
       );
       const optimistic = createOptimisticDmMessage(text, extra, isRemoteTarget);
       const optimisticId = optimistic.id;
-      curMarkDmThreadRead(threadId);
-      if (resolvedThreadId !== threadId) curMarkDmThreadRead(resolvedThreadId);
+      if (targetCheck?.unread) {
+        curMarkDmThreadRead(threadId);
+        if (resolvedThreadId !== threadId) curMarkDmThreadRead(resolvedThreadId);
+      }
       curSetDmThreads((prev) =>
         prev.map((t) =>
           t.id === threadId || t.id === resolvedThreadId
@@ -504,11 +525,17 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
         curSessionUserId &&
           (UUID_RE.test(resolvedKthId) || curPendingKomaCreationRef.current.has(kthId))
       );
+      const suppliedKomaId = extra?.clientMessageId ?? extra?.id;
       const tempMsgId =
-        extra?.id && UUID_RE.test(extra.id) ? extra.id : generateClientMessageUuid();
+        suppliedKomaId && UUID_RE.test(suppliedKomaId) ? suppliedKomaId : generateClientMessageUuid();
       const sentIso = new Date().toISOString();
-      curMarkKomaThreadRead(kthId);
-      if (resolvedKthId !== kthId) curMarkKomaThreadRead(resolvedKthId);
+      const targetKoma = curKomaThreads.find(
+        (t) => t.id === kthId || t.id === resolvedKthId || t.clientTempId === kthId
+      );
+      if (targetKoma?.unread) {
+        curMarkKomaThreadRead(kthId);
+        if (resolvedKthId !== kthId) curMarkKomaThreadRead(resolvedKthId);
+      }
       curSetKomaThreads((prev) =>
         prev.map((t) =>
           t.id === kthId || t.id === resolvedKthId || t.clientTempId === kthId
@@ -520,14 +547,15 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
                 messages: [
                   ...t.messages,
                   {
+                    ...(extra ?? {}),
                     id: tempMsgId,
+                    ...(isRemoteKoma ? { clientMessageId: tempMsgId } : {}),
                     from: 'me',
                     type: 'text',
                     text,
                     time: 'たった今',
                     createdAtIso: sentIso,
                     deliveryStatus: isRemoteKoma ? 'sending' : 'sent',
-                    ...(extra ?? {}),
                   },
                 ],
               }
@@ -575,7 +603,7 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
                 ? {
                     ...t,
                     messages: t.messages.map((m) =>
-                      m.id === tempMsgId
+                      m.id === tempMsgId || m.clientMessageId === tempMsgId
                         ? {
                             ...m,
                             id: createdId || m.id,
@@ -777,6 +805,91 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
     latestRef.current.markKomaThreadRead(kthId);
   }, []);
 
+  const handleUnsendDmMessage = useCallback(async (threadId: string, msgId: string): Promise<boolean> => {
+    const { dmThreadsRef: curDmThreadsRef, setDmThreads: curSetDmThreads, sessionUserId: curSessionUserId, showToast: curShowToast } = latestRef.current;
+    const prevThread = curDmThreadsRef.current.find((t) => t.id === threadId || t.clientTempId === threadId);
+    const targetMsg = prevThread?.messages.find((m) => m.id === msgId || m.clientMessageId === msgId);
+    const resolvedRoomId = prevThread?.id ?? threadId;
+    const remoteMsgId = targetMsg?.id ?? msgId;
+
+    curSetDmThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== threadId && t.id !== resolvedRoomId && t.clientTempId !== threadId) return t;
+        const nextMsgs = t.messages.filter((m) => m.id !== msgId && m.clientMessageId !== msgId);
+        const latest = nextMsgs[nextMsgs.length - 1];
+        return {
+          ...t,
+          messages: nextMsgs,
+          ...(latest?.time ? { time: latest.time } : {}),
+          ...(latest?.createdAtIso ? { lastMessageAt: latest.createdAtIso } : {}),
+        };
+      })
+    );
+
+    if (curSessionUserId && UUID_RE.test(resolvedRoomId) && UUID_RE.test(remoteMsgId) && targetMsg?.deliveryStatus !== 'failed') {
+      const res = await unsendRemoteDmMessage(resolvedRoomId, remoteMsgId, curSessionUserId);
+      if (!res.ok) {
+        if (targetMsg) {
+          curSetDmThreads((prev) =>
+            prev.map((t) =>
+              t.id === resolvedRoomId || t.clientTempId === threadId
+                ? mergeDmMessageUpdates(t, [targetMsg])
+                : t
+            )
+          );
+        }
+        curShowToast('メッセージの送信を取り消せませんでした');
+        return false;
+      }
+    }
+    return true;
+  }, []);
+
+  const handleUnsendKomaMessage = useCallback(async (kthId: string, msgId: string): Promise<boolean> => {
+    const {
+      komaTempIdMapRef: curKomaTempIdMapRef,
+      komaThreads: curKomaThreads,
+      setKomaThreads: curSetKomaThreads,
+      sessionUserId: curSessionUserId,
+      showToast: curShowToast,
+    } = latestRef.current;
+    const resolvedKthId = curKomaTempIdMapRef.current.get(kthId) ?? kthId;
+    const prevThread = curKomaThreads.find((t) => t.id === kthId || t.id === resolvedKthId || t.clientTempId === kthId);
+    const targetMsg = prevThread?.messages.find((m) => m.id === msgId);
+
+    curSetKomaThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== kthId && t.id !== resolvedKthId && t.clientTempId !== kthId) return t;
+        const nextMsgs = t.messages.filter((m) => m.id !== msgId);
+        const latest = nextMsgs[nextMsgs.length - 1];
+        return {
+          ...t,
+          messages: nextMsgs,
+          ...(latest?.time ? { time: latest.time } : {}),
+          ...(latest?.createdAtIso ? { lastMessageAt: latest.createdAtIso } : {}),
+        };
+      })
+    );
+
+    if (curSessionUserId && UUID_RE.test(resolvedKthId) && UUID_RE.test(msgId)) {
+      const res = await unsendLiveKomaMessageRemote(resolvedKthId, msgId, curSessionUserId);
+      if (!res.ok) {
+        if (targetMsg) {
+          curSetKomaThreads((prev) =>
+            prev.map((t) =>
+              t.id === resolvedKthId || t.clientTempId === kthId
+                ? { ...t, messages: [...t.messages, targetMsg] }
+                : t
+            )
+          );
+        }
+        curShowToast('メッセージの送信を取り消せませんでした');
+        return false;
+      }
+    }
+    return true;
+  }, []);
+
   return {
     qaTypingThreadIds,
     qaUnreadPendingThreadIds,
@@ -785,9 +898,11 @@ export function useChatMessaging(params: UseChatAndKomaActionsParams) {
     handleMarkDmThreadRead,
     handleEnsureDmRoomId,
     handleRetryDmMessage,
+    handleUnsendDmMessage,
     handleSendDm,
     handleEnsureKomaThreadId,
     handleSendKomaText,
+    handleUnsendKomaMessage,
     handleSendKomaOneTimePhoto,
     handleMarkKomaOneTimeOpened,
     handleMarkKomaThreadRead,

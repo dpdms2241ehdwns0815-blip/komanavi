@@ -1,4 +1,5 @@
 import { logSafeError } from '@/lib/safeLogger';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export const VOICE_INTRO_LIMIT_SECONDS = 15;
 
@@ -10,6 +11,8 @@ export type VoiceIntroState = {
 export type VoiceIntroError = 'unsupported' | 'microphone' | 'recording' | 'empty';
 
 interface RecordingSession {
+  nativeId?: string;
+  nativeStarted?: boolean;
   stream?: MediaStream;
   recorder?: MediaRecorder;
   chunks: Blob[];
@@ -19,11 +22,24 @@ interface RecordingSession {
   tick?: ReturnType<typeof setInterval>;
 }
 
+const NativeVoiceIntroRecorder = registerPlugin<{
+  start(options: { id: string }): Promise<void>;
+  stop(options: { id: string }): Promise<{ base64: string }>;
+  cancel(options: { id: string }): Promise<void>;
+}>('VoiceIntroRecorder');
+let nextNativeRecordingId = 0;
+
 async function requestMicrophone() {
   if (typeof MediaRecorder === 'undefined' || !globalThis.navigator?.mediaDevices?.getUserMedia) {
     throw new DOMException('Audio recording is unavailable', 'NotSupportedError');
   }
   return navigator.mediaDevices.getUserMedia({ audio: true });
+}
+
+function createWebRecorder(stream: MediaStream) {
+  const mimeType = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus']
+    .find((type) => MediaRecorder.isTypeSupported?.(type));
+  return new MediaRecorder(stream, { audioBitsPerSecond: 64000, ...(mimeType ? { mimeType } : {}) });
 }
 
 export function createVoiceIntroRecorder(
@@ -34,8 +50,9 @@ export function createVoiceIntroRecorder(
   },
   {
     requestStream = requestMicrophone,
-    createRecorder = (stream: MediaStream) => new MediaRecorder(stream),
+    createRecorder = createWebRecorder,
     now = () => performance.now(),
+    useNativeRecorder = Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('VoiceIntroRecorder'),
   } = {},
 ) {
   let active: RecordingSession | null = null;
@@ -58,6 +75,11 @@ export function createVoiceIntroRecorder(
   function reset(session: RecordingSession) {
     active = null;
     clearTimers(session);
+    if (session.nativeId) {
+      void NativeVoiceIntroRecorder.cancel({ id: session.nativeId }).catch((error) => {
+        logSafeError('voice_intro_native_cancel_failed', error);
+      });
+    }
     const recorder = session.recorder;
     if (recorder) {
       recorder.ondataavailable = null;
@@ -91,7 +113,7 @@ export function createVoiceIntroRecorder(
     const session = active;
     if (!session) return;
     const recorder = session.recorder;
-    if (!recorder) {
+    if (!recorder && !session.nativeStarted) {
       cancel();
       return;
     }
@@ -100,8 +122,16 @@ export function createVoiceIntroRecorder(
     clearTimers(session);
     callbacks.onState({ phase: 'stopping', elapsedSeconds: Math.floor(elapsed(session)) });
     session.timeout = setTimeout(() => fail(session, 'recording'), 3000);
+    if (session.nativeId) {
+      void NativeVoiceIntroRecorder.stop({ id: session.nativeId }).then(({ base64 }) => {
+        if (active !== session) return;
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        finish(session, new Blob([bytes], { type: 'audio/mp4' }));
+      }).catch((error) => fail(session, error?.code === 'empty' ? 'empty' : 'recording'));
+      return;
+    }
     try {
-      if (recorder.state !== 'inactive') recorder.stop();
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
     } catch {
       fail(session, 'recording');
       return;
@@ -109,11 +139,45 @@ export function createVoiceIntroRecorder(
     releaseStream(session);
   }
 
+  function finish(session: RecordingSession, blob: Blob) {
+    const duration = Math.max(1, Math.ceil(elapsed(session)));
+    reset(session);
+    reportIdle();
+    if (blob.size > 0) callbacks.onClip(blob, duration);
+    else callbacks.onError('empty');
+  }
+
+  function recordingStarted(session: RecordingSession) {
+    session.startedAt = now();
+    session.timeout = setTimeout(() => {
+      if (active === session) stop();
+    }, VOICE_INTRO_LIMIT_SECONDS * 1000);
+    session.tick = setInterval(() => {
+      if (active === session && session.stoppedAt === undefined) {
+        callbacks.onState({ phase: 'recording', elapsedSeconds: Math.floor(elapsed(session)) });
+      }
+    }, 1000);
+    callbacks.onState({ phase: 'recording', elapsedSeconds: 0 });
+  }
+
   async function start() {
     if (active) return;
     const session: RecordingSession = { chunks: [], startedAt: 0 };
     active = session;
     callbacks.onState({ phase: 'requesting', elapsedSeconds: 0 });
+
+    if (useNativeRecorder) {
+      session.nativeId = String(++nextNativeRecordingId);
+      try {
+        await NativeVoiceIntroRecorder.start({ id: session.nativeId });
+        if (active !== session) return;
+        session.nativeStarted = true;
+        recordingStarted(session);
+      } catch (error) {
+        fail(session, (error as { code?: string })?.code === 'microphone' ? 'microphone' : 'recording');
+      }
+      return;
+    }
 
     let stream: MediaStream;
     try {
@@ -137,25 +201,12 @@ export function createVoiceIntroRecorder(
       recorder.onerror = () => fail(session, 'recording');
       recorder.onstop = () => {
         if (active !== session) return;
-        const duration = Math.max(1, Math.ceil(elapsed(session)));
         const blob = new Blob(session.chunks, { type: recorder.mimeType || session.chunks[0]?.type });
-        reset(session);
-        reportIdle();
-        if (blob.size > 0) callbacks.onClip(blob, duration);
-        else callbacks.onError('empty');
+        finish(session, blob);
       };
 
       recorder.start();
-      session.startedAt = now();
-      session.timeout = setTimeout(() => {
-        if (active === session) stop();
-      }, VOICE_INTRO_LIMIT_SECONDS * 1000);
-      session.tick = setInterval(() => {
-        if (active === session && session.stoppedAt === undefined) {
-          callbacks.onState({ phase: 'recording', elapsedSeconds: Math.floor(elapsed(session)) });
-        }
-      }, 1000);
-      callbacks.onState({ phase: 'recording', elapsedSeconds: 0 });
+      recordingStarted(session);
     } catch {
       fail(session, 'recording');
     }

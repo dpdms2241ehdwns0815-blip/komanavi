@@ -139,7 +139,10 @@ test('Group management cover upload and app-wide preview modal wiring regression
   assert.equal(/handleUpdateRoomCover[\s\S]*currentRemoteRoomId === room\.id/.test(groupSrcCombined), false);
   assert.ok(groupSrcCombined.includes('ImageUploadPreviewModal'));
   assert.ok(clubModalSrc.includes('UNIVERSAL_IMAGE_ACCEPT'));
-  assert.ok(clubModalSrc.includes('onUpdateCoverFile(null)'));
+  assert.equal(clubModalSrc.includes('onUpdateCoverFile(null)'), false, 'Group cover image is mandatory and must not expose delete');
+  assert.ok(clubModalSrc.includes('必須'));
+  assert.ok(groupHandlersSrc.includes('グループの代表画像は必須です。'));
+  assert.ok(groupsSrc.includes('useState<string | null>(null)'));
   assert.ok(clubModalSrc.includes('coverError'));
 
   // Group cover service validates via verifyAndResolveImageBlob (not rigid file.type check)
@@ -150,4 +153,42 @@ test('Group management cover upload and app-wide preview modal wiring regression
   assert.equal(previewModalSrc.includes('transition-' + 'all'), false);
   assert.equal(previewModalSrc.includes('backdrop-' + 'blur'), false);
   assert.equal(/var\(--kn-[^)]+\)\//.test(previewModalSrc), false);
+});
+
+test('Image apply pipeline avoids enqueueImageTask deadlock, bounds timeouts, and prevents stale coverImageUrlOverride', async () => {
+  const boardComposerSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/home/useHomeBoardComposer.ts'),
+    'utf8'
+  );
+  const processorSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/media/imageProcessor.ts'),
+    'utf8'
+  );
+  const uploadCoreSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/media/mediaUploadCore.ts'),
+    'utf8'
+  );
+  const campusGroupsSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/campusGroups.ts'),
+    'utf8'
+  );
+  const creationHandlersSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/campusGroupCreationHandlers.ts'),
+    'utf8'
+  );
+
+  // 1. Board image upload must NOT wrap uploadImageHybrid in enqueueImageTask (causes nested deadlock)
+  assert.equal(boardComposerSrc.includes('enqueueImageTask('), false);
+
+  // 2. Worker encoder attaches error listeners and fast-paths canvas-normalized blobs
+  assert.ok(processorSrc.includes("worker.addEventListener('error', onErr)"));
+  assert.ok(processorSrc.includes('markCanvasNormalizedBlob'));
+
+  // 3. Network upload & moderation calls have bounded timeouts
+  assert.ok(uploadCoreSrc.includes('xhr.timeout = MEDIA_UPLOAD_TIMEOUT_MS'));
+  assert.ok(uploadCoreSrc.includes('MODERATION_TIMEOUT_MS'));
+
+  // 4. Stale GROUP_DEFAULT_COVER override never hides updated remote cover_image_url
+  assert.ok(creationHandlersSrc.includes('newCoverImageUrl !== GROUP_DEFAULT_COVER'));
+  assert.ok(campusGroupsSrc.includes('hasAuthoritativeRemoteCover'));
 });

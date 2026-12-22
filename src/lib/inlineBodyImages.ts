@@ -341,9 +341,16 @@ export function insertImagesAtBlockCursor(params: {
   ];
 
   const normalized = normalizeComposerBlocks(nextBlocks);
+  let lastTextBlockId: string | undefined;
+  for (let i = normalized.length - 1; i >= 0; i -= 1) {
+    if (normalized[i].kind === 'text') {
+      lastTextBlockId = normalized[i].id;
+      break;
+    }
+  }
   const resolvedFocus =
     normalized.find((b) => b.kind === 'text' && b.id === trailingTextId)?.id ??
-    normalized.findLast((b) => b.kind === 'text')?.id ??
+    lastTextBlockId ??
     trailingTextId;
 
   return {
@@ -404,6 +411,31 @@ export function moveInlineImageBlock(
     }
   }
   return normalizeComposerBlocks(list);
+}
+
+/**
+ * Moves any composer block (text or image) from `fromIndex` to `toIndex`.
+ * Pass `{ normalize: false }` during live pointer dragging so block IDs remain stable until drop.
+ */
+export function reorderComposerBlocks(
+  blocks: ReadonlyArray<InlineComposerBlock>,
+  fromIndex: number,
+  toIndex: number,
+  options?: { normalize?: boolean }
+): InlineComposerBlock[] {
+  const list = blocks.map((b) => ({ ...b }));
+  if (
+    fromIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex < 0 ||
+    toIndex >= list.length ||
+    fromIndex === toIndex
+  ) {
+    return options?.normalize === false ? list : normalizeComposerBlocks(list);
+  }
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(toIndex, 0, moved);
+  return options?.normalize === false ? list : normalizeComposerBlocks(list);
 }
 
 /**

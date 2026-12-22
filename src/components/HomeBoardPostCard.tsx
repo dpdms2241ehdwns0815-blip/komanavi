@@ -4,7 +4,9 @@ import React from 'react';
 import { AdMobBannerPreview } from '@/components/AdMobBannerPreview';
 import { AppIcon } from '@/components/AppIcon';
 import { BoardExternalEmbedList, BoardFeedMediaStrip } from '@/components/BoardMediaComponents';
+import { OfficialGuideCardHero } from '@/components/board/OfficialGuideRichContent';
 import { getEffectivePostViews } from '@/data/constants';
+import { getOfficialPostBadgeLabel } from '@/lib/campusGuidePosts';
 import { formatFleaPriceLabel, parseFleaSpotValue, type FleaSpotCoords } from '@/lib/fleaMeetupSpot';
 import { hapticLight } from '@/lib/haptics';
 import { getMiniBoardRole, type MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
@@ -302,6 +304,24 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
             <>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+              {(() => {
+                const officialBadge = getOfficialPostBadgeLabel(p);
+                if (!officialBadge) return null;
+                const badgeClass =
+                  officialBadge === '学校紹介'
+                    ? 'bg-[#E8F8F0] text-[#027648]'
+                    : officialBadge === '運営お知らせ'
+                      ? 'bg-[#FFF3E8] text-[#C2410C]'
+                      : 'bg-[#E8F3FF] text-[#1D4ED8]';
+                return (
+                  <span
+                    data-official-badge={officialBadge}
+                    className={`px-1.5 py-0.5 rounded-[6px] text-[10px] font-bold leading-tight shrink-0 ${badgeClass}`}
+                  >
+                    {officialBadge}
+                  </span>
+                );
+              })()}
               <span
                 onClick={(e) => {
                   if (!isHotFeed) return;
@@ -356,7 +376,9 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
                   · 自分
                 </span>
               )}
-              <span>· {formatNoticeRelativeDate(p.createdAtIso || p.time, { now: liveNowMs })}</span>
+              <span>
+                · {p.isAutoGuide ? 'ガイド' : formatNoticeRelativeDate(p.createdAtIso || p.time, { now: liveNowMs })}
+              </span>
               <button
                 type="button"
                 data-card-action-trigger="true"
@@ -374,7 +396,10 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
             </div>
           </div>
 
-          <h3 className="kn-readable mt-1 text-[15px] font-bold leading-[1.45]">{p.title}</h3>
+          <h3 className={`kn-readable mt-1.5 font-bold leading-[1.5] tracking-[-0.01em] ${p.guideRich ? 'text-[17px] [overflow-wrap:anywhere]' : 'text-[15.5px]'}`}>
+            {p.title}
+          </h3>
+          {p.guideRich && <OfficialGuideCardHero guideRich={p.guideRich} />}
           {p.courseTag && (
             <div className="mt-1">
               <button
@@ -394,8 +419,8 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
               </button>
             </div>
           )}
-          <p className="text-[14px] text-[var(--kn-text-secondary)] mt-1.5 line-clamp-2 whitespace-pre-line leading-[1.6]">
-            {bodyPreviewText}
+          <p className={`mt-2.5 whitespace-pre-line leading-[1.75] text-[var(--kn-text-secondary)] ${p.guideRich ? 'text-[14px] [overflow-wrap:anywhere]' : 'line-clamp-2 text-[13.5px]'}`}>
+            {p.guideRich?.subtitle || bodyPreviewText}
           </p>
           {p.images && p.images.length > 0 ? (
             <BoardFeedMediaStrip
@@ -417,6 +442,17 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
             maxCount={1}
           />
           <div className="mt-3 pt-2.5 border-t border-[var(--kn-border-subtle)] flex items-center justify-between gap-2">
+            {p.isAutoGuide ? (
+              <div className="w-full flex items-center justify-between gap-2 text-[12px]">
+                <span className="font-medium text-[var(--kn-text-muted)] truncate">
+                  キャンパス基礎情報・使い方ガイド
+                </span>
+                <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--kn-brand)] shrink-0">
+                  <span>詳細を見る</span>
+                  <AppIcon name="chevronRight" className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            ) : (
             <div className="flex items-center gap-4">
               <button
                 onClick={(e) => {
@@ -454,6 +490,7 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
                 <span>閲覧 {getEffectivePostViews(p)}</span>
               </span>
             </div>
+            )}
           </div>
             </>
           )}

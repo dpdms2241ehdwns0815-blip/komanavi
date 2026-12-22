@@ -75,7 +75,8 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
     setPendingConfirm,
     setShowAllFocusAreas,
     setVoiceError,
-    setVoiceIntro,
+    clearVoiceIntro,
+    voiceSaving,
     showAllFocusAreas,
     stopVoicePlayback,
     toggleKomaVoiceRecord,
@@ -438,7 +439,7 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                         className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center gap-1"
                       >
                         <AppIcon name={playingVoiceProfId === 'self' ? 'pause' : 'play'} className="w-3 h-3" />
-                        <span>{playingVoiceProfId === 'self' ? '停止' : `再生 (${voiceIntro.duration}s)`}</span>
+                        <span>{playingVoiceProfId === 'self' ? '停止' : voiceIntro.duration ? `再生 (${voiceIntro.duration}s)` : '再生'}</span>
                       </button>
                       <button
                         type="button"
@@ -451,7 +452,7 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                             onConfirm: () => {
                               setPendingConfirm(null);
                               stopVoicePlayback();
-                              setVoiceIntro(null);
+                              clearVoiceIntro();
                               setVoiceError(null);
                             },
                           })
@@ -469,10 +470,10 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                 <button
                   type="button"
                   onClick={handleSaveMyCard}
-                  disabled={voiceCapture.phase !== 'idle'}
+                  disabled={voiceSaving || voiceCapture.phase !== 'idle'}
                   className="w-full h-12 rounded-2xl bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[14px] font-bold transition-colors smooth-tap disabled:opacity-60"
                 >
-                  保存
+                  {voiceSaving ? '保存中…' : '保存'}
                 </button>
               </div>
             </div>

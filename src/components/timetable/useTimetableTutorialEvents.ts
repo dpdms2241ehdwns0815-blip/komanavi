@@ -68,7 +68,7 @@ export function useTimetableTutorialEvents({
     };
     window.addEventListener('komanavi-tutorial-subaction', onSubaction);
     return () => window.removeEventListener('komanavi-tutorial-subaction', onSubaction);
-  }, []);
+  }, [propsRef]);
 
   useEffect(() => {
     const onRecover = (ev: Event) => {
@@ -90,8 +90,13 @@ export function useTimetableTutorialEvents({
         return;
       }
       if (!current.tutorialActive) return;
-      if (stepId === 'timetable_tools_import') {
-        setToolsMenuOpen(true);
+      if (stepId === 'timetable_import' || stepId === 'timetable_tools_import') {
+        if (targetId === 'tutorial-import-sample-btn' || targetId === 'tutorial-import-sample-read' || targetId === 'tutorial-import-apply-btn') {
+          setToolsMenuOpen(false);
+          setImportOpen(true);
+        } else {
+          setToolsMenuOpen(true);
+        }
       } else if (stepId === 'timetable_course') {
         setToolsMenuOpen(false);
         setProfProfileName(null);
@@ -186,7 +191,20 @@ export function useTimetableTutorialEvents({
     };
     window.addEventListener('komanavi-tutorial-recover', onRecover);
     return () => window.removeEventListener('komanavi-tutorial-recover', onRecover);
-  }, []);
+  }, [
+    pendingTutorialTabRef,
+    propsRef,
+    setAddSlot,
+    setArchiveOpen,
+    setDetailCourseId,
+    setDetailTab,
+    setExamTipsShowAll,
+    setGpaModalOpen,
+    setImportOpen,
+    setProfProfileName,
+    setShareOpen,
+    setToolsMenuOpen,
+  ]);
 
 
 }

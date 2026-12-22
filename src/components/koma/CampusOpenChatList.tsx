@@ -1,24 +1,27 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { AppIcon } from '@/components/AppIcon';
+import { EmptyStateCard } from '@/components/ui/EmptyStateCard';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
+import { hapticLight } from '@/lib/haptics';
 import {
-  buildDefaultCampusGroups,
   groupTopic,
-  isGroupAutoArchived,
-  rankCampusGroupsForStudent,
   type CampusGroupRoom,
   type GroupFilter,
 } from '@/lib/campusGroups';
-import type { UniversityName } from '@/types/komanavi';
+import type { KomaProfile } from '@/types/komanavi';
+import {
+  isGroupRankable, isGroupRecruiting, sortGroupsByLatest, sortGroupsByPopular, sortGroupsByRecommended,
+  type GroupRankingContext,
+} from '@/lib/ranking/groupRanking';
+import { HOUR_MS, timestamp } from '@/lib/ranking/scoringUtils';
 import { getThreadLastMessageTimestamp } from '@/lib/threadSort';
 import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { CampusGroupListItem } from './CampusGroupListItem';
 import { CampusOpenChatListSection } from './CampusOpenChatListSection';
 
 type QuickFilter = 'all' | 'joined' | 'open';
+export type GroupSort = 'recommended' | 'popular' | 'latest';
 
 interface CampusOpenChatListProps {
   groups: CampusGroupRoom[];
@@ -26,17 +29,24 @@ interface CampusOpenChatListProps {
   onJoinedRoomsChange?: (rooms: CampusGroupRoom[]) => void;
   catFilter: GroupFilter;
   setCatFilter: (filter: GroupFilter) => void;
+  sort: GroupSort;
+  setSort: (sort: GroupSort) => void;
   quickFilter: QuickFilter;
   setQuickFilter: React.Dispatch<React.SetStateAction<QuickFilter>>;
   searchQuery: string;
   setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
   reportedGroupIds: string[];
-  uni: UniversityName;
+  isGuest: boolean;
+  blockedUserIds: ReadonlySet<string>;
+  myCampus?: string;
+  myFaculty: string;
+  myYear: string;
+  myGender?: string;
+  classHours: GroupRankingContext['classHours'];
+  komaProfiles: KomaProfile[];
   myFreeSlotLabels: string[];
   myInterestTags: string[];
-  practice: boolean;
   remoteUserId?: string | null;
-  canUseLocalDemoGroups: boolean;
   loaded: boolean;
   showGroupsSkeleton: boolean;
   mutedGroupRoomIds: React.ComponentProps<typeof CampusGroupListItem>['mutedGroupRoomIds'];
@@ -58,17 +68,24 @@ export function CampusOpenChatList({
   onJoinedRoomsChange,
   catFilter,
   setCatFilter,
+  sort,
+  setSort,
   quickFilter,
   setQuickFilter,
   searchQuery,
   setSearchQuery,
   reportedGroupIds,
-  uni,
+  isGuest,
+  blockedUserIds,
+  myCampus,
+  myFaculty,
+  myYear,
+  myGender,
+  classHours,
+  komaProfiles,
   myFreeSlotLabels,
   myInterestTags,
-  practice,
   remoteUserId,
-  canUseLocalDemoGroups,
   loaded,
   showGroupsSkeleton,
   mutedGroupRoomIds,
@@ -84,7 +101,18 @@ export function CampusOpenChatList({
   requestShareGroupInvite,
 }: CampusOpenChatListProps) {
   const joinedDrag = useHorizontalDragScroll();
-  const joinedRooms = groups
+  const hostProfiles = new Map(komaProfiles.map((profile) => [profile.id, {
+    faculty: profile.showFaculty === false ? undefined : profile.faculty,
+    year: profile.showGrade === false ? undefined : profile.yearNum?.toString(),
+    gender: profile.showGender === false ? undefined : profile.gender,
+  }]));
+  const context: GroupRankingContext = {
+    blockedUserIds, excludedIds: new Set(reportedGroupIds), isGuest, gender: myGender,
+    campus: myCampus, faculty: myFaculty, year: myYear, freeSlotLabels: myFreeSlotLabels,
+    classHours, interestTags: myInterestTags, hostProfiles,
+  };
+  const safeGroups = groups.filter((room) => isGroupRankable(room, context));
+  const joinedRooms = safeGroups
     .filter((g) => g.joined)
     .sort((a, b) =>
       Number(pinnedGroupRoomIds.includes(b.id)) - Number(pinnedGroupRoomIds.includes(a.id)) ||
@@ -105,89 +133,117 @@ export function CampusOpenChatList({
     onJoinedRoomsChangeRef.current?.(joinedRooms);
   }, [joinedRooms]);
 
-  const filteredGroups =
-    catFilter === 'すべて' ? groups : groups.filter((g) => groupTopic(g.category) === catFilter);
-  const rankedGroups = rankCampusGroupsForStudent(filteredGroups, myFreeSlotLabels, myInterestTags);
-  const isGuestPreview = IS_DEMO_SEED_ENABLED && !practice && !remoteUserId && !canUseLocalDemoGroups;
-  const previewGroups = isGuestPreview
-    ? rankCampusGroupsForStudent(
-        buildDefaultCampusGroups(uni).filter((g) => catFilter === 'すべて' || groupTopic(g.category) === catFilter),
-        myFreeSlotLabels,
-        myInterestTags
-      )
-    : [];
-  const baseVisibleGroups = isGuestPreview && rankedGroups.length === 0 ? previewGroups : rankedGroups;
+  context.recentPurposeCategories = new Set(joinedRooms.filter((room) =>
+    chatNowMs - getThreadLastMessageTimestamp(room, chatNowMs) <= 30 * 24 * HOUR_MS
+      || chatNowMs - (timestamp(room.createdAt) ?? -Infinity) <= 30 * 24 * HOUR_MS
+  ).map((room) => room.purposeCategory ?? room.category));
+  const filteredGroups = catFilter === 'すべて' ? safeGroups : safeGroups.filter((g) => groupTopic(g.category) === catFilter);
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const visibleGroups = baseVisibleGroups.filter(({ group: room }) => {
-    if (room.isBlinded || (room.reportCount ?? 0) >= 3 || reportedGroupIds.includes(room.id)) return false;
+  const candidates = filteredGroups.filter((room) => {
     if (quickFilter === 'joined' && !room.joined) return false;
-    if (quickFilter === 'open') {
-      const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-      const isFull = !unlimited && room.memberNames.length >= room.maxMembers && !room.joined;
-      if (isFull || isGroupAutoArchived(room) || room.recruitmentClosed) return false;
-    }
+    if (quickFilter === 'open' && !isGroupRecruiting(room, chatNowMs)) return false;
     if (!normalizedQuery) return true;
     const hay = `${room.title} ${room.description} ${room.campusSpot} ${room.scheduleLabel} ${room.category} ${room.hostName}`.toLowerCase();
     return hay.includes(normalizedQuery);
   });
 
+  const rank = { recommended: sortGroupsByRecommended, popular: sortGroupsByPopular, latest: sortGroupsByLatest }[sort];
+  const visibleGroups = rank(candidates, chatNowMs, context);
+  const openCount = filteredGroups.filter((room) => isGroupRecruiting(room, chatNowMs)).length;
+
   return (
     <>
       <CampusOpenChatListSection
-        joinedRooms={joinedRooms} catFilter={catFilter} normalizedQuery={normalizedQuery}
-        quickFilter={quickFilter} setQuickFilter={setQuickFilter}
-        joinedDragHandlers={joinedDrag.handlers} openRoomChat={openRoomChat}
-        myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
+        joinedRooms={joinedRooms}
+        mutedGroupRoomIds={mutedGroupRoomIds}
+        unreadGroupIds={unreadGroupIds}
+        catFilter={catFilter}
+        normalizedQuery={normalizedQuery}
+        quickFilter={quickFilter}
+        setQuickFilter={setQuickFilter}
+        joinedDragHandlers={joinedDrag.handlers}
+        openRoomChat={openRoomChat}
+        myName={myName}
+        myDoodleIdx={myDoodleIdx}
+        myAvatarUrl={myAvatarUrl}
       />
-      <div className="mx-4 mt-3">
-        <div className="pb-2 flex items-center justify-between gap-2">
+      <div className="px-4 pt-4 pb-24 bg-[var(--kn-surface)]">
+        <div className="pb-2.5 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="kn-h2 truncate">
+            <h2 className="text-[15px] font-bold tracking-[-0.02em] text-[var(--kn-text-primary)] truncate">
               {catFilter === 'すべて' ? 'グループ一覧' : catFilter}
             </h2>
-            <span className="shrink-0 font-num text-[12px] font-bold text-[var(--kn-text-secondary)]">
+            <span className="shrink-0 font-num tabular-nums text-[12px] font-semibold text-[var(--kn-text-muted)]">
               {visibleGroups.length}
             </span>
           </div>
-          <div className="relative shrink-0 -my-[6px] flex items-center text-[var(--kn-text-secondary)]">
-            <select
-              aria-label="グループ表示フィルター"
-              value={quickFilter}
-              onChange={(event) => setQuickFilter(event.target.value as typeof quickFilter)}
-              className="min-h-[44px] appearance-none bg-transparent border-0 pl-2 pr-5 text-[12px] font-semibold text-right [text-align-last:right] cursor-pointer"
-            >
-              <option value="all">おすすめ</option>
-              <option value="open">募集中のみ</option>
-              <option value="joined">参加中{joinedRooms.length > 0 ? ` ${joinedRooms.length}` : ''}</option>
-            </select>
-            <AppIcon name="chevronDown" className="absolute right-0 w-[16px] h-[16px] pointer-events-none" />
-          </div>
+          <select
+            aria-label="グループの並び替え"
+            value={sort}
+            onChange={(event) => { void hapticLight(); setSort(event.target.value as GroupSort); }}
+            className="kn-control shrink-0 bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] px-2 py-1 text-[12px] font-semibold"
+          >
+            <option value="recommended">おすすめ</option>
+            <option value="popular">人気</option>
+            <option value="latest">新着</option>
+          </select>
         </div>
-        {isGuestPreview && (
-          <p className="pb-2 text-[11px] text-[var(--kn-text-secondary)]">ログイン後に参加可</p>
-        )}
+        <div
+          role="group"
+          aria-label="グループ表示フィルター"
+          className="flex items-center gap-1 pb-2"
+        >
+          {([
+            { id: 'all' as const, label: 'すべて' },
+            { id: 'open' as const, label: openCount > 0 ? `募集中 ${openCount}` : '募集中' },
+            { id: 'joined' as const, label: joinedRooms.length > 0 ? `参加中 ${joinedRooms.length}` : '参加中' },
+          ]).map((opt) => {
+            const active = quickFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  void hapticLight();
+                  setQuickFilter(opt.id);
+                }}
+                className={`px-2.5 py-1 kn-control font-num text-[11px] whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
+                  active
+                    ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-bold'
+                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] font-semibold hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
 
         {remoteUserId && !loaded ? (
           showGroupsSkeleton ? <SkeletonLoader variant="groups" /> : null
         ) : visibleGroups.length === 0 ? (
-          <div className="kn-section-card px-6 py-12 text-center space-y-2.5">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--kn-surface-subtle)] mx-auto flex items-center justify-center text-[var(--kn-text-muted)]">
-              <AppIcon name="users" className="w-5 h-5" />
-            </div>
-            <div className="text-[14px] font-bold text-[var(--kn-text-primary)]">{!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '一致するグループがありません'}</div>
-            {(normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setQuickFilter('all');
-                  setCatFilter('すべて');
-                }}
-                className="mt-1 py-1 text-[12px] font-bold text-[var(--kn-text-primary)] underline smooth-tap"
-              >
-                フィルターをリセット
-              </button>
-            )}
+          <div className="py-6">
+            <EmptyStateCard
+              borderless
+              icon="users"
+              title={!normalizedQuery && quickFilter === 'all' && catFilter === 'すべて' ? 'まだグループがありません' : '一致するグループがありません'}
+              action={
+                (normalizedQuery || quickFilter !== 'all' || catFilter !== 'すべて') ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setQuickFilter('all');
+                      setCatFilter('すべて');
+                    }}
+                    className="px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-bold text-[var(--kn-text-primary)] transition-colors kn-press smooth-tap"
+                  >
+                    フィルターをリセット
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
           <div className="kn-recruit-list">
@@ -195,8 +251,9 @@ export function CampusOpenChatList({
               <CampusGroupListItem
                 key={room.id}
                 room={room}
+                showCategory={catFilter === 'すべて'}
                 matchedTags={matchedTags}
-                isPreviewRow={isGuestPreview && rankedGroups.length === 0}
+                isPreviewRow={isGuest}
                 mutedGroupRoomIds={mutedGroupRoomIds}
                 unreadGroupIds={unreadGroupIds}
                 chatNowMs={chatNowMs}

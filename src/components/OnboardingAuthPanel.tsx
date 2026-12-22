@@ -204,7 +204,7 @@ export function OnboardingAuthPanel({
                   setForgotPwTurnstileToken(null);
                   setForgotPwOpen(true);
                 }}
-                className="min-h-[36px] py-2 text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
+                className="py-2 text-[12px] font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
               >
                 パスワードをお忘れですか？
               </button>
@@ -212,7 +212,6 @@ export function OnboardingAuthPanel({
 
             <TurnstileWidget
               action="auth_login"
-              useLocalTestKey
               resetSignal={turnstileResetSignal}
               onToken={setTurnstileToken}
             />
@@ -257,7 +256,7 @@ export function OnboardingAuthPanel({
                   setSignupStep(1);
                   setAuthMode('signup');
                 }}
-                className="min-h-[36px] text-[13px] py-2 font-bold text-[var(--kn-link)] hover:underline kn-press"
+                className="text-[13px] py-2 font-bold text-[var(--kn-link)] hover:underline kn-press"
               >
                 新規登録
               </button>
@@ -289,11 +288,8 @@ export function OnboardingAuthPanel({
                   <span className="font-num px-1.5 py-0.5 rounded-md bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0">
                     2027新入生
                   </span>
-                  <span className="truncate">今なら合格通知書で仮登録できます</span>
+                  <span className="truncate">今すぐ合格通知書で仮登録</span>
                 </div>
-                <p className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 truncate">
-                  大学メール発行前でも、1枚撮るだけで先行スタート
-                </p>
               </div>
               <AppIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-badge-blue-ink)] shrink-0" />
             </button>
@@ -301,7 +297,7 @@ export function OnboardingAuthPanel({
               <button
                 type="button"
                 onClick={() => setLegalModalTab('terms')}
-                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
+                className="hover:text-[var(--kn-text-primary)] kn-press"
               >
                 利用規約
               </button>
@@ -309,7 +305,7 @@ export function OnboardingAuthPanel({
               <button
                 type="button"
                 onClick={() => setLegalModalTab('privacy')}
-                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
+                className="hover:text-[var(--kn-text-primary)] kn-press"
               >
                 プライバシーポリシー
               </button>
@@ -317,7 +313,7 @@ export function OnboardingAuthPanel({
               <button
                 type="button"
                 onClick={() => setLegalModalTab('safety')}
-                className="min-h-[36px] px-1 hover:text-[var(--kn-text-primary)] kn-press"
+                className="hover:text-[var(--kn-text-primary)] kn-press"
               >
                 お問い合わせ
               </button>
@@ -342,7 +338,7 @@ export function OnboardingAuthPanel({
                   setAuthMode('login');
                 }
               }}
-              className="min-h-[36px] inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--kn-link)] hover:underline py-1 kn-press"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--kn-link)] hover:underline py-1 kn-press"
             >
               <AppIcon name="chevronLeft" className="w-4 h-4" />
               <span>{signupStep === 1 ? 'ログイン' : '戻る'}</span>
@@ -377,7 +373,7 @@ export function OnboardingAuthPanel({
                 setSignupError(null);
                 setCertError(null);
               }}
-              className={`min-h-[36px] px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
+              className={`px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
                 !isFreshmanTrack
                   ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -402,7 +398,7 @@ export function OnboardingAuthPanel({
                 setSignupError(null);
                 setCertError(null);
               }}
-              className={`min-h-[36px] px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
+              className={`px-2 py-2 rounded-[10px] text-[12px] font-bold leading-tight transition-colors kn-press ${
                 isFreshmanTrack
                   ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                   : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'

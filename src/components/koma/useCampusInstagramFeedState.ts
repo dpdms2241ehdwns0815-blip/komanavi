@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
-import { useHorizontalDragScroll } from '@/lib/useHorizontalDragScroll';
 import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import {
   FEED_FILTERS,
@@ -300,7 +299,6 @@ export function useCampusInstagramFeedState({
     setActiveSpotFilter(null);
   }, [resetSignal]);
   const [slideIndices, setSlideIndices] = useState<Record<string, number>>({});
-  const topicDrag = useHorizontalDragScroll();
   const [postMenuId, setPostMenuId] = useState<string | null>(null);
   useDismissOnOutside(Boolean(postMenuId), () => setPostMenuId(null), {
     ignoreSelectors: ['[data-feed-menu]'],
@@ -354,7 +352,6 @@ export function useCampusInstagramFeedState({
     setActiveSpotFilter,
     slideIndices,
     setSlideIndices,
-    topicDrag,
     postMenuId,
     setPostMenuId,
     resetFeedPosition,

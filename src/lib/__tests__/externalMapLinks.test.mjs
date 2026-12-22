@@ -131,3 +131,40 @@ test('MapChapter, KomaNaviSpotMapModals, and RichChatThreadView wire externalMap
   assert.equal(invalidVarOpacity.test(mapSrc), false, 'Invalid Tailwind var opacity in MapChapter.tsx');
   assert.equal(invalidVarOpacity.test(modalsSrc), false, 'Invalid Tailwind var opacity in KomaNaviSpotMapModals.tsx');
 });
+
+test('Map distance & walking time strictly calculate from live user position without campus-center fallback', async () => {
+  const geo = await import('../geo.ts');
+
+  // Missing user location -> never fall back to fake meters/minutes
+  assert.deepEqual(geo.computeUserSpotDistanceMeta(null, 35.0324, 135.7243), {
+    distanceMeters: null,
+    walkingMinutes: null,
+  });
+
+  // Nearby user (~400m north of Kinugasa) -> accurate meters and 80m/min walking time
+  const near = geo.computeUserSpotDistanceMeta([35.036, 135.7243], 35.0324, 135.7243);
+  assert.ok(near.distanceMeters !== null && near.distanceMeters >= 380 && near.distanceMeters <= 420);
+  assert.equal(near.walkingMinutes, Math.ceil(near.distanceMeters / 80));
+  assert.equal(geo.formatWalkingTimeLabel(near.walkingMinutes), `徒歩${near.walkingMinutes}分`);
+
+  // User outside campus radius (e.g. ~5km away) still computes from user position, formatted cleanly
+  const mid = geo.computeUserSpotDistanceMeta([35.0774, 135.7243], 35.0324, 135.7243);
+  assert.ok(mid.distanceMeters !== null && mid.distanceMeters >= 4900 && mid.distanceMeters <= 5100);
+  assert.equal(geo.formatWalkingTimeLabel(mid.walkingMinutes), '徒歩1時間3分');
+
+  // Very far user (Tokyo -> Kyoto ~370km) -> omits unrealistic walking minutes
+  const far = geo.computeUserSpotDistanceMeta([35.6812, 139.7671], 35.0324, 135.7243);
+  assert.ok(far.distanceMeters !== null && far.distanceMeters > 350_000 && far.distanceMeters < 400_000);
+  assert.equal(geo.formatWalkingTimeLabel(far.walkingMinutes), '');
+
+  const chapterSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MapChapter.tsx'), 'utf8');
+  const canvasSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/MapCanvas.tsx'), 'utf8');
+  const modalsSrc = fs.readFileSync(path.join(repoRoot, 'src/components/map/KomaNaviSpotMapModals.tsx'), 'utf8');
+
+  assert.ok(chapterSrc.includes('computeUserSpotDistanceMeta(myPosition, lat, lng)'));
+  assert.ok(chapterSrc.includes('Geolocation.watchPosition'));
+  assert.equal(chapterSrc.includes('mapSearchOrigin ?? outerCircle?.center'), false);
+  assert.ok(canvasSrc.includes('computeSpotDistanceMeta(selectedMapPoint.lat, selectedMapPoint.lng)'));
+  assert.ok(canvasSrc.includes('computeSpotDistanceMeta(place.lat, place.lng)'));
+  assert.ok(modalsSrc.includes('computeUserSpotDistanceMeta(userPosition, res.lat, res.lng)'));
+});

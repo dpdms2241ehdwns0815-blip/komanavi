@@ -95,7 +95,7 @@ export default function AdminOverviewSection({
                         key={f}
                         type="button"
                         onClick={() => setFreshmanFilter(f)}
-                        className={`kn-press min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        className={`kn-press px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                           freshmanFilter === f
                             ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -222,7 +222,7 @@ export default function AdminOverviewSection({
                                 type="button"
                                 disabled={freshmanImageLoadingId === item.id}
                                 onClick={() => void handleLoadFreshmanImage(item.id)}
-                                className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] text-xs font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] disabled:opacity-50"
+                                className="kn-press px-3 py-1.5 rounded-xl bg-[var(--kn-surface)] text-xs font-bold text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] disabled:opacity-50"
                               >
                                 {freshmanImageLoadingId === item.id ? '読み込み中...' : '合格通知書画像を表示（非公開R2）'}
                               </button>
@@ -241,7 +241,7 @@ export default function AdminOverviewSection({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReviewFreshman(item.id, 'approved')}
-                                className="kn-press min-h-[36px] px-4 rounded-xl bg-[var(--kn-status-success)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                className="kn-press px-4 py-2 rounded-xl bg-[var(--kn-status-success)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 {isBusy ? '処理中...' : '承認（画像即時破棄）'}
                               </button>
@@ -254,14 +254,14 @@ export default function AdminOverviewSection({
                                     [item.id]: e.target.value,
                                   }))
                                 }
-                                placeholder="却下理由（任意）"
+                                placeholder="却下理由"
                                 className="kn-input flex-1 min-w-[160px] h-9 px-3 text-xs rounded-xl"
                               />
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReviewFreshman(item.id, 'rejected')}
-                                className="kn-press min-h-[36px] px-4 rounded-xl bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
+                                className="kn-press px-4 py-2 rounded-xl bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-xs font-bold whitespace-nowrap shrink-0 disabled:opacity-50"
                               >
                                 却下（画像即時破棄）
                               </button>
@@ -307,7 +307,7 @@ export default function AdminOverviewSection({
                       key={region}
                       type="button"
                       onClick={() => setUniRegionFilter(region)}
-                      className={`kn-press min-h-[36px] px-3 rounded-full text-[11px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 transition-colors ${
+                      className={`kn-press px-3 py-1 rounded-full text-[11px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 transition-colors ${
                         uniRegionFilter === region
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -355,14 +355,14 @@ export default function AdminOverviewSection({
                           <button
                             type="button"
                             onClick={() => selectGlobalUniversity(u.id)}
-                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0"
+                            className="kn-press px-2.5 py-1.5 rounded-xl bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0"
                           >
                             {isActive ? '選択中' : '選択'}
                           </button>
                           <button
                             type="button"
                             onClick={() => openAppForUniversity(u.id)}
-                            className="kn-press min-h-[36px] px-3 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
+                            className="kn-press px-2.5 py-1.5 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold whitespace-nowrap shrink-0"
                           >
                             開く ›
                           </button>

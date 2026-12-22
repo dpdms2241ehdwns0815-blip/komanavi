@@ -164,6 +164,8 @@ test('Android declared permissions are backed by app features or platform requir
     ['android.permission.POST_NOTIFICATIONS', /Notifications\.requestPermissions|PushNotifications\.requestPermissions/],
     ['android.permission.CAMERA', /Camera\.requestPermissions|Camera\.getPhoto|Camera\.pickImages/],
     ['android.permission.RECORD_AUDIO', /MediaRecorder|getUserMedia/],
+    // Capacitor BridgeWebChromeClient requests this alongside RECORD_AUDIO.
+    ['android.permission.MODIFY_AUDIO_SETTINGS', /MediaRecorder|getUserMedia/],
     ['android.permission.READ_CALENDAR', /CalendarSync/],
     ['android.permission.WRITE_CALENDAR', /CalendarSync/],
     ['android.permission.READ_MEDIA_IMAGES', /Camera\.requestPermissions|Camera\.pickImages/],

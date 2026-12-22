@@ -21,6 +21,28 @@ import {
 import { processGuestBoardImage } from '@/lib/media/mediaProcessing';
 
 let lastMediaBlockMessage: string | null = null;
+let workerAuthRejectedToken: string | null = null;
+let workerAuthRejectedUntil = 0;
+
+const MEDIA_UPLOAD_TIMEOUT_MS = 12_000;
+const MEDIA_PRESIGN_TIMEOUT_MS = 6_000;
+const MEDIA_CONFIRM_TIMEOUT_MS = 8_000;
+const MODERATION_TIMEOUT_MS = 8_000;
+
+function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(input, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+  });
+}
 
 export function setLastMediaBlockMessage(msg: string | null): void {
   lastMediaBlockMessage = msg;
@@ -80,7 +102,7 @@ export async function moderatePublicImageUpload(params: {
   }
 
   try {
-    const { data, error } = await supabase.functions.invoke('moderate-image', {
+    const invokePromise = supabase.functions.invoke('moderate-image', {
       body: {
         purpose: params.purpose,
         threadId: params.threadId,
@@ -94,6 +116,17 @@ export async function moderatePublicImageUpload(params: {
         imageBase64,
       },
     });
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<null>((resolve) => {
+      timeoutHandle = setTimeout(() => resolve(null), MODERATION_TIMEOUT_MS);
+    });
+    const settled = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    });
+    if (!settled) {
+      return { ok: true, isNsfw: false, skipped: 'moderation_timeout' };
+    }
+    const { data, error } = settled;
     const rec = (data ?? {}) as { is_nsfw?: boolean; code?: string; error?: string };
     const errCtx = error as { context?: { status?: number }; message?: string } | null;
     const isNsfw =
@@ -154,14 +187,18 @@ export async function confirmUploadedMediaAsset(assetId: string): Promise<boolea
     if (!token) return false;
     try {
       await uploadWithExponentialBackoff(async () => {
-        const resp = await fetch(`${MEDIA_API_BASE}/media/confirm`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+        const resp = await fetchWithTimeout(
+          `${MEDIA_API_BASE}/media/confirm`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ assetId: cleanId }),
           },
-          body: JSON.stringify({ assetId: cleanId }),
-        });
+          MEDIA_CONFIRM_TIMEOUT_MS
+        );
         if (!resp.ok) throw new Error(`MEDIA_CONFIRM_${resp.status}`);
       });
       return true;
@@ -194,14 +231,18 @@ export async function markUploadedMediaAssetDeleted(assetId: string): Promise<bo
     const token = await getSupabaseAccessToken();
     if (!token) return false;
     try {
-      const resp = await fetch(`${MEDIA_API_BASE}/media/delete`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const resp = await fetchWithTimeout(
+        `${MEDIA_API_BASE}/media/delete`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ assetId: cleanId }),
         },
-        body: JSON.stringify({ assetId: cleanId }),
-      });
+        MEDIA_PRESIGN_TIMEOUT_MS
+      );
       return resp.ok;
     } catch {
       return false;
@@ -228,11 +269,15 @@ function postFormWithUploadProgress(
   onFraction: (fraction: number) => void
 ): Promise<{ status: number; ok: boolean; json: PresignResponse }> {
   if (typeof XMLHttpRequest === 'undefined') {
-    return fetch(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form,
-    }).then(async (resp) => ({
+    return fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      },
+      MEDIA_UPLOAD_TIMEOUT_MS
+    ).then(async (resp) => ({
       status: resp.status,
       ok: resp.ok,
       json: (await resp.json().catch(() => ({}))) as PresignResponse,
@@ -241,6 +286,7 @@ function postFormWithUploadProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
+    xhr.timeout = MEDIA_UPLOAD_TIMEOUT_MS;
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && ev.total > 0) {
@@ -260,6 +306,7 @@ function postFormWithUploadProgress(
         json,
       });
     };
+    xhr.ontimeout = () => reject(new Error('MEDIA_UPLOAD_TIMEOUT'));
     xhr.onerror = () => reject(new Error('MEDIA_UPLOAD_NETWORK_ERROR'));
     xhr.onabort = () => reject(new Error('MEDIA_UPLOAD_ABORTED'));
     xhr.send(form);
@@ -273,15 +320,20 @@ function putBlobWithUploadProgress(
   onFraction: (fraction: number) => void
 ): Promise<{ status: number; ok: boolean }> {
   if (typeof XMLHttpRequest === 'undefined') {
-    return fetch(url, {
-      method: 'PUT',
-      headers: { 'Content-Type': contentType },
-      body: blob,
-    }).then((resp) => ({ status: resp.status, ok: resp.ok }));
+    return fetchWithTimeout(
+      url,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: blob,
+      },
+      MEDIA_UPLOAD_TIMEOUT_MS
+    ).then((resp) => ({ status: resp.status, ok: resp.ok }));
   }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
+    xhr.timeout = MEDIA_UPLOAD_TIMEOUT_MS;
     xhr.setRequestHeader('Content-Type', contentType);
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && ev.total > 0) {
@@ -291,6 +343,7 @@ function putBlobWithUploadProgress(
     xhr.onload = () => {
       resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300 });
     };
+    xhr.ontimeout = () => reject(new Error('R2_PUT_TIMEOUT'));
     xhr.onerror = () => reject(new Error('R2_PUT_NETWORK_ERROR'));
     xhr.onabort = () => reject(new Error('R2_PUT_ABORTED'));
     xhr.send(blob);
@@ -330,13 +383,17 @@ export async function uploadGuestBoardImage(params: {
     form.append('width', String(processed.width));
     form.append('height', String(processed.height));
 
-    const resp = await fetch(`${MEDIA_API_BASE}/media/guest-upload`, {
-      method: 'POST',
-      headers: {
-        'X-Guest-Device-Id': deviceId,
+    const resp = await fetchWithTimeout(
+      `${MEDIA_API_BASE}/media/guest-upload`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Guest-Device-Id': deviceId,
+        },
+        body: form,
       },
-      body: form,
-    });
+      MEDIA_UPLOAD_TIMEOUT_MS
+    );
     params.onProgress?.(90);
     const json = (await resp.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -421,6 +478,11 @@ export async function uploadImageHybrid(params: {
   if (!token) {
     return { ok: false, via: 'fallback-needed', processed };
   }
+  // If this session token was just rejected (401/403) by the media worker (e.g. dev/QA Supabase
+  // project pointing at prod worker), skip straight to Supabase Storage fallback for 60s.
+  if (workerAuthRejectedToken === token && Date.now() < workerAuthRejectedUntil) {
+    return { ok: false, via: 'fallback-needed', processed, error: 'MEDIA_WORKER_AUTH_MISMATCH' };
+  }
 
   try {
     // Prefer Worker-proxied direct R2 upload (single round-trip, avoids R2 PUT CORS preflight failures)
@@ -462,9 +524,18 @@ export async function uploadImageHybrid(params: {
         err.nsfwBlocked = true;
         throw err;
       }
-      if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
+      if (resp.status === 401 || resp.status === 403) {
+        workerAuthRejectedToken = token;
+        workerAuthRejectedUntil = Date.now() + 60_000;
         const err = new Error(json.error || `MEDIA_UPLOAD_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
-        if (resp.status >= 400 && resp.status < 500) err.nonRetryable = true;
+        err.nonRetryable = true;
+        throw err;
+      }
+      if (!resp.ok || !json.ok || !json.objectKey || !json.assetId) {
+        // Do NOT fall through to presign + CORS-prone direct R2 PUT on server 5xx/4xx errors;
+        // fail fast to Supabase Storage fallback instead of burning 15-20s on retries.
+        const err = new Error(json.error || `MEDIA_UPLOAD_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
+        err.nonRetryable = true;
         throw err;
       }
       if (!json.moderationChecked) {
@@ -510,34 +581,39 @@ export async function uploadImageHybrid(params: {
 
     const directResult = await tryDirectWorkerUpload().catch((err) => {
       if ((err as { nonRetryable?: boolean })?.nonRetryable) throw err;
-      return 'fallback-presign' as const;
+      // Network error or timeout contacting worker: fail fast to fallback rather than retrying presign + R2 PUT.
+      throw err;
     });
     if (directResult !== 'fallback-presign') {
       return directResult;
     }
 
     const presign = await uploadWithExponentialBackoff<PresignResponse>(async () => {
-      const resp = await fetch(`${MEDIA_API_BASE}/media/presign`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const resp = await fetchWithTimeout(
+        `${MEDIA_API_BASE}/media/presign`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            purpose: processed.purpose,
+            mode: processed.mode,
+            contentType: processed.contentType,
+            bytes: processed.bytes,
+            sha256: processed.sha256,
+            width: processed.width,
+            height: processed.height,
+            thumbBytes: processed.thumbBytes,
+            thumbWidth: processed.thumbWidth,
+            thumbHeight: processed.thumbHeight,
+            thumbContentType: processed.thumbContentType,
+            threadId: params.threadId,
+          }),
         },
-        body: JSON.stringify({
-          purpose: processed.purpose,
-          mode: processed.mode,
-          contentType: processed.contentType,
-          bytes: processed.bytes,
-          sha256: processed.sha256,
-          width: processed.width,
-          height: processed.height,
-          thumbBytes: processed.thumbBytes,
-          thumbWidth: processed.thumbWidth,
-          thumbHeight: processed.thumbHeight,
-          thumbContentType: processed.thumbContentType,
-          threadId: params.threadId,
-        }),
-      });
+        MEDIA_PRESIGN_TIMEOUT_MS
+      );
       const json = (await resp.json().catch(() => ({}))) as PresignResponse;
       if (resp.status === 400 || resp.status === 401 || resp.status === 403 || resp.status === 429) {
         const err = new Error(json.error || `MEDIA_PRESIGN_HTTP_${resp.status}`) as Error & { nonRetryable?: boolean };
@@ -592,11 +668,15 @@ export async function uploadImageHybrid(params: {
     if (presign.thumbUploadUrl) {
       putTasks.push(
         uploadWithExponentialBackoff(async () => {
-          const putThumb = await fetch(presign.thumbUploadUrl!, {
-            method: 'PUT',
-            headers: { 'Content-Type': processed.thumbContentType },
-            body: processed.thumbBlob,
-          });
+          const putThumb = await fetchWithTimeout(
+            presign.thumbUploadUrl!,
+            {
+              method: 'PUT',
+              headers: { 'Content-Type': processed.thumbContentType },
+              body: processed.thumbBlob,
+            },
+            MEDIA_UPLOAD_TIMEOUT_MS
+          );
           if (!putThumb.ok) throw new Error(`R2_PUT_THUMB_${putThumb.status}`);
         })
       );
@@ -607,14 +687,18 @@ export async function uploadImageHybrid(params: {
     // Confirm attachment (pending -> attached) unless caller explicitly defers confirm until post publish
     if (!params.deferConfirm) {
       await uploadWithExponentialBackoff(async () => {
-        const confirmResp = await fetch(`${MEDIA_API_BASE}/media/confirm`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+        const confirmResp = await fetchWithTimeout(
+          `${MEDIA_API_BASE}/media/confirm`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ assetId: presign.assetId }),
           },
-          body: JSON.stringify({ assetId: presign.assetId }),
-        });
+          MEDIA_CONFIRM_TIMEOUT_MS
+        );
         if (confirmResp.status === 422) {
           const cJson = (await confirmResp.json().catch(() => ({}))) as { error?: string };
           const msg = cJson.error || NSFW_BLOCKED_MESSAGE_JA;

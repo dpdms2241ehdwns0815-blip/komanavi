@@ -29,7 +29,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.widget.Toast;
+import org.json.JSONObject;
 import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
@@ -40,6 +40,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.gms.maps.MapsInitializer;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -105,6 +106,26 @@ public class MainActivity extends BridgeActivity {
 
         applySystemBarsTheme(false, "#F2F4F6", "#F2F4F6");
         ViewCompat.requestApplyInsets(content);
+        prewarmGoogleMapsRenderer(content);
+    }
+
+    /**
+     * Pre-warms Google Play Services Maps SDK (LATEST hardware renderer) right after the first
+     * Activity frame so opening the Map tab skips cold Dynamite module loading & EGL init lag.
+     */
+    private void prewarmGoogleMapsRenderer(View anchor) {
+        if (anchor == null) return;
+        anchor.post(() -> {
+            try {
+                MapsInitializer.initialize(
+                    getApplicationContext(),
+                    MapsInitializer.Renderer.LATEST,
+                    renderer -> {}
+                );
+            } catch (Throwable ignored) {
+                // Safe no-op on devices without Google Play Services
+            }
+        });
     }
 
     @Override
@@ -381,14 +402,24 @@ public class MainActivity extends BridgeActivity {
                     DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                     if (dm != null) {
                         dm.enqueue(req);
-                        Toast.makeText(getApplicationContext(), "ダウンロードを開始しました: " + guessedName, Toast.LENGTH_SHORT).show();
+                        showAppToast("ダウンロードを開始しました。\n" + guessedName, "info");
                     }
                 } catch (Exception ignored) {
-                    Toast.makeText(getApplicationContext(), "ダウンロードを開始できませんでした", Toast.LENGTH_SHORT).show();
+                    showAppToast("ダウンロードを開始できませんでした", "error");
                 }
             }
         });
     }
+
+    void showAppToast(String message, String tone) {
+        runOnUiThread(() -> {
+            if (getBridge() == null || getBridge().getWebView() == null) return;
+            String script = "window.dispatchEvent(new CustomEvent('komanavi:toast',{detail:{message:"
+                + JSONObject.quote(message) + ",tone:" + JSONObject.quote(tone) + "}}));";
+            getBridge().getWebView().evaluateJavascript(script, null);
+        });
+    }
+
 
     private void clearStaleCacheOnApkUpdate() {
         try {

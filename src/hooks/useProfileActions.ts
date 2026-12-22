@@ -52,28 +52,50 @@ import type {
 export function useProfileActions(params: UseProfileAndMapActionsParams) {
   const latestRef = useRef(params);
   latestRef.current = params;
+  const profilePhotoUploadSeqRef = useRef(0);
+
+  const syncProfileAvatar = useCallback(async (
+    uploadSeq: number,
+    photoUrl: string | null,
+    doodleIdx: number,
+    successMessage: string,
+  ) => {
+    const p = latestRef.current;
+    if (p.sessionUserId) {
+      const errorMessage = photoUrl ? 'プロフィール写真を同期できませんでした' : 'プロフィールを同期できませんでした';
+      try {
+        const result = await saveRemoteIdentityProfile({
+          nickname: p.nickname,
+          avatarType: photoUrl ? 'photo' : 'doodle',
+          customPhotoUrl: photoUrl,
+          doodleIdx,
+        });
+        if (profilePhotoUploadSeqRef.current !== uploadSeq) return;
+        if (!result.ok) {
+          latestRef.current.showToast(result.error || errorMessage);
+          return;
+        }
+      } catch {
+        if (profilePhotoUploadSeqRef.current === uploadSeq) latestRef.current.showToast(errorMessage);
+        return;
+      }
+    }
+    if (profilePhotoUploadSeqRef.current === uploadSeq) latestRef.current.showToast(successMessage);
+  }, []);
+
+  const handleSelectDoodle = useCallback((idx: number) => {
+    const uploadSeq = ++profilePhotoUploadSeqRef.current;
+    const p = latestRef.current;
+    p.setDoodleIdx(idx);
+    p.setCustomPhotoUrl(null);
+    void syncProfileAvatar(uploadSeq, null, idx, 'プロフィールアイコンを変更しました');
+  }, [syncProfileAvatar]);
 
   const rollRandomDoodle = useCallback(() => {
-    const p = latestRef.current;
-    p.setDoodleIdx((prev) => {
-      let next = Math.floor(Math.random() * 35);
-      if (next === prev) next = (next + 1) % 35;
-      if (p.sessionUserId) {
-        void saveRemoteIdentityProfile({
-          nickname: p.nickname,
-          avatarType: 'doodle',
-          customPhotoUrl: null,
-          doodleIdx: next,
-        })
-          .then((result) => {
-            if (!result.ok) latestRef.current.showToast(result.error || 'プロフィールを同期できませんでした');
-          })
-          .catch(() => latestRef.current.showToast('プロフィールを同期できませんでした'));
-      }
-      return next;
-    });
-    p.setCustomPhotoUrl(null);
-  }, []);
+    const currentIndex = latestRef.current.doodleIdx;
+    const next = Math.floor(Math.random() * 35);
+    handleSelectDoodle(next === currentIndex ? (next + 1) % 35 : next);
+  }, [handleSelectDoodle]);
 
   const handleChangeGuestProfileMeta = useCallback(
     (nextUni: UniversityName, nextAdmYear: number, nextYearLabel: string) => {
@@ -127,62 +149,34 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
     p.setAccountRoleMode(next);
   }, []);
 
-  const handleSelectDoodle = useCallback((idx: number) => {
-    const p = latestRef.current;
-    p.setDoodleIdx(idx);
-    p.setCustomPhotoUrl(null);
-    if (p.sessionUserId) {
-      void saveRemoteIdentityProfile({ nickname: p.nickname, avatarType: 'doodle', customPhotoUrl: null, doodleIdx: idx })
-        .then((result) => {
-          if (!result.ok) latestRef.current.showToast(result.error || 'プロフィールを同期できませんでした');
-        })
-        .catch(() => latestRef.current.showToast('プロフィールを同期できませんでした'));
-    }
-  }, []);
-
-  const handleUploadProfilePhoto = useCallback((url: string) => {
+  const handleUploadProfilePhoto = useCallback(async (url: string) => {
+    const uploadSeq = ++profilePhotoUploadSeqRef.current;
     const p = latestRef.current;
     const previousPhotoUrl = p.customPhotoUrl;
     p.setCustomPhotoUrl(url);
+
     if (p.sessionUserId) {
-      const uid = p.sessionUserId;
-      void uploadImageToBucket('avatars', uid, url, 'profile').then((publicUrl) => {
-        if (!publicUrl) {
-          latestRef.current.setCustomPhotoUrl(previousPhotoUrl);
-          latestRef.current.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真のアップロードに失敗しました');
-          return;
-        }
-        latestRef.current.setCustomPhotoUrl(publicUrl);
-        void saveRemoteIdentityProfile({
-          nickname: latestRef.current.nickname,
-          avatarType: 'photo',
-          customPhotoUrl: publicUrl,
-          doodleIdx: latestRef.current.doodleIdx,
-        })
-          .then((result) => {
-            if (!result.ok) latestRef.current.showToast(result.error || 'プロフィール写真を同期できませんでした');
-          })
-          .catch(() => latestRef.current.showToast('プロフィール写真を同期できませんでした'));
-      });
+      const publicUrl = await uploadImageToBucket('avatars', p.sessionUserId, url, 'profile').catch(() => null);
+      if (profilePhotoUploadSeqRef.current !== uploadSeq || latestRef.current.sessionUserId !== p.sessionUserId) return;
+      if (!publicUrl) {
+        latestRef.current.setCustomPhotoUrl(previousPhotoUrl);
+        latestRef.current.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真のアップロードに失敗しました');
+        return;
+      }
+      latestRef.current.setCustomPhotoUrl(publicUrl);
+      await syncProfileAvatar(uploadSeq, publicUrl, latestRef.current.doodleIdx, 'プロフィール写真を変更しました');
+      return;
     }
-  }, []);
+
+    p.showToast('プロフィール写真を変更しました');
+  }, [syncProfileAvatar]);
 
   const handleRemoveProfilePhoto = useCallback(() => {
+    const uploadSeq = ++profilePhotoUploadSeqRef.current;
     const p = latestRef.current;
     p.setCustomPhotoUrl(null);
-    if (p.sessionUserId) {
-      void saveRemoteIdentityProfile({
-        nickname: p.nickname,
-        avatarType: 'doodle',
-        customPhotoUrl: null,
-        doodleIdx: p.doodleIdx,
-      })
-        .then((result) => {
-          if (!result.ok) latestRef.current.showToast(result.error || 'プロフィール写真を同期できませんでした');
-        })
-        .catch(() => latestRef.current.showToast('プロフィール写真を同期できませんでした'));
-    }
-  }, []);
+    void syncProfileAvatar(uploadSeq, null, p.doodleIdx, 'プロフィール写真を削除しました');
+  }, [syncProfileAvatar]);
 
   const handleSaveNickname = useCallback(async (nick: string) => {
     const p = latestRef.current;
@@ -587,35 +581,64 @@ export function useProfileActions(params: UseProfileAndMapActionsParams) {
       content: JSON.stringify(payload, null, 2),
       filename: `komanavi-backup-${new Date().toISOString().slice(0, 10)}.json`,
       mimeType: 'application/json',
-      showNativeToast: false,
+    }).then((saved) => {
+      p.showToast(saved ? 'バックアップを保存しました' : 'バックアップを保存できませんでした');
     });
   }, []);
 
   const handleImportBackup = useCallback((jsonText: string) => {
     const p = latestRef.current;
     try {
-      const parsed = JSON.parse(jsonText) as Partial<{
+      const raw = JSON.parse(jsonText);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('INVALID_BACKUP_ROOT');
+      }
+      const parsed = raw as Partial<{
         uni: UniversityName;
         nickname: string;
         faculty: string;
         year: string;
         plans: Record<PlanCode, TimetableCourse[]>;
         graduationSettings: GraduationSettings;
+        semesterArchives: unknown;
         accountRoleMode: AccountRoleMode;
-        tutorialCompletedSteps: string[];
+        tutorialCompletedSteps: unknown[];
       }>;
-      if (parsed.uni) p.applyUniversityContext(parsed.uni);
+      if (typeof parsed.uni === 'string' && parsed.uni.trim()) {
+        p.applyUniversityContext(parsed.uni);
+      }
       if (typeof parsed.nickname === 'string') p.setNickname(parsed.nickname);
       if (typeof parsed.faculty === 'string') p.setFaculty(parsed.faculty);
       if (typeof parsed.year === 'string') p.setYear(parsed.year);
-      if (parsed.plans) p.setPlans(parsed.plans);
-      if (parsed.graduationSettings) p.setGraduationSettings(parsed.graduationSettings);
+      if (parsed.plans && typeof parsed.plans === 'object' && !Array.isArray(parsed.plans)) {
+        const planRecord = parsed.plans as Record<string, unknown>;
+        const planCodes: PlanCode[] = ['A', 'B', 'C'];
+        const hasValidPlan = planCodes.some((code) => Array.isArray(planRecord[code]));
+        if (hasValidPlan) {
+          const sanitizedPlans: Record<PlanCode, TimetableCourse[]> = {
+            A: Array.isArray(planRecord.A) ? (planRecord.A as TimetableCourse[]) : p.plans.A,
+            B: Array.isArray(planRecord.B) ? (planRecord.B as TimetableCourse[]) : p.plans.B,
+            C: Array.isArray(planRecord.C) ? (planRecord.C as TimetableCourse[]) : p.plans.C,
+          };
+          p.setPlans(sanitizedPlans);
+        }
+      }
+      if (
+        parsed.graduationSettings &&
+        typeof parsed.graduationSettings === 'object' &&
+        !Array.isArray(parsed.graduationSettings)
+      ) {
+        p.setGraduationSettings({ ...p.graduationSettings, ...parsed.graduationSettings });
+      }
       if (parsed.accountRoleMode === 'student' || parsed.accountRoleMode === 'obog') {
         p.setAccountRoleMode(parsed.accountRoleMode);
       }
       if (Array.isArray(parsed.tutorialCompletedSteps)) {
-        p.setTutorialCompletedSteps(parsed.tutorialCompletedSteps);
+        p.setTutorialCompletedSteps(
+          parsed.tutorialCompletedSteps.filter((step): step is string => typeof step === 'string')
+        );
       }
+      p.showToast('バックアップを復元しました');
     } catch {
       p.showToast('バックアップファイルの形式が正しくありません');
     }

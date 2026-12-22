@@ -20,7 +20,7 @@ export interface CafeteriaHallSnapshot {
 
 export interface CafeteriaNoticePayload {
   version: 2;
-  engine: 'west2' | 'comenu' | 'coop_page' | 'official_portal';
+  engine: 'west2' | 'comenu' | 'tokai_signage' | 'coop_page' | 'official_portal';
   halls: CafeteriaHallSnapshot[];
   syncedAtIso?: string;
 }
@@ -127,6 +127,117 @@ const HALL_CAMPUS_HINT_RULES: Record<string, Array<{ re: RegExp; campus: string 
     { re: /桜ヶ丘/i, campus: '桜ヶ丘' },
     { re: /下荒田/i, campus: '下荒田' },
     { re: /郡元|中央|教育/i, campus: '郡元' },
+  ],
+  kwangaku: [
+    { re: /ロビンフッド|三田/i, campus: '神戸三田' },
+    { re: /BIG\s*PAPA|BIG\s*MAMA|Lunch\s*Box|Fresh\s*Box|上ケ原/i, campus: '西宮上ケ原' },
+  ],
+  nagoya: [
+    { re: /鶴舞/i, campus: '鶴舞' },
+    { re: /大幸/i, campus: '大幸' },
+    { re: /北部|南部|フォレスト|Mei-dining|フロンテ|彩|東山/i, campus: '東山' },
+  ],
+  meijo: [
+    { re: /八事|Dハーブ/i, campus: '八事' },
+    { re: /ドーム/i, campus: 'ナゴヤドーム前' },
+    { re: /天白|タワー75|グラン亭|パレット/i, campus: '天白' },
+  ],
+  chukyo: [
+    { re: /豊田/i, campus: '豊田' },
+    { re: /プラザ・リーブル|プラザ・ヴィー|名古屋/i, campus: '名古屋' },
+  ],
+  kyushu: [
+    { re: /医系|病院/i, campus: '病院' },
+    { re: /ビッグスカイ|イースト/i, campus: '伊都イースト' },
+    { re: /さんど|QASIS|Big\s*Orange|センター/i, campus: '伊都センター' },
+    { re: /E-Caf|どら|アグリ|ウェスト/i, campus: '伊都ウェスト' },
+  ],
+  aogaku: [
+    { re: /相模原|G棟/i, campus: '相模原' },
+    { re: /青山|7号館|17号館|チカナナ|イチナナ/i, campus: '青山' },
+  ],
+  tus: [
+    { re: /カナル|みなも|赤レンガ|野田/i, campus: '野田' },
+    { re: /葛飾/i, campus: '葛飾' },
+    { re: /長万部/i, campus: '長万部' },
+    { re: /8号館|10号館|富士見|神楽坂/i, campus: '神楽坂' },
+  ],
+  kansai: [
+    { re: /高槻ミューズ|ミューズ/i, campus: '高槻ミューズ' },
+    { re: /高槻/i, campus: '高槻' },
+    { re: /堺/i, campus: '堺' },
+    { re: /ディノア|法文坂|ソシオ|チルコロ|千里山/i, campus: '千里山' },
+  ],
+  okayama: [
+    { re: /バンビ|ピオーネ|鹿田/i, campus: '鹿田' },
+    { re: /マスカット|ピーチ|大学会館|津島/i, campus: '津島' },
+  ],
+  hiroshima: [
+    { re: /ヴィオラ|プナナ|霞/i, campus: '霞' },
+    { re: /東千田/i, campus: '東千田' },
+    { re: /北1|北2|東食堂|西2|大学会館|BBB|東広島/i, campus: '東広島' },
+  ],
+  tohoku: [
+    { re: /あおば|けやき|青葉山/i, campus: '青葉山' },
+    { re: /みどり|星陵/i, campus: '星陵' },
+    { re: /さくら|片平/i, campus: '片平' },
+    { re: /川内|文系/i, campus: '川内' },
+  ],
+  isct: [
+    { re: /すずかけ/i, campus: 'すずかけ台' },
+    { re: /湯島/i, campus: '湯島' },
+    { re: /大岡山|第一食堂|第二食堂/i, campus: '大岡山' },
+  ],
+  hosei: [
+    { re: /多摩|6号館|11号館|17号館/i, campus: '多摩' },
+    { re: /小金井|東館/i, campus: '小金井' },
+    { re: /市ケ谷|市ヶ谷|ボアソナード|第一食堂/i, campus: '市ケ谷' },
+  ],
+  meiji: [
+    { re: /和泉/i, campus: '和泉' },
+    { re: /生田/i, campus: '生田' },
+    { re: /中野/i, campus: '中野' },
+    { re: /駿河台|スカイラウンジ|暁/i, campus: '駿河台' },
+  ],
+  rikkyo: [
+    { re: /新座|フォレスト|こかげ/i, campus: '新座' },
+    { re: /池袋|第一食堂|9号館|アイビー/i, campus: '池袋' },
+  ],
+  shibaura: [
+    { re: /大宮/i, campus: '大宮' },
+    { re: /豊洲/i, campus: '豊洲' },
+  ],
+  kokugakuin: [
+    { re: /たまプラーザ|若木21/i, campus: 'たまプラーザ' },
+    { re: /渋谷|メモリアル|和\[?NAGOMI/i, campus: '渋谷' },
+  ],
+  meijigakuin: [
+    { re: /横浜/i, campus: '横浜' },
+    { re: /白金/i, campus: '白金' },
+  ],
+  chuo: [
+    { re: /後楽園/i, campus: '後楽園' },
+    { re: /茗荷谷/i, campus: '茗荷谷' },
+    { re: /多摩|ヒルトップ/i, campus: '多摩' },
+  ],
+  senshu: [
+    { re: /神田/i, campus: '神田' },
+    { re: /生田|VIEW|CABIN/i, campus: '生田' },
+  ],
+  teikyo: [
+    { re: /板橋|ゴデレッチョ/i, campus: '板橋' },
+    { re: /八王子|ソラティオ|蔦友館/i, campus: '八王子' },
+  ],
+  tmu: [
+    { re: /日野/i, campus: '日野' },
+    { re: /荒川/i, campus: '荒川' },
+    { re: /南大沢/i, campus: '南大沢' },
+  ],
+  shinshu: [
+    { re: /長野|工学|教育/i, campus: '長野' },
+    { re: /上田|繊維/i, campus: '上田' },
+    { re: /伊那|農学/i, campus: '伊那' },
+    { re: /松本|あづみ|旭会館/i, campus: '松本' },
   ],
 };
 
@@ -360,7 +471,10 @@ export function normalizeCafeteriaNoticePayload(raw: unknown): CafeteriaNoticePa
   if (halls.length === 0) return null;
 
   const engine =
-    obj.engine === 'west2' || obj.engine === 'comenu' || obj.engine === 'coop_page'
+    obj.engine === 'west2' ||
+    obj.engine === 'comenu' ||
+    obj.engine === 'tokai_signage' ||
+    obj.engine === 'coop_page'
       ? obj.engine
       : 'official_portal';
 

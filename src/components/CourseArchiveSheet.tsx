@@ -136,7 +136,7 @@ export function CourseArchiveSheet({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="min-h-[40px] min-w-[76px] px-3.5 kn-btn-secondary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
+              className="px-3.5 py-1.5 kn-btn-secondary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
             >
               ‹ 前へ
             </button>
@@ -147,7 +147,7 @@ export function CourseArchiveSheet({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="min-h-[40px] min-w-[76px] px-3.5 kn-btn-primary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
+              className="px-3.5 py-1.5 kn-btn-primary text-[12px] font-bold disabled:opacity-40 kn-press whitespace-nowrap"
             >
               次へ ›
             </button>

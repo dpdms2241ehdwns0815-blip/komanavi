@@ -1,5 +1,10 @@
 .item {
   background-color: var(--kn-surface);
+  border-bottom: 1px solid var(--kn-border-subtle);
+}
+
+.item:last-child {
+  border-bottom: 0;
 }
 
 @media (hover: hover) {
@@ -9,11 +14,12 @@
 
   .share:hover {
     color: var(--kn-text-primary);
+    background-color: var(--kn-surface-subtle);
   }
 }
 
 .item:active {
-  background-color: var(--kn-surface-hover);
+  background-color: var(--kn-surface-subtle);
 }
 
 .title:focus-visible {
@@ -24,9 +30,12 @@
   color: var(--kn-text-muted);
 }
 
-.secondary,
-.share {
+.secondary {
   color: var(--kn-text-secondary);
+}
+
+.share {
+  color: var(--kn-text-muted);
 }
 
 .danger {

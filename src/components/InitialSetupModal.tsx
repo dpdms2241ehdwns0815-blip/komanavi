@@ -375,7 +375,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('station', st);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -394,7 +394,7 @@ export function InitialSetupModal({
                             key={`setup_cst_${st}`}
                             type="button"
                             onClick={() => setDraftStations((prev) => prev.filter((x) => x !== st))}
-                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3" />
                             <span>{st}</span>
@@ -424,7 +424,7 @@ export function InitialSetupModal({
                                   addTransitFavorite('line', ln);
                                 }
                               }}
-                              className={`min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
+                              className={`px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1 ${
                                 active
                                   ? 'kn-transit-star'
                                   : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -443,7 +443,7 @@ export function InitialSetupModal({
                             key={`setup_cln_${ln}`}
                             type="button"
                             onClick={() => setDraftLines((prev) => prev.filter((x) => x !== ln))}
-                            className="kn-transit-star min-h-[36px] px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
+                            className="kn-transit-star px-3 py-1 kn-control text-[12px] font-semibold smooth-tap inline-flex items-center gap-1"
                           >
                             <AppIcon name="star" className="w-3 h-3" />
                             <span>{ln}</span>

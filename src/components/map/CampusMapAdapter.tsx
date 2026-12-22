@@ -89,7 +89,6 @@ export const CampusMapAdapter = forwardRef<CampusMapAdapterHandle, CampusMapAdap
         ref={leafletSurfaceRef}
         center={props.center}
         radiusMeters={props.radiusMeters}
-        locationSharing={props.locationSharing}
         pins={props.pins}
         activePinId={props.activePinId}
         pickerPin={props.pickerPin}

@@ -92,6 +92,7 @@ export function createCampusGroupActionHandlers({
   updateClubExtras,
   persistLocalOnly,
   isClubManager,
+  isMasterUser = false,
   isRemoteGroupUuid,
   openRoomChat,
   onToast,
@@ -169,15 +170,41 @@ export function createCampusGroupActionHandlers({
   const applyCreateCoverFile = async (file: File) => {
     setFormError(null);
     setCoverUploading(true);
+    let optimisticBlobUrl: string | null = null;
+    let previousUrl: string | null = null;
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        optimisticBlobUrl = URL.createObjectURL(file);
+        setNewCoverImageUrl((prev) => {
+          previousUrl = prev;
+          return optimisticBlobUrl;
+        });
+      } catch {
+        optimisticBlobUrl = null;
+      }
+    }
     try {
       const result = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
       if (!result.ok) {
+        if (optimisticBlobUrl) {
+          setNewCoverImageUrl((curr) => (curr === optimisticBlobUrl ? previousUrl : curr));
+        }
         setFormError(result.error);
         onToast?.(result.error);
         return;
       }
       setNewCoverImageUrl(result.url);
     } finally {
+      if (optimisticBlobUrl) {
+        const toRevoke = optimisticBlobUrl;
+        setTimeout(() => {
+          try {
+            URL.revokeObjectURL(toRevoke);
+          } catch {
+            // Ignore revoke failures
+          }
+        }, 2_000);
+      }
       setCoverUploading(false);
     }
   };
@@ -198,6 +225,18 @@ export function createCampusGroupActionHandlers({
     );
   };
 
+  const clearLocalCoverOverride = (groupId: string) => {
+    setClubExtrasMap((prev) => {
+      const entry = prev[groupId];
+      if (!entry || entry.coverImageUrlOverride === undefined) return prev;
+      const nextEntry = { ...entry };
+      delete nextEntry.coverImageUrlOverride;
+      const nextMap = { ...prev, [groupId]: nextEntry };
+      if (!practice) saveClubExtrasMap(uni, nextMap);
+      return nextMap;
+    });
+  };
+
   const commitRoomCoverFile = async (room: CampusGroupRoom, file: File | null) => {
     if (!isClubManager(room) || isGroupAutoArchived(room)) {
       const msg = '代表画像の変更はマネージャーのみ行えます';
@@ -205,13 +244,45 @@ export function createCampusGroupActionHandlers({
       onToast?.(msg);
       return;
     }
+    if (!file) {
+      const msg = 'グループの代表画像は必須です。別の写真を選択してください。';
+      setRoomCoverError(msg);
+      setActionError(msg);
+      onToast?.(msg);
+      return;
+    }
     setRoomCoverError(null);
     setRoomCoverUploading(true);
+    const isRemote = Boolean(remoteUserId && isRemoteGroupUuid(room.id));
+    const previousCoverUrl = room.coverImageUrl ?? null;
+    let optimisticBlobUrl: string | null = null;
+    if (file && isRemote && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        optimisticBlobUrl = URL.createObjectURL(file);
+        clearLocalCoverOverride(room.id);
+        setRemoteGroups((previous) =>
+          previous.map((item) =>
+            item.id === room.id ? { ...item, coverImageUrl: optimisticBlobUrl } : item
+          )
+        );
+      } catch {
+        optimisticBlobUrl = null;
+      }
+    }
     try {
       let nextCoverUrl = '';
       if (file) {
         const uploaded = await uploadGroupCoverImage(file, remoteUserId, Boolean(remoteUserId));
         if (!uploaded.ok) {
+          if (optimisticBlobUrl) {
+            setRemoteGroups((previous) =>
+              previous.map((item) =>
+                item.id === room.id && item.coverImageUrl === optimisticBlobUrl
+                  ? { ...item, coverImageUrl: previousCoverUrl }
+                  : item
+              )
+            );
+          }
           setRoomCoverError(uploaded.error);
           setActionError(uploaded.error);
           onToast?.(uploaded.error);
@@ -220,19 +291,43 @@ export function createCampusGroupActionHandlers({
         nextCoverUrl = uploaded.url;
       }
 
-      if (remoteUserId && isRemoteGroupUuid(room.id)) {
+      if (isRemote) {
+        clearLocalCoverOverride(room.id);
+        setRemoteGroups((previous) =>
+          previous.map((item) =>
+            item.id === room.id ? { ...item, coverImageUrl: nextCoverUrl || null } : item
+          )
+        );
+        if (!nextCoverUrl) {
+          // Ensure any legacy creation-time coverImageUrlOverride stored in remote extras is also cleared.
+          try {
+            await updateCampusGroup('update_extras', room.id, { coverImageUrlOverride: '' });
+          } catch {
+            // Non-fatal; update_cover below still clears cover_image_url
+          }
+        }
+        let remoteSucceeded = false;
         await performRemoteAction(
           'update_cover',
           room.id,
           { cover_image_url: nextCoverUrl },
           () => {
+            remoteSucceeded = true;
             setShowCoverSettings(false);
             onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
           }
         );
+        if (!remoteSucceeded) {
+          setRemoteGroups((previous) =>
+            previous.map((item) =>
+              item.id === room.id ? { ...item, coverImageUrl: previousCoverUrl } : item
+            )
+          );
+        }
         return;
       }
 
+      clearLocalCoverOverride(room.id);
       const next = groups.map((g) =>
         g.id === room.id ? { ...g, coverImageUrl: nextCoverUrl || null } : g
       );
@@ -240,6 +335,16 @@ export function createCampusGroupActionHandlers({
       setShowCoverSettings(false);
       onToast?.(nextCoverUrl ? '代表画像を更新しました' : '代表画像を削除しました');
     } finally {
+      if (optimisticBlobUrl) {
+        const toRevoke = optimisticBlobUrl;
+        setTimeout(() => {
+          try {
+            URL.revokeObjectURL(toRevoke);
+          } catch {
+            // Ignore revoke failures
+          }
+        }, 2_000);
+      }
       setRoomCoverUploading(false);
     }
   };
@@ -303,6 +408,7 @@ export function createCampusGroupActionHandlers({
     updateClubExtras,
     persistLocalOnly,
     isClubManager,
+    isMasterUser,
     isRemoteGroupUuid,
     performRemoteAction,
     openRoomChat,

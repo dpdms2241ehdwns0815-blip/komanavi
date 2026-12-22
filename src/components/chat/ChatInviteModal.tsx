@@ -211,9 +211,6 @@ export function ChatInviteModal({
                 placeholder={defaultGroupPlaceholder}
                 className="kn-input w-full h-12 px-3.5 text-[15px] font-medium"
               />
-              <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
-                設定したグループ名はメンバー全員に表示されます。
-              </p>
             </div>
 
             {renderGroupExtra && (

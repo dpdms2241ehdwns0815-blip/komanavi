@@ -295,7 +295,7 @@ export function ReviewWriteModal({
                           key={opt}
                           type="button"
                           onClick={() => setAttendance(opt)}
-                          className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
+                          className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
                             attendance === opt
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
@@ -315,7 +315,7 @@ export function ReviewWriteModal({
                           key={opt}
                           type="button"
                           onClick={() => setExamFormat(opt)}
-                          className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
+                          className={`px-3 py-1.5 kn-control text-[12px] font-semibold transition-colors kn-press ${
                             examFormat === opt
                               ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                               : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'

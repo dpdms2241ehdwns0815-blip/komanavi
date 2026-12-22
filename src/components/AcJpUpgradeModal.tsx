@@ -194,7 +194,7 @@ export function AcJpUpgradeModal({
                   type="button"
                   disabled={sending || resendLeft > 0}
                   onClick={() => void handleSendOtp()}
-                  className="min-h-[36px] px-3 py-1.5 kn-btn-secondary !rounded-full !text-[12px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 disabled:opacity-45 kn-press"
+                  className="px-3 py-1.5 kn-btn-secondary !rounded-full !text-[12px] font-bold font-num tabular-nums whitespace-nowrap shrink-0 disabled:opacity-45 kn-press"
                 >
                   {sending ? '送信中...' : resendLeft > 0 ? `再送(${resendLeft}s)` : otpSent ? '再送信' : 'コード送信'}
                 </button>

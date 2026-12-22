@@ -120,7 +120,7 @@ export function CampusFollowListSheet({
                   type="button"
                   aria-pressed={kind === tab.id}
                   onClick={() => setKind(tab.id)}
-                  className={`min-h-[36px] py-1.5 rounded-[10px] text-[13px] font-bold transition-colors kn-press smooth-tap ${
+                  className={`py-1.5 rounded-[10px] text-[13px] font-bold transition-colors kn-press smooth-tap ${
                     kind === tab.id
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)]'
@@ -176,7 +176,7 @@ export function CampusFollowListSheet({
                       <button
                         type="button"
                         onClick={() => void onToggleFollow(person.id)}
-                        className={`min-h-[36px] px-3.5 py-1.5 kn-control text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
+                        className={`px-3 py-1.5 kn-control text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
                           isFollowing
                             ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-secondary)]'
                             : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'

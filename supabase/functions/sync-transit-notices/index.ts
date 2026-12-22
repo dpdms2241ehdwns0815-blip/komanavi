@@ -179,7 +179,10 @@ function doesTransitMatchFavorites(lineName: string, detail: string, keywords: s
     if (!clean) return false;
     const normKw = normalizeTransitMatchText(clean);
     return (
-      (normKw.length >= 2 && (normLine.includes(normKw) || normKw.includes(normLine) || normDetail.includes(normKw))) ||
+      (normKw.length >= 2 &&
+        (normLine.includes(normKw) ||
+          (normLine.length >= 2 && normKw.includes(normLine)) ||
+          normDetail.includes(normKw))) ||
       rawDetailLower.includes(clean.normalize('NFKC').toLowerCase())
     );
   });

@@ -174,7 +174,7 @@ test('[QA-05] useWorkspaceSync wires workspaceSyncGuard across all await boundar
   // Guard checks must exist immediately after fetchRemoteWorkspace, seed import, notifications, migration, and photo backfill
   assert.match(
     hookSrc,
-    /fetchRemoteWorkspace\(uid,\s*fallbackUni\)[\s\S]{0,220}if \(!isCurrentSync\(\)\) return;/
+    /fetchRemoteWorkspace\(uid,\s*fallbackUni(?:,\s*adminPreviewUni)?\)[\s\S]{0,220}if \(!isCurrentSync\(\)\) return;/
   );
   assert.match(
     hookSrc,

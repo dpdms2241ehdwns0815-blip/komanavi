@@ -218,7 +218,7 @@ test('[Sprint2 Track 4] KomaTomo unlock preserves cache on transient failure; Ca
   assert.ok(groupOverlaysSrc.includes("scope === 'chat'"));
   assert.ok(groupOverlaysSrc.includes('!selfIsInMembership && activeRoom.joined'));
   assert.ok(groupsUiSrc.includes(') : archived ? ('));
-  assert.ok(groupsUiSrc.includes('募集終了 ·'));
+  assert.ok(groupsUiSrc.includes('募集終了'));
 
   // Approval push routed via group_approved to targetUserId (applicant), not host
   assert.ok(groupSvcSrc.includes("eventType: 'group_approved'"));

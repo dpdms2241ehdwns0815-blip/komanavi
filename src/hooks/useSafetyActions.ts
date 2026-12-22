@@ -3,6 +3,7 @@
 import type React from 'react';
 import { useCallback, useRef } from 'react';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
+import { isOfficialProtectedPost } from '@/lib/campusGuidePosts';
 import { getUniversityId, submitRemotePostReport, submitRemoteTakedownReport } from '@/lib/komanaviService';
 import {
   blockAuthorRemote,
@@ -44,6 +45,11 @@ export function useSafetyActions(params: UseSafetyActionsParams) {
       meta?: { postId?: string; authorId?: string | null; isAnon?: boolean }
     ) => {
       const p = latestRef.current;
+      const targetPost = meta?.postId ? p.posts.find((post) => post.id === meta.postId) : undefined;
+      if (isOfficialProtectedPost(targetPost) || authorLabel === 'コマナビ' || authorLabel === 'KomaNavi運営') {
+        p.showToast('公式ガイド投稿の投稿者はブロックできません。必要な場合は「非表示」をご利用ください。');
+        return;
+      }
       if (!p.sessionUserId) {
         if (IS_DEMO_SEED_ENABLED && !p.isGuest) {
           if (meta?.isAnon || authorLabel === '匿名') {
@@ -215,6 +221,10 @@ export function useSafetyActions(params: UseSafetyActionsParams) {
     const p = latestRef.current;
     const previousPost = p.posts.find((post) => post.id === id);
     if (previousPost?.isMine) return;
+    if (isOfficialProtectedPost(previousPost)) {
+      p.showToast('公式ガイド投稿は通報対象外です。不要な場合は「非表示」をご利用ください。');
+      return;
+    }
     if (!p.sessionUserId) {
       p.showToast('ログイン状態を確認できません。再ログインしてから通報してください。');
       return;

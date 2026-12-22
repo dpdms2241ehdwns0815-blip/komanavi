@@ -162,3 +162,50 @@ test('mergeThreadsWithOptimisticMessages preserves pending KomaTomo sends and av
   const liveSocialSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/liveSocialService.ts'), 'utf8');
   assert.ok(liveSocialSrc.includes('recentlyTouchedKomaThreadUpdates'));
 });
+
+test('DM schema fallback, chat_members UPDATE skip, and Group OpenChat persistence prevent disappearing messages and slow send cascades', async () => {
+  const {
+    DM_MESSAGE_BASE_SELECT,
+    DM_MESSAGE_SELECT,
+    getDmMessageSelect,
+    hasDmClientMessageIdColumn,
+    markDmClientMessageIdColumnMissing,
+    resetDmClientMessageIdColumnSupportForTests,
+  } = await import('../komanavi/dmMessageRow.ts');
+
+  resetDmClientMessageIdColumnSupportForTests();
+  assert.equal(hasDmClientMessageIdColumn(), true);
+  assert.equal(getDmMessageSelect(), DM_MESSAGE_SELECT);
+  markDmClientMessageIdColumnMissing();
+  assert.equal(hasDmClientMessageIdColumn(), false);
+  assert.equal(getDmMessageSelect(), DM_MESSAGE_BASE_SELECT);
+  resetDmClientMessageIdColumnSupportForTests();
+
+  const dmChatSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/dmChatService.ts'), 'utf8');
+  assert.ok(dmChatSvcSrc.includes('isMissingColumnPostgrestError'));
+  assert.ok(dmChatSvcSrc.includes('markDmClientMessageIdColumnMissing'));
+  assert.ok(dmChatSvcSrc.includes('id: clientMessageId'));
+
+  const workspaceSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceService.ts'), 'utf8');
+  assert.ok(workspaceSvcSrc.includes('markDmClientMessageIdColumnMissing'));
+  assert.ok(workspaceSvcSrc.includes('DM_MESSAGE_BASE_SELECT'));
+
+  const realtimeSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/komanavi/workspaceAndRealtimeService.ts'), 'utf8');
+  const sessionSyncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
+  assert.ok(realtimeSvcSrc.includes("table: 'chat_members', eventType: payload?.eventType"));
+  assert.ok(sessionSyncSrc.includes("info?.table === 'chat_members' && info.eventType === 'UPDATE'"));
+
+  const groupRoomSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useCampusGroupRoom.ts'), 'utf8');
+  const groupOpenChatSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
+  const groupTimelineSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/useCampusGroupOpenChatTimeline.ts'), 'utf8');
+  const groupSvcSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/campusGroupService.ts'), 'utf8');
+  assert.ok(groupRoomSrc.includes('const confirmedMsg: CampusOpenChatMessage'));
+  assert.ok(groupRoomSrc.includes('refreshGroupMessagesRef.current = refresh;'));
+  assert.ok(groupRoomSrc.includes('[currentRemoteRoomId, readRemoteUserId, setChatError, setRefreshKey]'));
+  assert.ok(groupOpenChatSrc.includes('remoteMessages?.groupId === selectedRoom.id || pending.length > 0'));
+  assert.ok(groupTimelineSrc.includes('liveOpenChatReverseDelta'));
+  assert.ok(groupSvcSrc.includes("payload?.eventType === 'INSERT' && row?.id && row?.created_at && params.userId"));
+
+  const modalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/chat/MessagesThreadModal.tsx'), 'utf8');
+  assert.ok(modalSrc.includes('const createPromise = props.onCreateThread?.'));
+});

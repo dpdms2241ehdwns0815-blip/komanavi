@@ -88,6 +88,7 @@ function normalizeLineForMatch(lineName: string): string {
 }
 
 export function doesTransitMatchKeywordList(lineName: string, detail: string, keywords: string[]): boolean {
+  if (keywords.length === 0) return false;
   const expandedKeywords = expandTransitKeywordsWithStations(keywords);
   const normLine = normalizeLineForMatch(lineName);
   const normDetail = detail.normalize('NFKC').replace(/[\s・\-]/g, '').toLowerCase();
@@ -97,7 +98,10 @@ export function doesTransitMatchKeywordList(lineName: string, detail: string, ke
     if (!clean) return false;
     const normKw = normalizeLineForMatch(clean);
     return (
-      (normKw.length >= 2 && (normLine.includes(normKw) || normKw.includes(normLine) || normDetail.includes(normKw))) ||
+      (normKw.length >= 2 &&
+        (normLine.includes(normKw) ||
+          (normLine.length >= 2 && normKw.includes(normLine)) ||
+          normDetail.includes(normKw))) ||
       rawDetailLower.includes(clean.normalize('NFKC').toLowerCase())
     );
   });

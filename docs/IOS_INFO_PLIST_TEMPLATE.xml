@@ -1,30 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Paste these keys inside <dict> of ios/App/App/Info.plist after running `npx cap add ios` on macOS -->
+<!-- Minimal-collection policy: no tracking (ATT), no Always Location, no AdMob / SKAdNetwork keys -->
 <dict>
-  <key>NSCameraUsageDescription</key>
-  <string>時間割の自動読取やプロフィール写真撮影のためカメラを使用します。</string>
-  <key>NSMicrophoneUsageDescription</key>
-  <string>コマ友のボイス自己紹介を録音するためにマイクを使用します。</string>
-  <key>NSPhotoLibraryUsageDescription</key>
-  <string>時間割画像やプロフィール写真の選択のため写真ライブラリを使用します。</string>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>キャンパス周辺の友だち表示のため位置情報を使用します。</string>
-  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-  <string>キャンパス入域・退出時の自動公開切替のため位置情報を使用します。</string>
+  <string>利用者が明示的に位置共有または学内マップ機能を有効にした間のみ、キャンパス公開スペース内での在学位置共有および学内施設案内のために位置情報を利用します（常時追跡・広告利用は行いません）。</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>利用者が録音操作を行った場合のみ、音声自己紹介・音声メッセージの作成にマイクを利用します。</string>
+  <key>NSCameraUsageDescription</key>
+  <string>利用者が撮影操作を行った場合のみ、時間割・講義ノートのAI読取、プロフィール写真撮影、掲示板・フィード・トークへの画像添付のためにカメラを利用します。</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>利用者が画像を選択した操作時のみ、時間割・講義ノート画像の読込、プロフィール画像設定、掲示板・フィード・トークでの画像選択・アプリ内プレビューのために写真ライブラリへアクセスします（端末内写真の自動収集は行いません）。</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>利用者が保存操作を行った場合のみ、時間割シェア画像やトーク・掲示板・フィードの画像を端末の写真ライブラリへ保存するために利用します（既存写真の閲覧は行いません）。</string>
   <key>NSCalendarsUsageDescription</key>
-  <string>履修時間割や期末試験日程を端末の標準カレンダーへ連携するために利用します。</string>
+  <string>利用者がカレンダー連携を実行した場合のみ、専用カレンダーへ履修時間割や期末試験日程を登録・更新するために利用します。</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>履修時間割や期末試験日程を端末の標準カレンダーへ自動登録・更新するために利用します。</string>
-  <key>NSUserTrackingUsageDescription</key>
-  <string>許可すると大学生向けの案内が表示されます。</string>
-  <!-- Replace with production iOS AdMob App ID (tilde `~` format, e.g. ca-app-pub-1495888504546910~xxxxxxxxxx; NOT slash `/` Banner Unit ID) before App Store release -->
-  <key>GADApplicationIdentifier</key>
-  <string>ca-app-pub-1495888504546910~8070932138</string>
-  <key>SKAdNetworkItems</key>
-  <array>
-    <dict>
-      <key>SKAdNetworkIdentifier</key>
-      <string>cstr6suwn9.skadnetwork</string>
-    </dict>
-  </array>
+  <string>利用者がカレンダー連携を実行した場合のみ、専用カレンダー（KomaNavi 時間割）へ履修時間割や期末試験日程を自動登録・更新するために利用します（他の個人予定は収集しません）。</string>
 </dict>

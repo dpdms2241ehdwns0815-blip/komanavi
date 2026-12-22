@@ -26,12 +26,12 @@ const GUEST_ENTRY_HIGHLIGHTS = [
   {
     icon: 'calendar' as const,
     title: '時間割・講義検索',
-    sub: '出欠管理・GPA計算に対応',
+    sub: '出欠・GPA管理',
   },
   {
     icon: 'message' as const,
     title: '学内コミュニティ',
-    sub: '.ac.jp認証・合格通知書の仮登録で掲示板やコマ友が開放',
+    sub: '.ac.jp認証・合格通知書の仮登録',
   },
 ] as const;
 
@@ -128,7 +128,7 @@ export function GuestEntryPopup({
                     setSubStep('prompt');
                   }
                 }}
-                className="min-h-[36px] -ml-1.5 px-1.5 inline-flex items-center text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
+                className="text-[13px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] kn-press"
               >
                 ← 戻る
               </button>
@@ -323,7 +323,7 @@ export function GuestEntryPopup({
               </h2>
               {!isEntry && (
                 <p className="text-[12px] text-[var(--kn-text-secondary)] leading-[1.6] break-words [word-break:normal] whitespace-normal">
-                  時間割データは登録後も引き継がれます。2027新入生は合格通知書で仮登録できます。
+                  時間割は登録後も引き継がれます
                 </p>
               )}
             </div>

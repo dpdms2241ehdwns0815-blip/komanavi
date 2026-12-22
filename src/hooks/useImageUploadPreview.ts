@@ -62,9 +62,17 @@ export function useImageUploadPreview(onError?: (msg: string) => void) {
       const current = task;
       setTask(null);
       if (!current || editedFiles.length === 0) return;
-      await current.onConfirm(editedFiles);
+      try {
+        await current.onConfirm(editedFiles);
+      } catch (err) {
+        onError?.(
+          err instanceof Error && err.message
+            ? err.message
+            : '画像の適用に失敗しました。もう一度お試しください。'
+        );
+      }
     },
-    [task]
+    [task, onError]
   );
 
   return {

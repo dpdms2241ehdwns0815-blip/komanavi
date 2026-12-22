@@ -111,7 +111,7 @@ export function HomeNoticeStrip({
           tag: '学年暦',
           title: `${uni} 学年暦・学事日程`,
           time: '年間予定',
-          detail: '公式学年暦から授業開始日・定期試験・休業期間を確認できます。',
+          detail: '授業開始日・定期試験・休業期間',
           sourceUrl: convSource.calendarUrl,
         }),
     },
@@ -149,7 +149,7 @@ export function HomeNoticeStrip({
           tag: '図書館',
           title: `${uni} 図書館・利用案内`,
           time: '施設案内',
-          detail: '公式ページから開館時間・休館日を確認できます。',
+          detail: '開館時間・休館日',
           sourceUrl: convSource.libraryUrl || convSource.officialRootUrl,
         }),
     },
@@ -170,7 +170,7 @@ export function HomeNoticeStrip({
             setNoticeFilterTab('all');
             setAllNoticesOpen(true);
           }}
-          className="min-h-[36px] inline-flex items-center gap-0.5 text-[12px] font-semibold text-[var(--kn-link)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity kn-press shrink-0"
+          className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[var(--kn-link)] hover:opacity-80 px-1.5 py-1 rounded-[var(--kn-radius-xs)] transition-opacity kn-press shrink-0"
         >
           <span>すべて見る</span>
           <AppIcon name="chevronRight" className="w-3.5 h-3.5" />

@@ -45,7 +45,7 @@ export const GUEST_BOARD_MAIN_CAP_BYTES = 163_840;
 
 export const GUEST_BOARD_THUMB_CAP_BYTES = 32_768;
 
-export const MAX_PRIVATE_CHAT_BLOB_CACHE = 250;
+export const MAX_PRIVATE_CHAT_BLOB_CACHE = 600;
 
 export const SUPABASE_CHAT_KEY_PREFIX = 'sbchat:';
 

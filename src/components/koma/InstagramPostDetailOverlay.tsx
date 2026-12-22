@@ -1,13 +1,18 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
+import { AppIcon } from '@/components/AppIcon';
 import { CampusIcon } from '@/components/ui/CampusIcon';
+import { CampusFeedAuthorPosts } from '@/components/koma/CampusFeedAuthorPosts';
+import { CampusFeedCommentComposer } from '@/components/koma/CampusInstagramFeedComments';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import { hapticLight } from '@/lib/haptics';
 import { InlineRichBody } from '@/components/InlineRichBody';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { hasInlineImageMarkers, parseInlineBodySegments } from '@/lib/inlineBodyImages';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
-import { FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
+import { CampusFeedLikeIcon, CampusFeedPhotoGallery, FILTER_CSS, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
 import type { CampusFeedPost, CampusIcebreakerRequest } from '@/lib/campusFeed';
 import type { KomaAvatarPeerHint } from '@/components/koma/komaShared';
 import type { KomaProfile } from '@/types/komanavi';
@@ -27,6 +32,7 @@ interface FeedCommentsThreadProps {
   myAvatarUrl: string | null;
   peerHints?: readonly KomaAvatarPeerHint[];
   nowMs?: number;
+  sortMode?: 'latest' | 'popular';
   onReply: (commentId: string, parentId: string, authorName: string) => void;
   onOpenAuthorProfile?: (comment: CampusFeedPost['comments'][number]) => void;
 }
@@ -45,7 +51,8 @@ export interface CampusInstagramDetailModalProps {
   myAvatarUrl: string | null;
   myDoodleIdx: number;
   myName: string;
-  onOpenLinkedGroup?: (groupId: string) => void;
+  onOpenLinkedGroup?: (groupId: string, sourcePostId?: string) => void;
+  onSharePost?: (post: CampusFeedPost) => void;
   openCommenterProfile: (comment: CampusFeedPost['comments'][number]) => void;
   openPeerProfile: (post: CampusFeedPost) => void;
   openTalkRequestModal: (authorId: string, authorName: string) => void;
@@ -58,14 +65,26 @@ export interface CampusInstagramDetailModalProps {
   setFullscreenMedia: Dispatch<SetStateAction<{ post: CampusFeedPost; index: number } | null>>;
   setPostMenuId: Dispatch<SetStateAction<string | null>>;
   setReplyTargetComment: Dispatch<SetStateAction<ReplyTargetComment | null>>;
-  setSlideIndices: Dispatch<SetStateAction<Record<string, number>>>;
-  slideIndices: Record<string, number>;
   toggleBookmark: (postId: string) => void;
   toggleLike: (postId: string) => void;
   userId: string;
 }
 
-export function CampusInstagramDetailModal({ values }: { values: CampusInstagramDetailModalProps }) {
+export function CampusInstagramDetailModal({
+  values,
+  relatedPosts = [],
+  onOpenRelatedPost,
+  onBack,
+  initialFocusComments = false,
+  focusCommentsSeq = 0,
+}: {
+  values: CampusInstagramDetailModalProps;
+  relatedPosts?: readonly CampusFeedPost[];
+  onOpenRelatedPost?: (postId: string) => void;
+  onBack?: () => void;
+  initialFocusComments?: boolean;
+  focusCommentsSeq?: number;
+}) {
   const {
     FeedCommentsThread,
     blockedAuthorNames,
@@ -81,6 +100,7 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
     myDoodleIdx,
     myName,
     onOpenLinkedGroup,
+    onSharePost,
     openCommenterProfile,
     openPeerProfile,
     openTalkRequestModal,
@@ -93,104 +113,201 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
     setFullscreenMedia,
     setPostMenuId,
     setReplyTargetComment,
-    setSlideIndices,
-    slideIndices,
     toggleBookmark,
     toggleLike,
     userId,
   } = values;
 
+  const detailContainerRef = useRef<HTMLDivElement | null>(null);
+  const detailScrollRef = useRef<HTMLDivElement | null>(null);
+  const commentsSectionRef = useRef<HTMLDivElement | null>(null);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
+  const edgeSwipeRef = useRef<{ active: boolean; locked: boolean; sx: number; sy: number; dx: number; t0: number }>({
+    active: false,
+    locked: false,
+    sx: 0,
+    sy: 0,
+    dx: 0,
+    t0: 0,
+  });
+  const [commentSort, setCommentSort] = useState<'popular' | 'latest'>('popular');
+  const [headerCompact, setHeaderCompact] = useState(false);
+
+  const dismissDetail = () => {
+    if (onBack) onBack();
+    else setDetailPostId(null);
+  };
+
+  const scrollToComments = (behavior: ScrollBehavior = 'smooth', focusInput = false) => {
+    const scroller = detailScrollRef.current;
+    const target = commentsSectionRef.current;
+    if (scroller && target) {
+      const top = Math.max(0, target.offsetTop - 4);
+      scroller.scrollTo({ top, behavior });
+    }
+    if (focusInput) {
+      window.setTimeout(() => commentInputRef.current?.focus(), behavior === 'smooth' ? 220 : 60);
+    }
+  };
+
+  useEffect(() => {
+    if (!detailPost) return;
+    setHeaderCompact(false);
+    const scroller = detailScrollRef.current;
+    if (!scroller) return;
+    if (!initialFocusComments) {
+      scroller.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const target = commentsSectionRef.current;
+        if (target && detailScrollRef.current) {
+          detailScrollRef.current.scrollTo({
+            top: Math.max(0, target.offsetTop - 4),
+            behavior: 'smooth',
+          });
+        }
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [detailPost?.id, initialFocusComments, focusCommentsSeq, detailPost]);
+
+  const detailAuthorVisual = (() => {
+    if (!detailPost) return { doodle: 0, avatar: null as string | null };
+    const isDetailMine = detailPost.authorId === userId;
+    const matchedDetailProf = !isDetailMine
+      ? komaProfiles.find(
+          (kp) => kp.id === detailPost.authorId || kp.name.trim() === detailPost.authorName.trim()
+        )
+      : undefined;
+    return {
+      doodle: isDetailMine ? myDoodleIdx : (matchedDetailProf?.doodleIdx ?? detailPost.authorDoodleIdx ?? 0),
+      avatar: isDetailMine
+        ? myAvatarUrl
+        : (matchedDetailProf?.avatarUrl ??
+            matchedDetailProf?.photos.find((p) => Boolean(p.customUrl))?.customUrl ??
+            detailPost.authorAvatarUrl ??
+            null),
+    };
+  })();
+
   return (
     <>
       {detailPost && (
         <ModalPortal>
-          <div className="absolute inset-0 z-50 bg-[#FFFFFF] flex flex-col overflow-hidden anim-slide">
-            <header className="px-4 h-12 border-b border-line-subtle flex items-center justify-between gap-2 shrink-0 bg-[#FFFFFF]">
+          <div
+            ref={detailContainerRef}
+            onTouchStart={(e) => {
+              if (e.touches.length !== 1) return;
+              const t = e.touches[0];
+              if (t && t.clientX <= 42) {
+                edgeSwipeRef.current = { active: true, locked: false, sx: t.clientX, sy: t.clientY, dx: 0, t0: Date.now() };
+              }
+            }}
+            onTouchMove={(e) => {
+              const sw = edgeSwipeRef.current;
+              if (!sw.active || e.touches.length !== 1) return;
+              const t = e.touches[0];
+              if (!t) return;
+              const dx = t.clientX - sw.sx;
+              const dy = t.clientY - sw.sy;
+              if (!sw.locked) {
+                if (Math.hypot(dx, dy) < 12) return;
+                if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                  sw.locked = true;
+                  sw.t0 = Date.now();
+                } else {
+                  sw.active = false;
+                  return;
+                }
+              }
+              sw.dx = Math.max(0, dx);
+              const el = detailContainerRef.current;
+              if (el) {
+                el.style.transition = 'none';
+                el.style.transform = `translate3d(${sw.dx}px, 0, 0)`;
+              }
+            }}
+            onTouchEnd={() => {
+              const sw = edgeSwipeRef.current;
+              if (!sw.active) return;
+              const wasLocked = sw.locked;
+              const dx = sw.dx;
+              const velocity = dx / Math.max(1, Date.now() - sw.t0);
+              sw.active = false;
+              sw.locked = false;
+              const el = detailContainerRef.current;
+              if (!wasLocked || !el) return;
+              if (dx > 92 || (dx > 36 && velocity >= 0.45)) {
+                el.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+                el.style.transform = 'translate3d(100%, 0, 0)';
+                window.setTimeout(dismissDetail, 165);
+              } else {
+                el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+                el.style.transform = 'translate3d(0, 0, 0)';
+              }
+            }}
+            onTouchCancel={() => {
+              edgeSwipeRef.current.active = false;
+              edgeSwipeRef.current.locked = false;
+              const el = detailContainerRef.current;
+              if (el) {
+                el.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+                el.style.transform = 'translate3d(0, 0, 0)';
+              }
+            }}
+            className="absolute inset-0 z-50 bg-[var(--kn-surface)] flex flex-col overflow-hidden anim-slide"
+          >
+            <header
+              className={`px-4 min-h-[52px] pt-[var(--sat)] flex items-center justify-between gap-2 shrink-0 bg-[var(--kn-surface)] transition-[border-color] duration-150 border-b ${
+                headerCompact ? 'border-[var(--kn-border-subtle)]' : 'border-transparent'
+              }`}
+            >
               <button
                 type="button"
                 aria-label="フィードに戻る"
-                onClick={() => setDetailPostId(null)}
-                className="w-8 h-8 -ml-1.5 rounded-full hover:bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
+                onClick={dismissDetail}
+                className="w-10 h-10 -ml-2 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center kn-press smooth-tap shrink-0"
               >
-                <CampusIcon name="chevronLeft" className="w-5 h-5" />
+                <CampusIcon name="back" className="w-6 h-6" />
               </button>
-              <div className="text-center min-w-0">
-                <div className="text-xs font-bold text-ink-primary truncate">{detailPost.authorName}</div>
-                <div className="text-[11px] text-[var(--kn-text-muted)] truncate">投稿</div>
-              </div>
-              <div className="flex items-center gap-1 -mr-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => toggleBookmark(detailPost.id)}
-                  aria-label="保存"
-                  className="w-8 h-8 rounded-full hover:bg-surface-subtle text-ink-primary flex items-center justify-center smooth-tap"
-                >
-                  <CampusIcon name={detailPost.bookmarked ? 'saved' : 'bookmark'} className="h-5 w-5" />
-                </button>
-                <button
-                  type="button"
-                  data-feed-menu
-                  aria-label="投稿メニュー"
-                  onClick={() => setPostMenuId(postMenuId === detailPost.id ? null : detailPost.id)}
-                  className="w-8 h-8 rounded-full hover:bg-surface-subtle text-ink-primary flex items-center justify-center gap-[3px] smooth-tap"
-                >
-                  {[0, 1, 2].map((i: any) => (
-                    <span key={i} className="h-[3px] w-[3px] rounded-full bg-current" />
-                  ))}
-                </button>
-              </div>
-            </header>
 
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-6">
-              <div className="px-4 py-3 flex items-center justify-between gap-2">
+              {headerCompact ? (
                 <button
                   type="button"
                   onClick={() => {
                     setDetailPostId(null);
                     openPeerProfile(detailPost);
                   }}
-                  className="flex items-center gap-2.5 min-w-0 text-left smooth-tap"
+                  className="flex-1 min-w-0 flex items-center gap-2 text-left anim-fade smooth-tap"
                 >
-                  <div className="shrink-0">
-                    {(() => {
-                      const isDetailMine = detailPost.authorId === userId;
-                      const matchedDetailProf = !isDetailMine
-                        ? komaProfiles.find(
-                            (kp: any) => kp.id === detailPost.authorId || kp.name.trim() === detailPost.authorName.trim()
-                          )
-                        : undefined;
-                      const detailDoodle = isDetailMine
-                        ? myDoodleIdx
-                        : (matchedDetailProf?.doodleIdx ?? detailPost.authorDoodleIdx ?? 0);
-                      const detailAvatar = isDetailMine
-                        ? myAvatarUrl
-                        : (matchedDetailProf?.avatarUrl ??
-                            matchedDetailProf?.photos.find((p: any) => Boolean(p.customUrl))?.customUrl ??
-                            detailPost.authorAvatarUrl ??
-                            null);
-                      return (
-                        <UserAvatar
-                          doodleIdx={detailDoodle}
-                          customPhotoUrl={detailAvatar}
-                          sizeClass="w-9 h-9"
-                        />
-                      );
-                    })()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-ink-primary truncate">{detailPost.authorName}</div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)] truncate">
-                      {detailPost.authorFaculty} {detailPost.authorYear}
-                      {detailPost.freePeriodLabel ? ` · ${detailPost.freePeriodLabel}` : ''}
-                      {detailPost.spotLabel ? ` · ${detailPost.spotLabel}` : ''}
-                    </div>
-                  </div>
+                  <UserAvatar
+                    doodleIdx={detailAuthorVisual.doodle}
+                    customPhotoUrl={detailAuthorVisual.avatar}
+                    sizeClass="w-7 h-7 shrink-0"
+                  />
+                  <span className="text-[14.5px] font-bold tracking-tight text-[var(--kn-text-primary)] truncate">
+                    {detailPost.authorName}
+                  </span>
                 </button>
-                {detailPost.authorId && detailPost.authorId !== userId && (
+              ) : (
+                <div className="flex-1 min-w-0" />
+              )}
+
+              <div className="flex items-center gap-1 -mr-1.5 shrink-0">
+                {headerCompact && detailPost.authorId && detailPost.authorId !== userId && (
                   <button
                     type="button"
-                    onClick={() => void handleToggleFollowUser(detailPost.authorId)}
-                    className={`px-3 py-1.5 rounded-[12px] text-[11px] font-bold shrink-0 transition-colors smooth-tap ${
+                    onClick={() => {
+                      void hapticLight();
+                      void handleToggleFollowUser(detailPost.authorId);
+                    }}
+                    className={`px-2.5 py-1 rounded-[8px] text-[12px] font-bold shrink-0 transition-colors kn-press smooth-tap ${
                       followingSet.has(detailPost.authorId)
                         ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
                         : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
@@ -199,70 +316,78 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
                     {followingSet.has(detailPost.authorId) ? 'フォロー中' : 'フォロー'}
                   </button>
                 )}
-                {detailPost.authorId !== userId && FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
-                  <button
-                    type="button"
-                    disabled={Boolean(requests.find((r: any) => r.targetAuthorId === detailPost.authorId && r.status === 'pending'))}
-                    onClick={() => openTalkRequestModal(detailPost.authorId, detailPost.authorName)}
-                    className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-40 smooth-tap"
-                  >
-                    {requests.find((r: any) => r.targetAuthorId === detailPost.authorId && r.status === 'pending')
-                      ? 'リクエスト済'
-                      : 'トークリクエスト'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-feed-menu
+                  aria-label="投稿メニュー"
+                  onClick={() => setPostMenuId(postMenuId === detailPost.id ? null : detailPost.id)}
+                  className="w-10 h-10 rounded-full hover:bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] flex items-center justify-center gap-[3px] kn-press smooth-tap"
+                >
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="h-[3.5px] w-[3.5px] rounded-full bg-current" />
+                  ))}
+                </button>
+              </div>
+            </header>
+
+            <div
+              ref={detailScrollRef}
+              onScroll={(e) => {
+                const nextCompact = e.currentTarget.scrollTop >= 60;
+                if (nextCompact !== headerCompact) setHeaderCompact(nextCompact);
+              }}
+              className="relative flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8"
+            >
+              {/* Toss-style Author Header */}
+              <div className="px-5 pt-1.5 pb-3.5 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailPostId(null);
+                    openPeerProfile(detailPost);
+                  }}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
+                >
+                  <UserAvatar
+                    doodleIdx={detailAuthorVisual.doodle}
+                    customPhotoUrl={detailAuthorVisual.avatar}
+                    sizeClass="w-11 h-11 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[16px] font-bold tracking-[-0.015em] text-[#191F28] truncate">
+                        {detailPost.authorName}
+                      </span>
+                    </div>
+                    <div className="text-[13px] text-[#8B95A1] truncate mt-0.5">
+                      {formatNoticeRelativeDate(detailPost.createdAtIso || detailPost.createdAt, { now: feedNowMs })}
+                      {[detailPost.authorFaculty, detailPost.authorYear].filter(Boolean).length > 0
+                        ? ` · ${[detailPost.authorFaculty, detailPost.authorYear].filter(Boolean).join(' ')}`
+                        : ''}
+                    </div>
+                  </div>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {detailPost.authorId && detailPost.authorId !== userId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void hapticLight();
+                        void handleToggleFollowUser(detailPost.authorId);
+                      }}
+                      className={`h-[34px] px-3.5 rounded-[10px] text-[13.5px] font-bold shrink-0 transition-colors kn-press smooth-tap ${
+                        followingSet.has(detailPost.authorId)
+                          ? 'bg-[#F2F4F6] text-[#6B7684]'
+                          : 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
+                      }`}
+                    >
+                      {followingSet.has(detailPost.authorId) ? 'フォロー中' : 'フォロー'}
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {(() => {
-                const detailPhotos = detailPost.photoUrls && detailPost.photoUrls.length > 0
-                  ? detailPost.photoUrls
-                  : detailPost.photoUrl
-                    ? [detailPost.photoUrl]
-                    : [];
-                const filterCls = FILTER_CSS[detailPost.filterPreset ?? 'none'];
-                const detailImageItems = detailPhotos.map((url: any,idx: any) => ({
-                  url,
-                  thumbUrl: url,
-                  alt: `写真 ${idx + 1}`,
-                  filterClassName: filterCls,
-                }));
-                const hasInline = hasInlineImageMarkers(detailPost.caption) && detailImageItems.length > 0;
-                const { trailingImages } = parseInlineBodySegments(detailPost.caption, detailImageItems);
-
-                return (
-                  <>
-                    {(!hasInline || trailingImages.length > 0) && (
-                      <KomaEditorialVisual
-                        post={
-                          hasInline && trailingImages.length > 0
-                            ? {
-                                ...detailPost,
-                                photoUrl: (trailingImages[0] as any).item.url,
-                                photoUrls: trailingImages.map((t: any) => t.item.url),
-                              }
-                            : detailPost
-                        }
-                        slideIdx={slideIndices[detailPost.id] ?? 0}
-                        edgeToEdge
-                        onChangeSlide={(next: any) => setSlideIndices((prev: any) => ({ ...prev, [detailPost.id]: next }))}
-                        onOpenFullscreen={(idx: any) =>
-                          setFullscreenMedia({
-                            post: detailPost,
-                            index: hasInline && trailingImages.length > 0
-                              ? (trailingImages[idx]?.imageIndex ?? 0)
-                              : idx,
-                          })
-                        }
-                        onDoubleTapSave={() => {
-                          if (!detailPost.bookmarked) toggleBookmark(detailPost.id);
-                        }}
-                      />
-                    )}
-                  </>
-                );
-              })()}
-
-              <div className="px-4 py-3 space-y-3 border-b border-[#F2F4F6]">
+              <div className="px-5 pt-1 pb-4 space-y-3.5">
                 {(() => {
                   const detailPhotos = detailPost.photoUrls && detailPost.photoUrls.length > 0
                     ? detailPost.photoUrls
@@ -270,46 +395,128 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
                       ? [detailPost.photoUrl]
                       : [];
                   const filterCls = FILTER_CSS[detailPost.filterPreset ?? 'none'];
-                  const detailImageItems = detailPhotos.map((url: any,idx: any) => ({
+                  const detailImageItems = detailPhotos.map((url, index) => ({
                     url,
                     thumbUrl: url,
-                    alt: `写真 ${idx + 1}`,
+                    alt: `写真 ${index + 1}`,
                     filterClassName: filterCls,
                   }));
-                  const hasInline = hasInlineImageMarkers(detailPost.caption) && detailImageItems.length > 0;
-                  if (hasInline) {
-                    return (
-                      <InlineRichBody
-                        text={detailPost.caption}
-                        images={detailImageItems}
-                        textClassName="text-[15px] text-ink-primary leading-[1.7] whitespace-pre-wrap"
-                        renderTextSegment={(seg: any) => renderFeedPostText(seg)}
-                        onSelectImage={(idx: any) => setFullscreenMedia({ post: detailPost, index: idx })}
-                      />
+                  const hasInline = detailImageItems.length > 0 && hasInlineImageMarkers(detailPost.caption);
+                  const galleryImages = hasInline
+                    ? parseInlineBodySegments(detailPost.caption, detailImageItems).trailingImages
+                        .map(({ item, imageIndex }) => ({ url: item.url, imageIndex }))
+                    : detailPhotos.map((url, imageIndex) => ({ url, imageIndex }));
+                  const bodyBlock = (() => {
+                    if (hasInline) {
+                      return (
+                        <InlineRichBody
+                          text={detailPost.caption}
+                          images={detailImageItems}
+                          textClassName="text-[15px] text-[var(--kn-text-primary)] leading-[1.7] whitespace-pre-wrap"
+                          renderTextSegment={(seg) => renderFeedPostText(seg)}
+                          onSelectImage={(idx) => setFullscreenMedia({ post: detailPost, index: idx })}
+                        />
+                      );
+                    }
+                    return detailPost.caption.trim() && (
+                      <div className="koma-feed-caption text-[var(--kn-text-primary)] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                        {renderFeedPostText(detailPost.caption)}
+                      </div>
                     );
-                  }
+                  })();
+
+                  const pendingDetailReq = requests.find(
+                    (r) => r.targetAuthorId === detailPost.authorId && r.status === 'pending'
+                  );
+                  const actions = (
+                    <div className="koma-feed-actions">
+                      <button
+                        type="button"
+                        aria-label="いいね"
+                        aria-pressed={Boolean(detailPost.likedByMe)}
+                        onClick={() => toggleLike(detailPost.id)}
+                        className={`koma-feed-action-slot kn-press inline-flex h-10 items-center gap-1.5 transition-colors ${
+                          detailPost.likedByMe ? 'text-[#F04452] font-bold' : 'text-[var(--kn-text-muted)]'
+                        }`}
+                      >
+                        <CampusFeedLikeIcon key={detailPost.id} liked={Boolean(detailPost.likedByMe)} />
+                        {(detailPost.likeCount ?? 0) > 0 && (
+                          <span className="font-num tabular-nums text-[13.5px] font-semibold">{detailPost.likeCount}</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="コメントを入力"
+                        onClick={() => scrollToComments('smooth', true)}
+                        className="koma-feed-action-slot kn-press inline-flex h-10 items-center gap-1.5 text-[var(--kn-text-muted)]"
+                      >
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M12 3.6c5.5 0 9.35 3.45 9.35 8.1S17.5 19.8 12 19.8c-1.2 0-2.32-.15-3.36-.48L4.7 20.7c-.62.22-1.1-.24-.93-.88l.94-3.57a7.38 7.38 0 0 1-2.06-4.55c0-4.65 3.85-8.1 9.35-8.1Z"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        {detailPost.comments.length > 0 && (
+                          <span className="font-num tabular-nums text-[13.5px] font-semibold">{detailPost.comments.length}</span>
+                        )}
+                      </button>
+                      {detailPost.authorId !== userId && FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (
+                        <button
+                          type="button"
+                          disabled={Boolean(pendingDetailReq)}
+                          aria-label={pendingDetailReq ? 'トークリクエスト済み' : 'トーク'}
+                          onClick={() => openTalkRequestModal(detailPost.authorId, detailPost.authorName)}
+                          className="koma-feed-action-slot kn-press inline-flex h-10 items-center gap-1 text-[var(--kn-text-muted)] disabled:opacity-45 smooth-tap"
+                        >
+                          <CampusIcon name={pendingDetailReq ? 'check' : 'plane'} className="h-[19px] w-[19px]" />
+                        </button>
+                      )}
+                      {onSharePost && (
+                        <button
+                          type="button"
+                          aria-label="シェア"
+                          onClick={() => onSharePost(detailPost)}
+                          className="kn-press inline-flex h-10 items-center justify-center text-[var(--kn-text-muted)]"
+                        >
+                          <AppIcon name="share" className="h-[19px] w-[19px]" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="保存"
+                        aria-pressed={Boolean(detailPost.bookmarked)}
+                        onClick={() => toggleBookmark(detailPost.id)}
+                        className="kn-press ml-auto grid h-10 w-10 place-items-center text-[var(--kn-text-muted)] aria-pressed:text-[var(--kn-link)]"
+                      >
+                        <CampusIcon name={detailPost.bookmarked ? 'saved' : 'bookmark'} className="h-[21px] w-[21px]" />
+                      </button>
+                    </div>
+                  );
+
                   return (
-                    <p
-                      className={
-                        detailPhotos.length > 0
-                          ? 'text-[14px] text-ink-primary leading-[1.65] whitespace-pre-wrap'
-                          : 'text-[16px] text-ink-primary leading-[1.68] tracking-[-0.005em] whitespace-pre-wrap'
-                      }
-                    >
-                      {renderFeedPostText(detailPost.caption)}
-                    </p>
+                    <>
+                      {bodyBlock}
+                      <CampusFeedPhotoGallery
+                        photos={galleryImages.map(({ url }) => url)}
+                        filterPreset={detailPost.filterPreset}
+                        onOpen={(index) => setFullscreenMedia({ post: detailPost, index: galleryImages[index].imageIndex })}
+                      />
+                      {actions}
+                    </>
                   );
                 })()}
 
                 {(detailPost.spotLabel || detailPost.tags.length > 0) && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     {detailPost.spotLabel && (
-                      <span className="text-[12px] font-medium text-[var(--kn-text-secondary)] inline-flex items-center gap-1">
-                        <CampusIcon name="pin" className="w-3 h-3 text-[var(--kn-text-muted)]" />
+                      <span className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-secondary)] inline-flex items-center gap-1">
+                        <CampusIcon name="pin" className="w-3.5 h-3.5 text-[var(--kn-text-muted)]" />
                         <span>{detailPost.spotLabel}</span>
                       </span>
                     )}
-                    {detailPost.tags.map((tag: any) => (
+                    {detailPost.tags.map((tag) => (
                       <button
                         key={tag}
                         type="button"
@@ -317,7 +524,7 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
                           setDetailPostId(null);
                           setActiveTagFilter(tag);
                         }}
-                        className="text-[12px] font-semibold text-brand hover:underline transition-colors smooth-tap"
+                        className="px-2.5 py-1 rounded-full bg-[var(--kn-badge-blue-bg)] text-[12px] font-semibold text-[var(--kn-badge-blue-ink)] transition-colors kn-press smooth-tap"
                       >
                         #{tag}
                       </button>
@@ -330,70 +537,70 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
                     type="button"
                     onClick={() => {
                       setDetailPostId(null);
-                      onOpenLinkedGroup?.(detailPost.linkedGroupId!);
+                      onOpenLinkedGroup?.(detailPost.linkedGroupId!, detailPost.id);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] flex items-center justify-between gap-2.5 text-left transition smooth-tap"
+                    className="w-full px-3.5 py-2.5 rounded-[14px] bg-[#F2F4F6] hover:bg-[#E5E8EB] flex items-center justify-between gap-2.5 text-left transition-colors kn-press smooth-tap"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-8 h-8 rounded-xl bg-[var(--kn-surface)] flex items-center justify-center shrink-0 text-[var(--kn-text-primary)]">
+                      <span className="w-8 h-8 rounded-[10px] bg-white flex items-center justify-center shrink-0 text-[var(--kn-link)]">
                         <CampusIcon name="users" className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-[var(--kn-text-secondary)] tracking-tight inline-flex items-center gap-1.5">
+                        <div className="text-[11px] font-semibold text-[#8B95A1] tracking-tight inline-flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#F04452] shrink-0" />
-                          <span>関連グループチャット</span>
+                          <span>関連グループ募集</span>
                         </div>
-                        <div className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">{detailPost.linkedGroupTitle}</div>
+                        <div className="text-[13.5px] font-bold text-[#191F28] truncate">{detailPost.linkedGroupTitle}</div>
                       </div>
                     </div>
-                    <CampusIcon name="chevronRight" className="w-4 h-4 text-[var(--kn-text-muted)] shrink-0" />
+                    <CampusIcon name="chevronRight" className="w-4 h-4 text-[#8B95A1] shrink-0" />
                   </button>
                 )}
-
-                <div className="pt-1 flex items-center justify-between gap-2 text-[12px] text-[var(--kn-text-muted)] border-t border-black/[0.05]">
-                  <span>{formatNoticeRelativeDate(detailPost.createdAtIso || detailPost.createdAt, { now: feedNowMs })} · {detailPost.category}</span>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label="いいね"
-                      aria-pressed={Boolean(detailPost.likedByMe)}
-                      onClick={() => toggleLike(detailPost.id)}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-full smooth-tap ${
-                        detailPost.likedByMe
-                          ? 'text-[var(--kn-link)] bg-[var(--kn-surface-subtle)] font-semibold'
-                          : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none">
-                        <path
-                          d="M7 10v11M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
-                          stroke="currentColor"
-                          strokeWidth="1.9"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          fill={detailPost.likedByMe ? 'currentColor' : 'none'}
-                          fillOpacity={detailPost.likedByMe ? 0.16 : 0}
-                        />
-                      </svg>
-                      <span>いいね</span>
-                      {(detailPost.likeCount ?? 0) > 0 && <span className="font-num">{detailPost.likeCount}</span>}
-                    </button>
-                    <span className="font-num font-semibold text-ink-secondary">コメント {detailPost.comments.length}件</span>
-                  </div>
-                </div>
               </div>
 
-              {/* Detail Comments Stream (with Nested Replies) */}
-              <div className="px-4 py-3 space-y-3">
-                <div className="text-xs font-bold text-ink-primary">
-                  コメント {detailPost.comments.length > 0 ? `(${detailPost.comments.length})` : ''}
+              {relatedPosts.length > 0 && onOpenRelatedPost && (
+                <>
+                  <div className="koma-post-divider" aria-hidden="true" />
+                  <CampusFeedAuthorPosts
+                    posts={relatedPosts}
+                    nowMs={feedNowMs}
+                    onOpenPost={onOpenRelatedPost}
+                    onOpenAuthor={() => {
+                      setDetailPostId(null);
+                      openPeerProfile(detailPost);
+                    }}
+                  />
+                </>
+              )}
+
+              <div className="koma-post-divider" aria-hidden="true" />
+
+              {/* Detail Comments Stream (Toss-style Sort + Nested Replies) */}
+              <div ref={commentsSectionRef} className="px-5 pt-4 pb-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCommentSort((prev) => (prev === 'popular' ? 'latest' : 'popular'))}
+                    aria-label="コメントの並び替え"
+                    className="koma-feed-sort-btn kn-press smooth-tap"
+                  >
+                    <span>{commentSort === 'popular' ? '人気順' : '新着順'}</span>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" className="text-[var(--kn-text-muted)]">
+                      <path d="M5.5 3v10m0-10L3.25 5.25M5.5 3l2.25 2.25M10.5 13V3m0 10l2.25-2.25M10.5 13l-2.25-2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                  {detailPost.comments.length > 0 && (
+                    <span className="text-[12px] font-semibold font-num tabular-nums text-[var(--kn-text-muted)]">
+                      コメント {detailPost.comments.length}件
+                    </span>
+                  )}
                 </div>
                 <FeedCommentsThread
                   post={
                     blockedAuthorNames.size > 0
                       ? {
                           ...detailPost,
-                          comments: detailPost.comments.filter((c: any) => !blockedAuthorNames.has(c.authorName.trim())),
+                          comments: detailPost.comments.filter((c) => !blockedAuthorNames.has(c.authorName.trim())),
                         }
                       : detailPost
                   }
@@ -402,62 +609,31 @@ export function CampusInstagramDetailModal({ values }: { values: CampusInstagram
                   myAvatarUrl={myAvatarUrl}
                   peerHints={feedPeerHints}
                   nowMs={feedNowMs}
-                  onReply={(commentId: any,parentId: any,authorName: any) =>
-                    setReplyTargetComment({ postId: detailPost.id, commentId, parentId, authorName })
-                  }
+                  sortMode={commentSort}
+                  onReply={(commentId, parentId, authorName) => {
+                    setReplyTargetComment({ postId: detailPost.id, commentId, parentId, authorName });
+                    commentInputRef.current?.focus();
+                  }}
                   onOpenAuthorProfile={openCommenterProfile}
                 />
               </div>
             </div>
 
-            <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0">
-              {replyTargetComment?.postId === detailPost.id && (
-                <div className="px-4 py-1.5 bg-[var(--kn-surface-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--kn-text-secondary)]">
-                  <span className="truncate font-medium">
-                    ↪ <strong className="text-[var(--kn-text-primary)]">{replyTargetComment.authorName}</strong>さんへ返信中
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="返信をキャンセル"
-                    onClick={() => setReplyTargetComment(null)}
-                    className="text-[var(--kn-text-secondary)] font-bold px-1.5 py-0.5"
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
-              <div className="px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] sm:pb-3 flex items-center gap-2">
-                <UserAvatar doodleIdx={myDoodleIdx} customPhotoUrl={myAvatarUrl} sizeClass="w-8 h-8 shrink-0" />
-                <div className="flex-1 flex items-center gap-1.5 bg-[var(--kn-surface-subtle)] focus-within:bg-[#FFFFFF] focus-within:ring-[1.5px] focus-within:ring-[#191F28] kn-control px-3.5 py-1.5 transition">
-                  <input
-                    type="text"
-                    maxLength={140}
-                    value={commentDraft}
-                    onChange={(e: any) => setCommentDraft(e.target.value)}
-                    onKeyDown={(e: any) => {
-                      if (e.key === 'Enter' && commentDraft.trim()) {
-                        e.preventDefault();
-                        handleAddComment(detailPost.id);
-                      }
-                    }}
-                    placeholder={
-                      replyTargetComment?.postId === detailPost.id
-                        ? `${replyTargetComment.authorName}さんへ返信...`
-                        : `${detailPost.authorName}さんへコメント...`
-                    }
-                    className="flex-1 min-w-0 bg-transparent text-xs text-ink-primary placeholder:text-[var(--kn-text-muted)] outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={!commentDraft.trim()}
-                    onClick={() => handleAddComment(detailPost.id)}
-                    className="px-3 py-1 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold shrink-0 disabled:opacity-35 smooth-tap"
-                  >
-                    投稿
-                  </button>
-                </div>
-              </div>
-            </div>
+              {/* Toss-style bottom emoji strip + pill comment composer */}
+            <CampusFeedCommentComposer
+              postId={detailPost.id}
+              inputRef={commentInputRef}
+              draft={commentDraft}
+              reply={replyTargetComment}
+              myDoodleIdx={myDoodleIdx}
+              myAvatarUrl={myAvatarUrl}
+              onChange={setCommentDraft}
+              onCancelReply={() => setReplyTargetComment(null)}
+              onSend={(pid) => {
+                handleAddComment(pid);
+                window.setTimeout(() => scrollToComments('smooth', false), 140);
+              }}
+            />
           </div>
         </ModalPortal>
       )}

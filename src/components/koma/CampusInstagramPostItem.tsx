@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { AppIcon } from '@/components/AppIcon';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { CachedNativeImg, CachedNextImage } from '@/components/CachedImage';
 import { prefetchPublicImages } from '@/lib/media/publicImageCache';
@@ -22,19 +23,94 @@ export const FILTER_CSS: Record<PhotoFilterPreset, string> = {
   vivid: 'saturate-125 contrast-105',
 };
 
+export function CampusFeedLikeIcon({ liked }: { liked: boolean }) {
+  const previousLiked = React.useRef(liked);
+  const [burst, setBurst] = React.useState(0);
+
+  React.useEffect(() => {
+    if (liked && !previousLiked.current) setBurst((count) => count + 1);
+    previousLiked.current = liked;
+  }, [liked]);
+
+  return (
+    <span key={burst} aria-hidden="true" className={`koma-feed-heart ${liked && burst > 0 ? 'koma-feed-heart-celebrate' : ''}`}>
+      <AppIcon name={liked ? 'heartFilled' : 'heart'} className="size-5 shrink-0" />
+      {liked && burst > 0 && (
+        <span className="koma-feed-heart-sparks">
+          <span /><span /><span /><span /><span />
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function CampusFeedPhotoGallery({
+  photos,
+  filterPreset = 'none',
+  onOpen,
+}: {
+  photos: readonly string[];
+  filterPreset?: PhotoFilterPreset;
+  onOpen: (index: number) => void;
+}) {
+  const visibleCount = Math.min(photos.length, 4);
+  if (!visibleCount) return null;
+
+  return (
+    <div role="group" aria-label={`投稿写真（全${photos.length}枚）`} data-count={visibleCount} className="koma-feed-photos">
+      {photos.slice(0, visibleCount).map((url, index) => {
+        const more = index === visibleCount - 1 ? photos.length - visibleCount : 0;
+        return (
+          <button
+            type="button"
+            key={`${url}-${index}`}
+            className={`koma-feed-photo ${index === 0 ? 'koma-feed-photo-lead' : ''}`}
+            aria-label={`写真 ${index + 1}を開く${more > 0 ? `（ほか${more}枚）` : ''}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(index);
+            }}
+          >
+            <CachedNativeImg
+              src={url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              className={`${visibleCount === 1 ? 'block max-w-full max-h-[clamp(14rem,72vw,23rem)] object-contain' : ''} ${FILTER_CSS[filterPreset]}`}
+            />
+            {index === 0 && photos.length > 2 && (
+              <span className="koma-feed-photo-badge" aria-hidden="true">
+                <CampusIcon name="camera" className="size-3 shrink-0" />
+                {photos.length}枚
+              </span>
+            )}
+            {more > 0 && <span className="koma-feed-photo-badge" aria-hidden="true">+{more}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function KomaEditorialVisual({
   post,
   slideIdx,
   edgeToEdge = false,
+  feedBleed = false,
+  showDots = false,
   onChangeSlide,
+  onTapMedia,
   onOpenFullscreen,
   onDoubleTapSave,
 }: {
   post: CampusFeedPost;
   slideIdx: number;
   edgeToEdge?: boolean;
+  feedBleed?: boolean;
+  showDots?: boolean;
   onChangeSlide: (nextIdx: number) => void;
+  onTapMedia?: (index: number) => void;
   onOpenFullscreen?: (index: number) => void;
   onDoubleTapSave: () => void;
 }) {
@@ -43,11 +119,17 @@ export function KomaEditorialVisual({
     [post.photoUrls, post.photoUrl]
   );
   const filterCls = FILTER_CSS[post.filterPreset ?? 'none'];
+  const [saveFlash, setSaveFlash] = React.useState(0);
   React.useEffect(() => {
     if (photos.length > 0) {
       prefetchPublicImages(photos, 8);
     }
   }, [photos]);
+  React.useEffect(() => {
+    if (!saveFlash) return;
+    const t = window.setTimeout(() => setSaveFlash(0), 650);
+    return () => window.clearTimeout(t);
+  }, [saveFlash]);
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const swipeRef = React.useRef<{
     active: boolean;
@@ -181,19 +263,35 @@ export function KomaEditorialVisual({
           swipeRef.current.swiped = false;
           snapTrack(safeIdx, true);
         }}
-        onClick={() => {
+        onClick={(e) => {
           if (swipeRef.current.swiped) {
+            e.stopPropagation();
             swipeRef.current.swiped = false;
             return;
           }
-          onOpenFullscreen?.(safeIdx);
+          if (onTapMedia) {
+            e.stopPropagation();
+            onTapMedia(safeIdx);
+            return;
+          }
+          if (onOpenFullscreen) {
+            e.stopPropagation();
+            onOpenFullscreen(safeIdx);
+          }
         }}
         onDoubleClick={(e) => {
           e.stopPropagation();
           onDoubleTapSave();
+          setSaveFlash((k) => k + 1);
         }}
-        className={`relative w-full bg-surface-subtle overflow-hidden select-none cursor-zoom-in ${
-          edgeToEdge ? '' : 'aspect-[4/3] rounded-xl'
+        className={`relative w-full bg-[var(--kn-surface-subtle)] overflow-hidden select-none ${
+          onTapMedia ? 'cursor-pointer' : 'cursor-zoom-in'
+        } ${
+          edgeToEdge
+            ? ''
+            : feedBleed
+              ? 'aspect-[4/3] sm:rounded-2xl sm:ring-1 sm:ring-inset sm:ring-black/[0.05]'
+              : 'aspect-[4/3] rounded-2xl ring-1 ring-inset ring-black/[0.05]'
         }`}
       >
         <div
@@ -231,10 +329,21 @@ export function KomaEditorialVisual({
             </div>
           ))}
         </div>
+        {saveFlash > 0 && (
+          <div
+            key={saveFlash}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+          >
+            <span className="kn-save-flash flex h-14 w-14 items-center justify-center rounded-full bg-[#191F28]/65 text-white shadow-lg">
+              <CampusIcon name="saved" className="h-7 w-7" />
+            </span>
+          </div>
+        )}
         {photos.length > 1 && (
           <>
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#191F28]/75 text-white font-num">
-              {safeIdx + 1} / {photos.length}
+            <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-[#191F28]/70 px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-white font-num tabular-nums">
+              {safeIdx + 1}/{photos.length}
             </span>
             {safeIdx > 0 && (
               <button
@@ -246,7 +355,7 @@ export function KomaEditorialVisual({
                   e.stopPropagation();
                   onChangeSlide(safeIdx - 1);
                 }}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-ink-primary flex items-center justify-center shadow"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-[#FFFFFF]/90 text-[var(--kn-text-primary)] flex items-center justify-center shadow-sm smooth-tap"
               >
                 <CampusIcon name="chevronLeft" className="w-4 h-4" />
               </button>
@@ -261,10 +370,25 @@ export function KomaEditorialVisual({
                   e.stopPropagation();
                   onChangeSlide(safeIdx + 1);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[#FFFFFF]/90 text-ink-primary flex items-center justify-center shadow"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full bg-[#FFFFFF]/90 text-[var(--kn-text-primary)] flex items-center justify-center shadow-sm smooth-tap"
               >
                 <CampusIcon name="chevronRight" className="w-4 h-4" />
               </button>
+            )}
+            {showDots && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-full bg-[#191F28]/45 px-2 py-1"
+              >
+                {photos.map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`rounded-full transition-[width,background-color] duration-200 ${
+                      idx === safeIdx ? 'h-1.5 w-3.5 bg-white' : 'h-1.5 w-1.5 bg-white/55'
+                    }`}
+                  />
+                ))}
+              </div>
             )}
           </>
         )}

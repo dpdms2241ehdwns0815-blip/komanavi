@@ -274,6 +274,7 @@ export function RichChatMessageItem({
                     expired={Boolean(mediaExpiredMap[m.mediaUrl])}
                     maxW={280}
                     maxH={320}
+                    onErrorRetry={m.mediaUrl ? () => retryMediaRef(m.mediaUrl!) : undefined}
                   />
                 </button>
               );
@@ -334,7 +335,7 @@ export function RichChatMessageItem({
                             url: downloadUrl,
                             filename: m.fileName || 'video.mp4',
                             mimeType: m.mimeType || 'video/mp4',
-                            showNativeToast: true,
+                            feedback: 'file',
                           });
                           return;
                         }
@@ -398,7 +399,7 @@ export function RichChatMessageItem({
                   url: resolved,
                   filename: m.fileName || 'attachment',
                   mimeType: m.mimeType,
-                  showNativeToast: true,
+                  feedback: 'file',
                 });
                 return;
               }

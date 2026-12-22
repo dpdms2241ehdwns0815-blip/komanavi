@@ -7,11 +7,11 @@ import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal } from '@/components/ModalPortal';
 import {
   CampusMapAdapter,
+  resolveConfiguredMapProvider,
   type CampusMapAdapterHandle,
   type MapProvider,
 } from '@/components/map/CampusMapAdapter';
 import {
-  estimateWalkingMinutes,
   findCachedCampusBuildingAt,
   normalizeGooglePoiName,
   prefetchCampusBuildings,
@@ -20,6 +20,7 @@ import {
   searchCampusNearbyPlaces,
   type CampusPlaceResult,
 } from '@/lib/campusPlaceSearch';
+import { computeUserSpotDistanceMeta, formatWalkingTimeLabel } from '@/lib/geo';
 import {
   buildExternalMapUrl,
   formatCoordsSummary,
@@ -68,9 +69,10 @@ export function KomaNaviSpotPickerModal({
   const [searchResults, setSearchResults] = useState<CampusPlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
+  const [userPosition, setUserPosition] = useState<[number, number] | null>(null);
   const [resolvingLabel, setResolvingLabel] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
-  const [mapEngine, setMapEngine] = useState<MapProvider>('osm');
+  const [mapEngine, setMapEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
   const [mapSeedCenter, setMapSeedCenter] = useState<[number, number]>(() =>
     initialSpot.coords ? [initialSpot.coords.lat, initialSpot.coords.lng] : defaultCenter
   );
@@ -95,6 +97,43 @@ export function KomaNaviSpotPickerModal({
     reverseReqIdRef.current += 1;
     void prefetchCampusBuildings(initCenter, 1200);
   }, [open, defaultCenter, initialSpot.coords, initialSpot.label]);
+
+  // Quietly acquire user's live position while the picker is open so search distances reflect user location.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const acquireUserPos = async () => {
+      if (Capacitor.isNativePlatform()) {
+        try {
+          const perm = await Geolocation.checkPermissions().catch(() => null);
+          if (perm && (perm.location === 'granted' || perm.coarseLocation === 'granted')) {
+            const pos = await Geolocation.getCurrentPosition({
+              enableHighAccuracy: false,
+              timeout: 5000,
+              maximumAge: 60_000,
+            });
+            if (!cancelled) setUserPosition([pos.coords.latitude, pos.coords.longitude]);
+            return;
+          }
+        } catch {
+          // Fall through to browser geolocation
+        }
+      }
+      if (!cancelled && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!cancelled) setUserPosition([pos.coords.latitude, pos.coords.longitude]);
+          },
+          () => undefined,
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 60_000 }
+        );
+      }
+    };
+    void acquireUserPos();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const resolveLabelForCoords = (lat: number, lng: number, snapOnBuilding = false) => {
     const reqId = ++reverseReqIdRef.current;
@@ -178,6 +217,7 @@ export function KomaNaviSpotPickerModal({
     setLocatingGps(false);
     const norm = normalizeWorldCoordinates(lat, lng);
     if (!norm) return;
+    setUserPosition([norm.lat, norm.lng]);
     setPickedPin([norm.lat, norm.lng]);
     mapRef.current?.setView(norm.lat, norm.lng, 16);
     resolveLabelForCoords(norm.lat, norm.lng);
@@ -303,7 +343,7 @@ export function KomaNaviSpotPickerModal({
                     setLabelManuallyEdited(true);
                     setStatusNote(null);
                   }}
-                  className={`min-h-[36px] min-w-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 transition-colors kn-press ${
+                  className={`px-2.5 py-1 kn-control text-[11px] font-semibold shrink-0 transition-colors kn-press ${
                     spotLabel.trim() === preset
                       ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                       : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
@@ -331,7 +371,6 @@ export function KomaNaviSpotPickerModal({
             totalRadiusMeters={0}
             campusEdgeRadiusMeters={0}
             radiusMeters={0}
-            locationSharing={false}
             pins={[]}
             activePinId={null}
             pickerPin={pickedPin}
@@ -396,7 +435,7 @@ export function KomaNaviSpotPickerModal({
                 <button
                   type="button"
                   onClick={() => setSearchResults([])}
-                  className="min-h-[36px] min-w-[36px] text-[12px] font-bold text-[var(--kn-text-secondary)] px-2 py-1 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] transition-colors kn-press"
+                  className="text-[11px] font-bold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-[var(--kn-radius-xs)] hover:bg-[var(--kn-surface-subtle)] transition-colors kn-press"
                 >
                   閉じる
                 </button>
@@ -428,16 +467,23 @@ export function KomaNaviSpotPickerModal({
                         : res.subtitle || res.categoryLabel || ''}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right font-num tabular-nums">
-                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                      {formatWorldwideDistanceLabel(res.distanceMeters)}
-                    </div>
-                    {res.distanceMeters <= 3000 && (
-                      <div className="text-[11px] text-[var(--kn-text-muted)]">
-                        徒歩{res.walkingMinutes ?? estimateWalkingMinutes(res.distanceMeters)}分
+                  {(() => {
+                    const liveMeta = computeUserSpotDistanceMeta(userPosition, res.lat, res.lng);
+                    if (typeof liveMeta.distanceMeters !== 'number') return null;
+                    const walkLabel = formatWalkingTimeLabel(liveMeta.walkingMinutes);
+                    return (
+                      <div className="shrink-0 text-right font-num tabular-nums">
+                        <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                          {formatWorldwideDistanceLabel(liveMeta.distanceMeters)}
+                        </div>
+                        {walkLabel && (
+                          <div className="text-[11px] text-[var(--kn-text-muted)]">
+                            {walkLabel}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                 </button>
               ))}
             </div>
@@ -451,7 +497,7 @@ export function KomaNaviSpotPickerModal({
               title="現在地へ移動"
               disabled={locatingGps}
               onClick={() => void handleMoveToCurrentLocation()}
-              className="min-w-[44px] px-2.5 h-[44px] kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 transition-colors kn-press"
+              className="px-2.5 h-8 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] font-bold text-[11px] shadow-md flex items-center justify-center gap-1 disabled:opacity-50 transition-colors kn-press"
             >
               <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
               <span>{locatingGps ? '取得中' : '現在地'}</span>
@@ -551,7 +597,7 @@ export function KomaNaviSpotViewerModal({
 }: KomaNaviSpotViewerModalProps) {
   useOverlayLock(open, onClose);
   const mapRef = useRef<CampusMapAdapterHandle | null>(null);
-  const [mapEngine, setMapEngine] = useState<MapProvider>('osm');
+  const [mapEngine, setMapEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
 
   if (!open) return null;
 
@@ -610,7 +656,6 @@ export function KomaNaviSpotViewerModal({
             totalRadiusMeters={0}
             campusEdgeRadiusMeters={0}
             radiusMeters={0}
-            locationSharing={false}
             pins={[]}
             activePinId={null}
             pickerPin={hasExactCoords ? targetCenter : null}

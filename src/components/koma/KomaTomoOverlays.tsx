@@ -1,5 +1,7 @@
 'use client';
 
+import { chatMapPinId } from '@/lib/chatMapPins';
+
 import { KomaTomoProfileOverlay, type OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
 import { KomaTomoUserDetailOverlay } from '@/components/koma/KomaTomoUserDetailOverlay';
 import { KomaTomoFilterOverlay } from '@/components/koma/KomaTomoFilterOverlay';
@@ -189,7 +191,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                   maxLength={140}
                   value={msgLikeDraft}
                   onChange={(e) => setMsgLikeDraft(e.target.value)}
-                  placeholder="ひとことメッセージを添える..."
+                  placeholder="メッセージ"
                   className="kn-input w-full px-3.5 py-2.5 text-[13px] resize-none"
                 />
                 <button
@@ -232,9 +234,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             const targetRoom = joinedGroupRooms.find((r) => r.id === roomId);
             const last = targetRoom?.messages[targetRoom.messages.length - 1];
             markGroupRoomRead(roomId, last?.createdAtIso);
-            setInboxOpen(false);
-            setActiveKthId(null);
-            setKomaMainView('groups');
+            // Keep the inbox underneath the chat so Back restores the same list.
             setOpenLinkedGroupMode('chat');
             setOpenLinkedGroupId(roomId);
           }}
@@ -292,9 +292,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             <div data-chat-drawer="dm" className="kn-thread-drawer relative w-full h-full bg-[var(--kn-surface)] overflow-hidden flex flex-col anim-slide">
               {(() => {
                 const prof = props.profiles.find((p) => p.id === activeThread.profileId);
-                const isPromoted = prof?.promotedToMap ?? false;
+                const isPromoted = props.campusMapPins?.some((pin) => pin.id === chatMapPinId(activeThread.profileId)) ?? false;
                 const unifiedMsgs: UnifiedChatMessage[] = activeThread.messages.map((m) => ({
                   id: m.id,
+                  clientMessageId: m.clientMessageId,
                   senderId: m.from === 'them' ? activeThread.profileId : props.userId ?? undefined,
                   from: m.from,
                   text: m.text ?? '',
@@ -377,8 +378,17 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                       isWithdrawnPeer ? undefined : (
                         <button
                           type="button"
-                          onClick={() => props.onPromoteToMap(activeThread.id)}
-                          className={`max-w-[28vw] px-2 py-1.5 sm:px-3 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
+                          disabled={isPromoted}
+                          onClick={() => setPendingConfirm({
+                            title: 'マップに表示しますか？',
+                            message: `${activeThread.name}さんのトークへの目印をキャンパスの地図に追加します。`,
+                            confirmLabel: 'マップに追加',
+                            onConfirm: () => {
+                              setPendingConfirm(null);
+                              props.onPromoteToMap(activeThread.id);
+                            },
+                          })}
+                          className={`max-w-[30vw] px-2 py-1.5 sm:px-3 kn-control text-[11px] font-bold shrink-0 transition-colors smooth-tap inline-flex items-center gap-1 ${
                             isPromoted
                               ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
                               : 'bg-[var(--kn-chat-accent)] text-[var(--kn-brand-ink)]'
@@ -387,10 +397,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                           {isPromoted ? (
                             <>
                               <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
-                              <span className="truncate">マップに表示済</span>
+                              <span className="leading-tight break-words">マップに表示済</span>
                             </>
                           ) : (
-                            <span className="truncate">マップに表示</span>
+                            <span className="leading-tight break-words">マップに表示</span>
                           )}
                         </button>
                       )
@@ -401,9 +411,15 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                         ? () => props.onEnsureThreadId!(activeThread.id)
                         : undefined
                     }
+                    onUnsendMessage={
+                      props.onUnsendMessage
+                        ? (msgId) => props.onUnsendMessage!(activeThread.id, msgId)
+                        : undefined
+                    }
                     onSendMessage={(msg) =>
                       props.onSendText(activeThread.id, msg.text || 'メディアを送信しました', {
                         ...(msg.id ? { id: msg.id } : {}),
+                        ...(msg.clientMessageId ? { clientMessageId: msg.clientMessageId } : {}),
                         mediaType: msg.mediaType,
                         mediaUrl: msg.mediaUrl,
                         ...(msg.mediaUrls ? { mediaUrls: msg.mediaUrls } : {}),
@@ -620,7 +636,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             setOpenLinkedGroupId(null);
             const next = komaTourStepIdx + 1;
             if (next >= KOMA_POST_ONBOARDING_STEPS.length) {
-              closeAllOverlays();
+              closeAllOverlays({ excludeTags: ['tutorial-hud'] });
               setViralShareInput(null);
               setPendingConfirm(null);
               setKomaTourActive(false);
@@ -634,7 +650,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             }
           }}
           onSkip={() => {
-            closeAllOverlays();
+            closeAllOverlays({ excludeTags: ['tutorial-hud'] });
             setQuickActionOpen(false);
             setInboxOpen(false);
             setMyEditOpen(false);

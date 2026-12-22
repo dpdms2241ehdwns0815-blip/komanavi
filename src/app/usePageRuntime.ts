@@ -16,11 +16,12 @@ import {
 import { isAdsEnabled } from '@/config/appMode';
 import { prewarmRecentPrivateChatThumbsFromDisk } from '@/lib/media/mediaUploadClient';
 import { prewarmPublicImagesFromDisk } from '@/lib/media/publicImageCache';
-import { getUniversityId, updateRemoteUserSettings, type RemoteUserAppPrefs } from '@/lib/komanaviService';
+import { getUniversityId, isFullAccessAccountEmail, updateRemoteUserSettings, type RemoteUserAppPrefs } from '@/lib/komanaviService';
 import { MINI_BOARD_SYNC_EVENT, loadMiniBoardApplications } from '@/lib/miniBoardSystem';
 import { IS_DEMO_SEED_ENABLED, shouldPreserveQaDemoData } from '@/data/seedCore';
 import { registerKomaNaviServiceWorker } from '@/lib/pwaRegister';
 import { subscribeForegroundResume } from '@/lib/native';
+import { reconcileBusDepartureTimers } from '@/lib/busDepartureReminders';
 import { usePendingOfflineSyncCount } from '@/lib/offlineSyncQueue';
 import { initializeNativeAdMob, shouldShowIosAttPrePrompt } from '@/lib/admobService';
 import type { usePageWorkspaceState } from './usePageWorkspaceState';
@@ -124,6 +125,7 @@ export function usePageRuntime(workspace: ReturnType<typeof usePageWorkspaceStat
     let timerId: number | null = null;
 
     const reconcile = () => {
+      reconcileBusDepartureTimers();
       const nowMs = Date.now();
       const resolved = resolveMyStatusNoteState(
         { myNote, myNoteRemaining, myNoteExpiresAt },
@@ -274,7 +276,22 @@ export function usePageRuntime(workspace: ReturnType<typeof usePageWorkspaceStat
     void initializeNativeAdMob();
   }, [onboarded, tutorialIntroPending, showTutorial, tutorialLiveActive, setShowAttModal]);
 
-  const isMasterEmail = isAdminUser;
+  const [hasFullAccessEmail, setHasFullAccessEmail] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (isGuest || !email) {
+      setHasFullAccessEmail(false);
+      return;
+    }
+    void isFullAccessAccountEmail(email).then((allowed) => {
+      if (active) setHasFullAccessEmail(allowed);
+    });
+    return () => {
+      active = false;
+    };
+  }, [email, isGuest]);
+
+  const isMasterEmail = !isGuest && (isAdminUser || hasFullAccessEmail);
   const allowQaLocalDemo = IS_DEMO_SEED_ENABLED;
   const [aiLiveSimEnabled, setAiLiveSimEnabled] = useState<boolean>(() => {
     if (!IS_DEMO_SEED_ENABLED || typeof window === 'undefined') return false;

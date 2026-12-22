@@ -22,6 +22,7 @@ const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
 interface UseKomaTomoCommunityNavigationArgs {
   props: KomaTomoChapterProps;
   komaMainView: 'groups' | 'feed';
+  setKomaMainView: React.Dispatch<React.SetStateAction<'groups' | 'feed'>>;
   switchKomaMainView: (next: 'groups' | 'feed') => void;
   inboxOpen: boolean;
   setInboxOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -59,6 +60,7 @@ interface UseKomaTomoCommunityNavigationArgs {
 export function useKomaTomoCommunityNavigation({
   props,
   komaMainView,
+  setKomaMainView,
   switchKomaMainView,
   inboxOpen,
   setInboxOpen,
@@ -147,8 +149,18 @@ export function useKomaTomoCommunityNavigation({
       void feedRefreshRef.current?.();
     }
   };
+  const externalOpenKomaTargetRef = useRef(props.externalOpenKomaTarget);
+  externalOpenKomaTargetRef.current = props.externalOpenKomaTarget;
   useEffect(() => {
     if (!props.resetSignal) return;
+    if (!externalOpenKomaTargetRef.current) {
+      setKomaMainView('groups');
+      setInboxOpen(false);
+      setActiveKthId(null);
+      setSheetProfileId(null);
+      setQuickActionOpen(false);
+      setOpenMyIgProfileSeq(0);
+    }
     setSearchTab(null);
     setGroupFilter('すべて');
     setFeedFilter('すべて');
@@ -158,7 +170,19 @@ export function useKomaTomoCommunityNavigation({
     void onKomaRefreshRef.current?.();
     void groupsRefreshRef.current?.();
     void feedRefreshRef.current?.();
-  }, [props.resetSignal, groupsRefreshRef, feedRefreshRef, scrollToTop, setSearchTab]);
+  }, [
+    props.resetSignal,
+    groupsRefreshRef,
+    feedRefreshRef,
+    scrollToTop,
+    setActiveKthId,
+    setInboxOpen,
+    setKomaMainView,
+    setOpenMyIgProfileSeq,
+    setQuickActionOpen,
+    setSearchTab,
+    setSheetProfileId,
+  ]);
   const swipeOptions = { onLock: cancelPull, disabled: inboxOpen || quickActionOpen };
   const groupsSwipe = categorySwipeOptions(props.isGuest ? ['すべて'] : GROUP_FILTERS, groupFilter, chooseGroup, {
     ...swipeOptions,
@@ -223,10 +247,13 @@ export function useKomaTomoCommunityNavigation({
         (tab === id ? 'font-bold text-[var(--kn-link)]' : 'font-medium text-[var(--kn-text-muted)]'),
       children: (
         <>
-          <span className="relative">
+          <span className="relative inline-flex items-center justify-center">
             <CampusIcon name={communityIcons[id]} className={tab === id ? 'w-6 h-6 text-[var(--kn-brand)]' : 'w-6 h-6'} />
             {id === 'talk' && (unreadCount > 0 || hasUnreadGroups || hasUnseenRequests) && (
-              <span aria-label="未読メッセージあり" className="absolute -right-1 top-0 w-2 h-2 rounded-full bg-[#F04452]" />
+              <span
+                aria-label="未読メッセージあり"
+                className="absolute left-[94%] top-[6%] -translate-x-1/2 -translate-y-1/2 w-[6px] h-[6px] rounded-full bg-[#F04452] ring-[1.5px] ring-[var(--kn-surface)]"
+              />
             )}
           </span>
           {id === 'my' ? 'マイ' : communityTitles[id]}
@@ -242,13 +269,17 @@ export function useKomaTomoCommunityNavigation({
           className="!bg-[var(--kn-surface)]" right={
           <div className="flex gap-1">
             <button type="button" aria-label="検索" aria-expanded={searchTab === tab}
-              className="grid place-items-center w-[40px] h-[40px] bg-brand text-white rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)] focus-visible:outline-offset-2"
+              className={`grid place-items-center w-[40px] h-[40px] rounded-full kn-press transition-colors outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)] focus-visible:outline-offset-2 ${
+                searchTab === tab
+                  ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-brand)]'
+                  : 'text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-subtle)]'
+              }`}
               onClick={() => {
                 if (props.isGuest) return props.onRequireAuthGate?.('検索には在学生認証が必要です。', 'コマ友');
                 if (!close) komaScrollRef.current?.scrollTo({ top: 0 });
                 setSearchTab(searchTab === tab ? null : tab);
               }}>
-              <CampusIcon name="search" className="w-[24px] h-[24px]" />
+              <CampusIcon name="search" className="w-[22px] h-[22px]" />
             </button>
             <button type="button" aria-label="メニュー" className="relative grid place-items-center w-[40px] h-[40px] text-ink-primary rounded-full kn-press outline-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--kn-border-focus)]"
               onClick={() => props.isGuest ? props.onRequireAuthGate?.('在学生認証後に利用できます。', 'コマ友') : openMenu()}>
@@ -273,7 +304,7 @@ export function useKomaTomoCommunityNavigation({
             if (tab === 'groups') setOpenCreateGroupSeq((s) => s + 1);
             else setOpenComposerSeq((s) => s + 1);
           }}
-          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] grid place-items-center w-[52px] h-[52px] rounded-full bg-[var(--kn-brand)] text-white shadow-[var(--kn-shadow-sm)] disabled:opacity-40 kn-press"
+          className="absolute z-40 right-5 bottom-[calc(env(safe-area-inset-bottom)+82px)] grid place-items-center w-[54px] h-[54px] rounded-full bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-white shadow-[0_6px_20px_rgba(49,130,246,0.34)] disabled:opacity-40 kn-press smooth-tap"
         >
           {tab === 'groups' ? (
             <CampusIcon name="plus" className="w-[26px] h-[26px]" />
@@ -284,7 +315,7 @@ export function useKomaTomoCommunityNavigation({
       )}
       <nav aria-label="コマ友" data-community-control data-no-chapter-swipe="strict" data-no-pull-refresh="true"
          className="absolute inset-x-3 bottom-[calc(var(--sab)+10px)] z-40 mx-auto max-w-lg flex flex-nowrap items-center rounded-full bg-[var(--kn-surface)] shadow-[0_4px_20px_rgba(25,31,40,0.12)] px-2 py-1.5">
-        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setInboxOpen(false); setActiveKthId(null); setQuickActionOpen(false); setSearchTab(null); props.onExit(); }}
+        <button type="button" aria-label="コマナビに戻る" onClick={() => { close?.(); setKomaMainView('groups'); setInboxOpen(false); setActiveKthId(null); setSheetProfileId(null); setQuickActionOpen(false); setSearchTab(null); props.onExit(); }}
           className="grid w-12 shrink-0 place-items-center min-h-[48px] kn-press">
           <span className="grid place-items-center w-[44px] h-[44px] rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
             <CampusIcon name="back" className="w-[24px] h-[24px]" />

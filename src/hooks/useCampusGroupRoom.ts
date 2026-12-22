@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { campusGroupError, fetchCampusGroupMessages, sendCampusGroupMessage, subscribeCampusGroupRealtime } from '@/lib/campusGroupService';
+import { campusGroupError, fetchCampusGroupMessages, sendCampusGroupMessage, subscribeCampusGroupRealtime, unsendCampusGroupMessage } from '@/lib/campusGroupService';
 import { loadCachedGroupMessages, mergeCachedMessageList, readCachedGroupMessagesSync, saveCachedGroupMessages } from '@/lib/localChatStore';
 import { getChatMediaSignedUrl, uploadChatMediaFile } from '@/lib/chatMediaService';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
@@ -107,6 +107,7 @@ export function useCampusGroupRoom({
   >([]);
   const activeOpenChatBlobUrlsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
+    setChatError(null);
     setTgAttachTab(null);
     setOpenChatReplyTarget(null);
     setOpenChatContextMenuMsgId(null);
@@ -116,6 +117,7 @@ export function useCampusGroupRoom({
     setOpenChatPlayingVoiceId(null);
   }, [
     activeRoomId,
+    setChatError,
     setTgAttachTab,
     setOpenChatReplyTarget,
     setOpenChatContextMenuMsgId,
@@ -136,9 +138,13 @@ export function useCampusGroupRoom({
     };
   }, [clearOpenChatLongPressTimer]);
 
+  const refreshGroupMessagesRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
+  const lastHandledRefreshKeyRef = useRef(refreshKey);
+
   useEffect(() => {
     if (!readRemoteUserId || !currentRemoteRoomId) {
       openChatSendTypingRef.current = null;
+      refreshGroupMessagesRef.current = null;
       return;
     }
     const controller = new AbortController();
@@ -161,8 +167,13 @@ export function useCampusGroupRoom({
       });
     });
     let loading = false;
+    let queuedRefresh = false;
     const refresh = async (force = false) => {
-      if ((document.hidden && !force) || loading) return;
+      if (document.hidden && !force) return;
+      if (loading) {
+        queuedRefresh = true;
+        return;
+      }
       loading = true;
       try {
         const messages = await fetchCampusGroupMessages(currentRemoteRoomId, readRemoteUserId, controller.signal);
@@ -193,16 +204,59 @@ export function useCampusGroupRoom({
         if (!controller.signal.aborted) setChatError(campusGroupError(error));
       } finally {
         loading = false;
+        if (queuedRefresh && !controller.signal.aborted) {
+          queuedRefresh = false;
+          void refresh(true);
+        }
       }
     };
+    refreshGroupMessagesRef.current = refresh;
     void refresh(true);
 
     const rt = subscribeCampusGroupRealtime({
       groupId: currentRemoteRoomId,
       userId: readRemoteUserId,
-      onMessagesChanged: (senderId) => {
+      onMessagesChanged: (senderId, insertedMsg) => {
+        if (insertedMsg) {
+          setRemoteMessages((prev) => {
+            const base = prev?.groupId === currentRemoteRoomId ? prev.messages : syncCachedMsgs;
+            const merged = mergeCachedMessageList(base, [insertedMsg]);
+            saveCachedGroupMessages(readRemoteUserId, currentRemoteRoomId, merged);
+            return { groupId: currentRemoteRoomId, messages: merged };
+          });
+          setRemoteOptimisticMsgs((prev) => {
+            const pendingList = prev[currentRemoteRoomId];
+            if (!pendingList || pendingList.length === 0) return prev;
+            const remaining = pendingList.filter((p) => p.id !== insertedMsg.id);
+            if (remaining.length === pendingList.length) return prev;
+            const next = { ...prev };
+            if (remaining.length === 0) delete next[currentRemoteRoomId];
+            else next[currentRemoteRoomId] = remaining;
+            return next;
+          });
+          return;
+        }
         if (senderId && senderId === readRemoteUserId) return;
         void refresh(true);
+      },
+      onMessageDeleted: (deletedMessageId) => {
+        setRemoteMessages((prev) => {
+          if (!prev || prev.groupId !== currentRemoteRoomId) return prev;
+          const next = prev.messages.filter((m) => m.id !== deletedMessageId);
+          if (next.length === prev.messages.length) return prev;
+          saveCachedGroupMessages(readRemoteUserId, currentRemoteRoomId, next);
+          return { groupId: currentRemoteRoomId, messages: next };
+        });
+        setRemoteOptimisticMsgs((prev) => {
+          const list = prev[currentRemoteRoomId];
+          if (!list || list.length === 0) return prev;
+          const remaining = list.filter((m) => m.id !== deletedMessageId);
+          if (remaining.length === list.length) return prev;
+          const next = { ...prev };
+          if (remaining.length === 0) delete next[currentRemoteRoomId];
+          else next[currentRemoteRoomId] = remaining;
+          return next;
+        });
       },
       onGroupChanged: () => setRefreshKey((key) => key + 1),
       onTypingChange: (peerName, isTyping) => {
@@ -219,7 +273,7 @@ export function useCampusGroupRoom({
     });
     openChatSendTypingRef.current = rt.sendTyping;
 
-    const timer = window.setInterval(() => void refresh(false), 20_000);
+    const timer = window.setInterval(() => void refresh(false), 30_000);
     const onVisibility = () => {
       if (!document.hidden) void refresh(true);
     };
@@ -228,10 +282,19 @@ export function useCampusGroupRoom({
       controller.abort();
       rt.unsubscribe();
       openChatSendTypingRef.current = null;
+      refreshGroupMessagesRef.current = null;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [currentRemoteRoomId, refreshKey, readRemoteUserId, setChatError, setRefreshKey]);
+  }, [currentRemoteRoomId, readRemoteUserId, setChatError, setRefreshKey]);
+
+  useEffect(() => {
+    if (lastHandledRefreshKeyRef.current === refreshKey) return;
+    lastHandledRefreshKeyRef.current = refreshKey;
+    if (currentRemoteRoomId && refreshGroupMessagesRef.current) {
+      void refreshGroupMessagesRef.current(true);
+    }
+  }, [currentRemoteRoomId, refreshKey]);
 
   useEffect(() => {
     const nextUrls = new Set(openChatUploadingPhotos.flatMap((p) => [p.previewUrl, ...(p.previewUrls ?? [])]));
@@ -309,20 +372,44 @@ export function useCampusGroupRoom({
           replyPreview: restMsgFields.replyPreview,
         },
       }).then((res) => {
-        setRemoteOptimisticMsgs((prev) => {
-          const list = prev[room.id];
-          if (!list) return prev;
-          return {
-            ...prev,
-            [room.id]: list.map((m) =>
-              m.id === msgId
-                ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-                : m
-            ),
+        if (res.ok) {
+          setChatError(null);
+          const confirmedMsg: CampusOpenChatMessage = {
+            ...nextMessage,
+            senderId: remoteUserId ?? undefined,
+            deliveryStatus: 'sent' as const,
           };
-        });
-        if (!res.ok && res.error) {
-          onToast?.(res.error);
+          setRemoteMessages((prev) => {
+            const base =
+              prev?.groupId === room.id
+                ? prev.messages
+                : readCachedGroupMessagesSync(readRemoteUserId, room.id);
+            const merged = mergeCachedMessageList(base, [confirmedMsg]);
+            saveCachedGroupMessages(readRemoteUserId, room.id, merged);
+            return { groupId: room.id, messages: merged };
+          });
+          setRemoteOptimisticMsgs((prev) => {
+            const list = prev[room.id];
+            if (!list) return prev;
+            const remaining = list.filter((m) => m.id !== msgId);
+            if (remaining.length === list.length) return prev;
+            const next = { ...prev };
+            if (remaining.length === 0) delete next[room.id];
+            else next[room.id] = remaining;
+            return next;
+          });
+        } else {
+          setRemoteOptimisticMsgs((prev) => {
+            const list = prev[room.id];
+            if (!list) return prev;
+            return {
+              ...prev,
+              [room.id]: list.map((m) =>
+                m.id === msgId ? { ...m, deliveryStatus: 'failed' as const } : m
+              ),
+            };
+          });
+          if (res.error) onToast?.(res.error);
         }
         return res.ok;
       });
@@ -347,6 +434,59 @@ export function useCampusGroupRoom({
     );
     persistLocalOnly(next);
     return Promise.resolve(true);
+  };
+
+  const handleUnsendOpenChatMessage = async (room: CampusGroupRoom, targetMsg: CampusOpenChatMessage): Promise<boolean> => {
+    const { remoteUserId, isRemoteGroupUuid, onToast, groups, persistLocalOnly } = getRoomContext();
+    if (!targetMsg.isMe || targetMsg.msgType === 'system' || targetMsg.deliveryStatus === 'sending') {
+      return false;
+    }
+    if (remoteUserId && isRemoteGroupUuid(room.id)) {
+      const prevRemote = remoteMessages?.groupId === room.id ? remoteMessages.messages : null;
+      setRemoteMessages((prev) => {
+        if (!prev || prev.groupId !== room.id) return prev;
+        const next = prev.messages.filter((m) => m.id !== targetMsg.id);
+        saveCachedGroupMessages(readRemoteUserId, room.id, next);
+        return { groupId: room.id, messages: next };
+      });
+      setRemoteOptimisticMsgs((prev) => {
+        const list = prev[room.id];
+        if (!list || list.length === 0) return prev;
+        const remaining = list.filter((m) => m.id !== targetMsg.id);
+        const next = { ...prev };
+        if (remaining.length === 0) delete next[room.id];
+        else next[room.id] = remaining;
+        return next;
+      });
+      if (targetMsg.deliveryStatus === 'failed') {
+        onToast?.('メッセージの送信を取り消しました');
+        return true;
+      }
+      const res = await unsendCampusGroupMessage({
+        groupId: room.id,
+        messageId: targetMsg.id,
+        senderId: remoteUserId,
+      });
+      if (!res.ok) {
+        if (prevRemote) {
+          saveCachedGroupMessages(readRemoteUserId, room.id, prevRemote);
+          setRemoteMessages({ groupId: room.id, messages: prevRemote });
+        }
+        onToast?.(res.error || 'メッセージの送信を取り消せませんでした');
+        return false;
+      }
+      onToast?.('メッセージの送信を取り消しました');
+      return true;
+    }
+
+    const next = groups.map((g) =>
+      g.id === room.id
+        ? { ...g, messages: g.messages.filter((m) => m.id !== targetMsg.id) }
+        : g
+    );
+    persistLocalOnly(next);
+    onToast?.('メッセージの送信を取り消しました');
+    return true;
   };
 
   const handleRetryOpenChatMessage = (room: CampusGroupRoom, failedMsg: CampusOpenChatMessage) => {
@@ -379,19 +519,45 @@ export function useCampusGroupRoom({
         replyPreview: failedMsg.replyPreview,
       },
     }).then((res) => {
-      setRemoteOptimisticMsgs((prev) => {
-        const list = prev[room.id];
-        if (!list) return prev;
-        return {
-          ...prev,
-          [room.id]: list.map((m) =>
-            m.id === failedMsg.id
-              ? { ...m, deliveryStatus: res.ok ? ('sent' as const) : ('failed' as const) }
-              : m
-          ),
+      if (res.ok) {
+        setChatError(null);
+        const confirmedMsg: CampusOpenChatMessage = {
+          ...failedMsg,
+          senderId: failedMsg.senderId ?? remoteUserId ?? undefined,
+          deliveryStatus: 'sent' as const,
         };
-      });
-      if (!res.ok && res.error) onToast?.(res.error);
+        setRemoteMessages((prev) => {
+          const base =
+            prev?.groupId === room.id
+              ? prev.messages
+              : readCachedGroupMessagesSync(readRemoteUserId, room.id);
+          const merged = mergeCachedMessageList(base, [confirmedMsg]);
+          saveCachedGroupMessages(readRemoteUserId, room.id, merged);
+          return { groupId: room.id, messages: merged };
+        });
+        setRemoteOptimisticMsgs((prev) => {
+          const list = prev[room.id];
+          if (!list) return prev;
+          const remaining = list.filter((m) => m.id !== failedMsg.id);
+          if (remaining.length === list.length) return prev;
+          const next = { ...prev };
+          if (remaining.length === 0) delete next[room.id];
+          else next[room.id] = remaining;
+          return next;
+        });
+      } else {
+        setRemoteOptimisticMsgs((prev) => {
+          const list = prev[room.id];
+          if (!list) return prev;
+          return {
+            ...prev,
+            [room.id]: list.map((m) =>
+              m.id === failedMsg.id ? { ...m, deliveryStatus: 'failed' as const } : m
+            ),
+          };
+        });
+        if (res.error) onToast?.(res.error);
+      }
     });
   };
 
@@ -645,6 +811,7 @@ export function useCampusGroupRoom({
     setOpenChatUploadingPhotos,
     appendRichOpenChatMessage,
     handleRetryOpenChatMessage,
+    handleUnsendOpenChatMessage,
     handleSendOpenChat,
     handleSendOpenChatAttachment,
     startOpenChatVoiceRecording,

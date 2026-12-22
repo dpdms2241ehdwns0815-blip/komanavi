@@ -13,6 +13,7 @@
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		C1A1B2C32026121000000001 /* CalendarSyncPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026121000000002 /* CalendarSyncPlugin.swift */; };
 		C1A1B2C32026121700000011 /* AppPermissionsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026121700000012 /* AppPermissionsPlugin.swift */; };
+		C1A1B2C32026122200000021 /* VoiceIntroRecorderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026122200000022 /* VoiceIntroRecorderPlugin.swift */; };
 		C1A1B2C32026121700000013 /* FileSaverPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026121700000014 /* FileSaverPlugin.swift */; };
 		C1A1B2C32026121700000015 /* NativeMapBoundsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026121700000016 /* NativeMapBoundsPlugin.swift */; };
 		C1A1B2C32026121700000017 /* MapPoiTapPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1B2C32026121700000018 /* MapPoiTapPlugin.swift */; };
@@ -31,6 +32,7 @@
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C1A1B2C32026121000000002 /* CalendarSyncPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSyncPlugin.swift; sourceTree = "<group>"; };
 		C1A1B2C32026121700000012 /* AppPermissionsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPermissionsPlugin.swift; sourceTree = "<group>"; };
+		C1A1B2C32026122200000022 /* VoiceIntroRecorderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceIntroRecorderPlugin.swift; sourceTree = "<group>"; };
 		C1A1B2C32026121700000014 /* FileSaverPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSaverPlugin.swift; sourceTree = "<group>"; };
 		C1A1B2C32026121700000016 /* NativeMapBoundsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMapBoundsPlugin.swift; sourceTree = "<group>"; };
 		C1A1B2C32026121700000018 /* MapPoiTapPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapPoiTapPlugin.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				C1A1B2C32026121000000002 /* CalendarSyncPlugin.swift */,
 				C1A1B2C32026121700000012 /* AppPermissionsPlugin.swift */,
+				C1A1B2C32026122200000022 /* VoiceIntroRecorderPlugin.swift */,
 				C1A1B2C32026121700000014 /* FileSaverPlugin.swift */,
 				C1A1B2C32026121700000016 /* NativeMapBoundsPlugin.swift */,
 				C1A1B2C32026121700000018 /* MapPoiTapPlugin.swift */,
@@ -231,6 +234,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				C1A1B2C32026121000000001 /* CalendarSyncPlugin.swift in Sources */,
 				C1A1B2C32026121700000011 /* AppPermissionsPlugin.swift in Sources */,
+				C1A1B2C32026122200000021 /* VoiceIntroRecorderPlugin.swift in Sources */,
 				C1A1B2C32026121700000013 /* FileSaverPlugin.swift in Sources */,
 				C1A1B2C32026121700000015 /* NativeMapBoundsPlugin.swift in Sources */,
 				C1A1B2C32026121700000017 /* MapPoiTapPlugin.swift in Sources */,

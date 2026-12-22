@@ -125,6 +125,8 @@ export function ImageUploadPreviewModal({
   });
 
   const baseUrlRef = useRef<string>('');
+  const normalizedFileRef = useRef<{ source: File; normalized: File } | null>(null);
+  const decodedImgCacheRef = useRef<{ url: string; img: HTMLImageElement } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawStrokeRef = useRef<{ kind: 'draw' | 'mosaic'; id: string } | null>(null);
@@ -153,6 +155,7 @@ export function ImageUploadPreviewModal({
     setMode('preview');
     setEditTool('none');
     setActiveOverlay(null);
+    setApplying(false);
     initialCropAppliedRef.current = '';
   }, [files, makeDefaultState]);
 
@@ -164,15 +167,21 @@ export function ImageUploadPreviewModal({
 
     void (async () => {
       try {
-        const res = await renderRotatedBaseUrl(currentFile, activeState.rotationDeg);
+        const cachedNormalized =
+          normalizedFileRef.current?.source === currentFile
+            ? normalizedFileRef.current.normalized
+            : null;
+        const res = await renderRotatedBaseUrl(currentFile, activeState.rotationDeg, cachedNormalized);
         if (cancelled) {
           URL.revokeObjectURL(res.url);
           return;
         }
+        normalizedFileRef.current = { source: currentFile, normalized: res.normalizedFile };
         if (baseUrlRef.current) {
           URL.revokeObjectURL(baseUrlRef.current);
         }
         baseUrlRef.current = res.url;
+        decodedImgCacheRef.current = null;
         setBaseImage({
           url: res.url,
           width: res.width,
@@ -258,8 +267,8 @@ export function ImageUploadPreviewModal({
     const canvas = canvasRef.current;
     if (!canvas || !baseImage.url || baseImage.loading || baseImage.error) return;
     let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
+
+    const paint = (img: HTMLImageElement) => {
       if (cancelled || !canvasRef.current) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = Math.max(1, Math.round(displaySize.w * dpr));
@@ -274,38 +283,59 @@ export function ImageUploadPreviewModal({
       const srcW = Math.max(1, activeState.crop.w * img.naturalWidth);
       const srcH = Math.max(1, activeState.crop.h * img.naturalHeight);
 
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = cw;
-      srcCanvas.height = ch;
-      const sCtx = srcCanvas.getContext('2d');
-      if (!sCtx) {
-        ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
-        return;
-      }
-      sCtx.imageSmoothingEnabled = true;
-      sCtx.imageSmoothingQuality = 'high';
-      sCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
-
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.clearRect(0, 0, cw, ch);
-      ctx.drawImage(srcCanvas, 0, 0);
+      ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+
+      const textsToPaint = mode === 'edit' ? [] : activeState.texts;
+      const stickersToPaint = mode === 'edit' ? [] : activeState.stickers;
+      const hasAnyAnnotations =
+        activeState.strokes.length > 0 ||
+        activeState.mosaics.length > 0 ||
+        textsToPaint.length > 0 ||
+        stickersToPaint.length > 0;
+      if (!hasAnyAnnotations) return;
+
+      let mosaicSource: HTMLCanvasElement = canvas;
+      if (activeState.mosaics.length > 0) {
+        mosaicSource = document.createElement('canvas');
+        mosaicSource.width = cw;
+        mosaicSource.height = ch;
+        const sCtx = mosaicSource.getContext('2d');
+        sCtx?.drawImage(canvas, 0, 0);
+      }
 
       // In edit mode, render texts/stickers interactively via DOM when dragging is enabled,
       // and bake strokes + mosaics directly onto canvas for 60fps smoothness.
       paintAnnotationsOnCanvas({
         ctx,
-        sourceCanvas: srcCanvas,
+        sourceCanvas: mosaicSource,
         crop: activeState.crop,
         outW: cw,
         outH: ch,
         strokes: activeState.strokes,
         mosaics: activeState.mosaics,
-        texts: mode === 'edit' ? [] : activeState.texts,
-        stickers: mode === 'edit' ? [] : activeState.stickers,
+        texts: textsToPaint,
+        stickers: stickersToPaint,
       });
-      srcCanvas.width = 0;
-      srcCanvas.height = 0;
+      if (mosaicSource !== canvas) {
+        mosaicSource.width = 0;
+        mosaicSource.height = 0;
+      }
     };
-    img.src = baseImage.url;
+
+    const cached = decodedImgCacheRef.current;
+    if (cached && cached.url === baseImage.url && cached.img.complete && cached.img.naturalWidth > 0) {
+      paint(cached.img);
+    } else {
+      const img = new Image();
+      img.onload = () => {
+        decodedImgCacheRef.current = { url: baseImage.url, img };
+        paint(img);
+      };
+      img.src = baseImage.url;
+    }
     return () => {
       cancelled = true;
     };
@@ -375,8 +405,13 @@ export function ImageUploadPreviewModal({
     try {
       const nextBatch = [...completedFiles];
       if (isCurrentIncluded) {
+        const cachedNormalized =
+          normalizedFileRef.current?.source === currentFile
+            ? normalizedFileRef.current.normalized
+            : null;
         const rendered = await renderFinalEditedImageFile({
           sourceFile: currentFile,
+          normalizedFile: cachedNormalized,
           state: savedState,
         });
         nextBatch.push(rendered.file);
@@ -605,6 +640,7 @@ export function ImageUploadPreviewModal({
           naturalWidth={baseImage.width}
           naturalHeight={baseImage.height}
           rotationDeg={cropDraft.rotationDeg}
+          rotationPending={baseImage.loading || baseImage.rotationDeg !== cropDraft.rotationDeg}
           crop={cropDraft.crop}
           aspect={cropDraft.aspect}
           allowAspectPresets={allowedAspects}
@@ -627,12 +663,18 @@ export function ImageUploadPreviewModal({
           onResetCrop={() =>
             setCropDraft((prev) => {
               if (!prev) return prev;
-              const isQuarter = prev.rotationDeg === 90 || prev.rotationDeg === 270;
-              const origW = isQuarter ? baseImage.height : baseImage.width;
-              const origH = isQuarter ? baseImage.width : baseImage.height;
+              // Rotate annotations back to 0 deg so they stay aligned with the unrotated image
+              let restored = prev;
+              const stepsToZero = ((360 - prev.rotationDeg) % 360) / 90;
+              for (let i = 0; i < stepsToZero; i += 1) {
+                restored = rotateEditorStateCw90(restored);
+              }
+              const isBaseQuarter = baseImage.rotationDeg === 90 || baseImage.rotationDeg === 270;
+              const origW = isBaseQuarter ? baseImage.height : baseImage.width;
+              const origH = isBaseQuarter ? baseImage.width : baseImage.height;
               const initAspect = options?.defaultAspect ?? 'original';
               return {
-                ...prev,
+                ...restored,
                 rotationDeg: 0,
                 aspect: initAspect,
                 crop:
@@ -696,7 +738,7 @@ export function ImageUploadPreviewModal({
               <button
                 type="button"
                 onClick={handleUndo}
-                className="min-h-[36px] px-3 rounded-full bg-white/15 text-[12px] font-semibold text-white whitespace-nowrap shrink-0 hover:bg-white/25 transition-colors smooth-tap"
+                className="px-3 py-1.5 rounded-full bg-white/15 text-[12px] font-semibold text-white whitespace-nowrap shrink-0 hover:bg-white/25 transition-colors smooth-tap"
               >
                 元に戻す
               </button>

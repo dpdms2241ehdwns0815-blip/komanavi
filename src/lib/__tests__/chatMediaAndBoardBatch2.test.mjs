@@ -202,14 +202,16 @@ test('Chat components store up.path (not up.previewUrl), HomeBoardChapter confir
   assert.match(sql, /create trigger trg_guard_posts_author_update/i);
   assert.match(sql, /function public\.clear_my_user_blocks[\s\S]*?AUTH_REQUIRED/i);
 
-  // Avatar compression enforces 800px / 120KB spec at capture time, account switch clears chat media caches, and staged retry UI exists
+  // Avatar compression enforces 800px / 120KB spec at capture time via shared prepareEditedImageDataUrl, account switch clears chat media caches, and staged retry UI exists
   const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
   const onboardingSrc = ['OnboardingView.tsx', 'OnboardingStepRenderer.tsx']
     .map((file) => fs.readFileSync(path.join(repoRoot, 'src/components', file), 'utf8'))
     .join('\n');
+  const mediaProcessingSrc = fs.readFileSync(path.join(repoRoot, 'src/lib/media/mediaProcessing.ts'), 'utf8');
   const syncSrc = fs.readFileSync(path.join(repoRoot, 'src/hooks/useSupabaseSessionSync.ts'), 'utf8');
-  assert.match(myPageSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);
-  assert.match(onboardingSrc, /processImageForUpload\(file,\s*'avatar',\s*'standard'\)/);
+  assert.match(mediaProcessingSrc, /processImageForUpload\(file,\s*purpose,\s*'standard'\)/);
+  assert.match(myPageSrc, /prepareEditedImageDataUrl\(file,\s*\{[\s\S]*?purpose:\s*'avatar'[\s\S]*?maxDirectBytes:\s*122_880/);
+  assert.match(onboardingSrc, /prepareEditedImageDataUrl\(file,\s*\{[\s\S]*?purpose:\s*'avatar'[\s\S]*?maxDirectBytes:\s*122_880/);
   assert.ok(syncSrc.includes('clearPrivateChatMediaUrlCache()') && syncSrc.includes('clearRecentChatFiles()'));
   assert.ok(richChatSrc.includes('tgStagedUploadError') && attachSheetSrc.includes('stagedUploadError'));
 });

@@ -1,4 +1,5 @@
 
+import { showAppToast } from '@/lib/appToast';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface FileSaverNativePlugin {
@@ -96,9 +97,8 @@ export async function saveTextOrBlobFile(params: {
   blob?: Blob;
   filename: string;
   mimeType: string;
-  showNativeToast?: boolean;
 }): Promise<boolean> {
-  const { content, blob, filename, mimeType, showNativeToast = false } = params;
+  const { content, blob, filename, mimeType } = params;
 
   if (isNativeFileSaverAvailable()) {
     try {
@@ -107,7 +107,7 @@ export async function saveTextOrBlobFile(params: {
           filename,
           mimeType,
           utf8Text: content,
-          showNativeToast,
+          showNativeToast: false,
         });
         return Boolean(res?.saved);
       }
@@ -117,7 +117,7 @@ export async function saveTextOrBlobFile(params: {
           filename,
           mimeType: blob.type || mimeType,
           dataUrlOrBase64: dataUrl,
-          showNativeToast,
+          showNativeToast: false,
         });
         return Boolean(res?.saved);
       }
@@ -142,13 +142,23 @@ export async function saveTextOrBlobFile(params: {
 /**
  * Saves a remote HTTP(S), data:, or blob: media/attachment URL cleanly on Android, iOS & Web.
  */
-export async function saveMediaUrlFile(params: {
+type MediaSaveParams = {
   url: string;
   filename: string;
   mimeType?: string;
-  showNativeToast?: boolean;
-}): Promise<boolean> {
-  const { url, filename, mimeType, showNativeToast = false } = params;
+  feedback?: 'image' | 'file';
+};
+
+export async function saveMediaUrlFile(params: MediaSaveParams): Promise<boolean> {
+  const saved = await saveMediaUrl(params);
+  if (params.feedback) {
+    const label = params.feedback === 'image' ? '画像' : 'ファイル';
+    showAppToast(`${label}を保存${saved ? 'しました' : 'できませんでした'}`, saved ? 'success' : 'error');
+  }
+  return saved;
+}
+
+async function saveMediaUrl({ url, filename, mimeType }: MediaSaveParams): Promise<boolean> {
   if (!url) return false;
 
   if (isNativeFileSaverAvailable()) {
@@ -158,7 +168,7 @@ export async function saveMediaUrlFile(params: {
           filename,
           mimeType,
           dataUrlOrBase64: url,
-          showNativeToast,
+          showNativeToast: false,
         });
         return Boolean(res?.saved);
       }
@@ -168,7 +178,7 @@ export async function saveMediaUrlFile(params: {
           filename,
           mimeType,
           dataUrlOrBase64: dataUrl,
-          showNativeToast,
+          showNativeToast: false,
         });
         return Boolean(res?.saved);
       }
@@ -176,7 +186,7 @@ export async function saveMediaUrlFile(params: {
         filename,
         mimeType,
         remoteUrl: url,
-        showNativeToast,
+        showNativeToast: false,
       });
       return Boolean(res?.saved);
     } catch {

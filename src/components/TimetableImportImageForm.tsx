@@ -223,9 +223,6 @@ export function TimetableImportImageForm({
                         <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
                           サンプル時間割
                         </div>
-                        <span className="text-[11px] font-semibold text-[var(--kn-brand)] whitespace-nowrap">
-                          「読み取る」をタップして体験
-                        </span>
                       </div>
                       <Image
                         src={samplePreviewUrl}

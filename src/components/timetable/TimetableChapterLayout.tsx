@@ -5,16 +5,27 @@ import { TimetableMainView, TimetableRoomMarquee, formatCourseNameForDisplay } f
 import type { TimetableMainViewProps } from '@/components/timetable/TimetableMainView';
 import { TimetableMainGrid } from '@/components/timetable/TimetableMainGrid';
 import { TimetableOverlays } from '@/components/timetable/TimetableOverlays';
+import { UnderlayRevealLayout } from '@/components/ui/UnderlayRevealLayout';
+import type { UnderlaySuggestion } from '@/lib/underlayReveal';
 
 export type MainViewLayoutProps = Omit<TimetableMainViewProps, 'children' | 'grid' | 'trashZone'>;
 export type OverlayValues = Parameters<typeof TimetableOverlays>[0]['values'];
 
+export interface TimetableUnderlayBinding {
+  suggestion: UnderlaySuggestion | null;
+  onAction: (suggestion: UnderlaySuggestion) => void;
+  onDismiss: () => void;
+  onInteractionStart?: () => void;
+  onInteractionEnd?: () => void;
+}
+
 interface TimetableChapterLayoutProps {
   mainViewProps: MainViewLayoutProps;
   overlayValues: OverlayValues;
+  underlay?: TimetableUnderlayBinding;
 }
 
-export function TimetableChapterLayout({ mainViewProps, overlayValues }: TimetableChapterLayoutProps) {
+export function TimetableChapterLayout({ mainViewProps, overlayValues, underlay }: TimetableChapterLayoutProps) {
   const {
     courses,
     displayPeriods,
@@ -35,7 +46,7 @@ export function TimetableChapterLayout({ mainViewProps, overlayValues }: Timetab
     ttTrashRef,
   } = mainViewProps;
 
-  return (
+  const timetableView = (
     <TimetableMainView
       {...mainViewProps}
       grid={
@@ -86,7 +97,27 @@ export function TimetableChapterLayout({ mainViewProps, overlayValues }: Timetab
         </div>
       )}
     >
-      <TimetableOverlays values={overlayValues} />
+      {null}
     </TimetableMainView>
+  );
+
+  return (
+    <>
+      {underlay ? (
+        <UnderlayRevealLayout
+          suggestion={underlay.suggestion}
+          onAction={underlay.onAction}
+          onDismiss={underlay.onDismiss}
+          onInteractionStart={underlay.onInteractionStart}
+          onInteractionEnd={underlay.onInteractionEnd}
+          foregroundClassName="bg-[var(--kn-surface)]"
+        >
+          {timetableView}
+        </UnderlayRevealLayout>
+      ) : (
+        timetableView
+      )}
+      <TimetableOverlays values={overlayValues} />
+    </>
   );
 }

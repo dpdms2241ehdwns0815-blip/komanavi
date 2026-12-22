@@ -17,15 +17,16 @@ export type OsPermissionState = 'granted' | 'denied' | 'prompt';
 
 type NativeAppPermKey = 'push' | 'storage' | 'location' | 'camera' | 'microphone';
 
-interface AppPermissionsPlugin {
+export interface AppPermissionsPlugin {
   checkAll(): Promise<Partial<Record<NativeAppPermKey, OsPermissionState>>>;
   requestAll(): Promise<Partial<Record<NativeAppPermKey, OsPermissionState>>>;
   requestPermission(options: { permission: NativeAppPermKey }): Promise<Partial<Record<NativeAppPermKey, OsPermissionState>>>;
   openAppSettings(): Promise<void>;
   setSystemBarsTheme?(options: { dark: boolean; topColor?: string; bottomColor?: string }): Promise<void>;
+  setBadgeCount?(options: { count: number }): Promise<void>;
 }
 
-const AppPermissions = registerPlugin<AppPermissionsPlugin>('AppPermissions');
+export const AppPermissions = registerPlugin<AppPermissionsPlugin>('AppPermissions');
 
 function hasAndroidAppPermissionsPlugin(): boolean {
   return (

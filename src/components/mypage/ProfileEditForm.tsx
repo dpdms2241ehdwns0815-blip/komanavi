@@ -27,7 +27,6 @@ interface ProfileEditFormProps {
   onRollRandomDoodle: () => void;
   onRemovePhoto: () => void;
   onPhotoFile: (event: ChangeEvent<HTMLInputElement>) => void;
-  photoUploadError: string | null;
   editForm: ReactNode;
   onOpenAvatar: () => void;
   onOpenQr: () => void;
@@ -86,7 +85,7 @@ export function ProfileEditForm(props: ProfileEditFormProps) {
                     <button
                       type="button"
                       onClick={props.onOpenRank}
-                      className="min-h-[44px] min-w-[44px] inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-[var(--kn-brand-ink)] font-num shrink-0 transition-colors smooth-tap kn-press"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-bold text-[var(--kn-brand-ink)] font-num shrink-0 transition-colors smooth-tap kn-press"
                     >
                       <span>Lv.{rp.current.lv} {rp.current.label}</span>
                       <span>›</span>
@@ -151,16 +150,11 @@ export function ProfileEditForm(props: ProfileEditFormProps) {
             <button
               type="button"
               onClick={props.onRemovePhoto}
-              className="min-h-[44px] min-w-[44px] text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap kn-press"
+              className="text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-status-danger)] px-1.5 py-0.5 rounded-lg transition-colors smooth-tap kn-press"
             >
               プロフィール写真を削除
             </button>
           </div>
-        )}
-        {props.photoUploadError && (
-          <p role="alert" className="text-[11px] font-semibold text-[var(--kn-status-danger)]">
-            {props.photoUploadError}
-          </p>
         )}
 
         {props.editForm}

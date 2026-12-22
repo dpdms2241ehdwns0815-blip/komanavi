@@ -1,13 +1,13 @@
 'use client';
 
 import React from 'react';
+import { isChatMapPin } from '@/lib/chatMapPins';
 import { AppIcon } from '@/components/AppIcon';
 import { CampusMapAdapter, type CampusMapAdapterHandle, type MapProvider } from '@/components/map/CampusMapAdapter';
 import { UserAvatar } from '@/components/UserAvatar';
-import { distanceMetersBetween } from '@/lib/geo';
+import { distanceMetersBetween, formatWalkingTimeLabel } from '@/lib/geo';
 import {
   CAMPUS_QUICK_CATEGORIES,
-  estimateWalkingMinutes,
   findCachedCampusBuildingAt,
   inferPoiCategoryFromName,
   normalizeGooglePoiName,
@@ -56,6 +56,11 @@ interface MapCanvasProps {
   setSelectedMapPoint: React.Dispatch<React.SetStateAction<SelectedMapPoint | null>>;
   setOutOfRadiusNotice: React.Dispatch<React.SetStateAction<boolean>>;
   computeSpotDistanceMeta: (lat: number, lng: number) => { distanceMeters: number | null; walkingMinutes: number | null };
+  mapSearchQuery: string;
+  setMapSearchQuery: React.Dispatch<React.SetStateAction<string>>;
+  mapSearchOpen: boolean;
+  handleRunCampusSearch: () => Promise<void>;
+  handleSelectQuickCategory: (category: CampusQuickCategory) => Promise<void>;
   hasMapSearchDropdown: boolean;
   mapSearching: boolean;
   activeQuickCategory: CampusQuickCategory | null;
@@ -93,6 +98,7 @@ export function MapCanvas({
   props, cInfo, outerCircle, mapEngine, configuredProvider, mapAdapterRef,
   visiblePins, activePin, selectedMapPoint, isMapOverlayOpen, setSelectedPinId,
   spotResolveSeqRef, setSelectedMapPoint, setOutOfRadiusNotice, computeSpotDistanceMeta,
+  mapSearchQuery, setMapSearchQuery, mapSearchOpen, handleRunCampusSearch, handleSelectQuickCategory,
   hasMapSearchDropdown, mapSearching, activeQuickCategory, radiusLabel, mapSearchResults,
   mapSearchEmpty, setMapSearchOpen, setActiveQuickCategory, setMapSearchResults,
   setMapSearchEmpty, selectMapPlaceResult, outOfRadiusNotice, locatingMyPos,
@@ -117,7 +123,6 @@ export function MapCanvas({
             totalRadiusMeters={outerCircle.totalRadiusMeters}
             campusEdgeRadiusMeters={outerCircle.campusEdgeRadiusMeters}
             radiusMeters={props.radiusMeters}
-            locationSharing={props.locationSharing}
             pins={visiblePins}
             activePinId={activePin?.id ?? null}
             pickerPin={selectedMapPoint ? [selectedMapPoint.lat, selectedMapPoint.lng] : null}
@@ -241,10 +246,99 @@ export function MapCanvas({
           />
         )}
 
+        {/* Full-Bleed Floating Search Pill + Quick Category Chips */}
+        {cInfo && outerCircle && (
+          <div
+            data-no-chapter-swipe="strict"
+            className="pointer-events-none absolute top-3 inset-x-3 z-[425] space-y-2"
+          >
+            <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
+              <div className="relative flex-1 min-w-0">
+                <AppIcon
+                  name="search"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8B95A1]"
+                />
+                <input
+                  name="campus-map-search"
+                  type="text"
+                  autoComplete="off"
+                  value={mapSearchQuery}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setMapSearchQuery(v);
+                    if (!v.trim()) {
+                      setMapSearchResults([]);
+                      setMapSearchEmpty(false);
+                      if (!activeQuickCategory) setMapSearchOpen(false);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void handleRunCampusSearch();
+                    }
+                  }}
+                  placeholder={`${activeKey}周辺を検索`}
+                  className="w-full h-[42px] pl-10 pr-10 rounded-full bg-white shadow-[0_4px_16px_rgba(25,31,40,0.12)] border border-black/[0.05] text-[13px] font-medium text-[#191F28] placeholder:text-[#8B95A1] outline-none focus:ring-2 focus:ring-[#3182F6]/35"
+                />
+                {mapSearchQuery ? (
+                  <button
+                    type="button"
+                    aria-label="検索クリア"
+                    onClick={() => {
+                      setMapSearchQuery('');
+                      setMapSearchResults([]);
+                      setMapSearchEmpty(false);
+                      setActiveQuickCategory(null);
+                      setMapSearchOpen(false);
+                    }}
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full text-[#8B95A1] hover:text-[#191F28] flex items-center justify-center smooth-tap"
+                  >
+                    <AppIcon name="close" className="w-3.5 h-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              {mapSearchQuery.trim() && (
+                <button
+                  type="button"
+                  disabled={mapSearching}
+                  onClick={() => void handleRunCampusSearch()}
+                  className="h-[42px] px-4 rounded-full bg-[#191F28] text-white text-[12px] font-bold shadow-[0_4px_14px_rgba(25,31,40,0.18)] shrink-0 disabled:opacity-50 smooth-tap"
+                >
+                  {mapSearching && !activeQuickCategory ? '検索中' : '検索'}
+                </button>
+              )}
+            </div>
+
+            {!hasMapSearchDropdown && (
+              <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {CAMPUS_QUICK_CATEGORIES.map((cat) => {
+                  const active = activeQuickCategory === cat.id && mapSearchOpen;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => void handleSelectQuickCategory(cat.id)}
+                      aria-pressed={active}
+                      className={`shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
+                        active
+                          ? 'bg-[#191F28] text-white shadow-[0_2px_8px_rgba(25,31,40,0.2)]'
+                          : 'bg-white text-[#333D4B] border border-black/[0.05] shadow-[0_2px_8px_rgba(25,31,40,0.09)] hover:bg-[#F7F8FA]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {hasMapSearchDropdown && (
           <div
             data-no-chapter-swipe="strict"
-            className="absolute inset-x-3 top-2.5 z-[435] max-h-[58%] overflow-y-auto no-scrollbar p-2 rounded-[20px] bg-[var(--kn-surface)] shadow-[0_8px_28px_-8px_rgba(25,31,40,0.16),0_1px_3px_rgba(25,31,40,0.06)] divide-y divide-[var(--kn-border-subtle)] anim-pop"
+            className="absolute inset-x-3 top-[60px] z-[435] max-h-[58%] overflow-y-auto no-scrollbar p-2 rounded-[20px] bg-[var(--kn-surface)] shadow-[0_10px_30px_rgba(25,31,40,0.16),0_1px_3px_rgba(25,31,40,0.06)] divide-y divide-[var(--kn-border-subtle)] anim-pop"
           >
             <div className="flex items-center justify-between px-2 pb-1.5">
               <span className="text-[11px] font-semibold text-[var(--kn-text-muted)]">
@@ -260,7 +354,7 @@ export function MapCanvas({
                   setMapSearchResults([]);
                   setMapSearchEmpty(false);
                 }}
-                className="min-h-[44px] min-w-[44px] text-[11px] font-semibold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
+                className="text-[11px] font-semibold text-[var(--kn-text-secondary)] px-1.5 py-0.5 rounded-lg hover:bg-[var(--kn-surface-subtle)] smooth-tap"
               >
                 閉じる
               </button>
@@ -293,14 +387,23 @@ export function MapCanvas({
                         : place.subtitle}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right font-num">
-                    <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
-                      {formatWorldwideDistanceLabel(place.distanceMeters)}
-                    </div>
-                    <div className="text-[11px] text-[var(--kn-text-muted)]">
-                      徒歩{place.walkingMinutes ?? estimateWalkingMinutes(place.distanceMeters)}分
-                    </div>
-                  </div>
+                  {(() => {
+                    const liveMeta = computeSpotDistanceMeta(place.lat, place.lng);
+                    if (typeof liveMeta.distanceMeters !== 'number') return null;
+                    const walkLabel = formatWalkingTimeLabel(liveMeta.walkingMinutes);
+                    return (
+                      <div className="shrink-0 text-right font-num tabular-nums">
+                        <div className="text-[12px] font-bold text-[var(--kn-text-primary)]">
+                          {formatWorldwideDistanceLabel(liveMeta.distanceMeters)}
+                        </div>
+                        {walkLabel && (
+                          <div className="text-[11px] text-[var(--kn-text-muted)]">
+                            {walkLabel}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </button>
               ))
             )}
@@ -310,7 +413,7 @@ export function MapCanvas({
         {outOfRadiusNotice && (
           <div
             role="status"
-            className="pointer-events-none absolute top-3 left-3 right-[68px] z-[430] px-3 py-2 rounded-xl bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[12px] font-semibold anim-pop"
+            className="pointer-events-none absolute top-[102px] left-3 right-[62px] z-[430] px-3.5 py-2 rounded-full bg-[#191F28] text-white text-[12px] font-semibold shadow-md anim-pop"
           >
             半径{formatRadiusLabel(props.radiusMeters)}以内にピンを置けます
           </div>
@@ -331,13 +434,13 @@ export function MapCanvas({
         />
 
         {(mapEngine === 'osm' || mapEngine === 'google-native') && (
-          <div className="absolute top-3 right-3 z-[420] flex flex-col gap-2" data-no-chapter-swipe="strict">
-            <div className="flex flex-col rounded-2xl bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] border border-[var(--kn-border-subtle)] divide-y divide-[var(--kn-border-subtle)]">
+          <div className="absolute top-[104px] right-3 z-[420] flex flex-col gap-2" data-no-chapter-swipe="strict">
+            <div className="flex flex-col rounded-2xl bg-white shadow-[0_4px_14px_rgba(25,31,40,0.12)] border border-black/[0.05] divide-y divide-[#F2F4F6]">
               <button
                 type="button"
                 onClick={() => mapAdapterRef.current?.zoomIn()}
                 aria-label="拡大"
-                className="w-[44px] h-[44px] rounded-t-2xl text-[20px] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] smooth-tap"
+                className="w-10 h-10 rounded-t-2xl text-[19px] font-medium text-[#191F28] hover:bg-[#F7F8FA] smooth-tap"
               >
                 +
               </button>
@@ -345,7 +448,7 @@ export function MapCanvas({
                 type="button"
                 onClick={() => mapAdapterRef.current?.zoomOut()}
                 aria-label="縮小"
-                className="w-[44px] h-[44px] rounded-b-2xl text-[20px] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] smooth-tap"
+                className="w-10 h-10 rounded-b-2xl text-[19px] font-medium text-[#191F28] hover:bg-[#F7F8FA] smooth-tap"
               >
                 −
               </button>
@@ -356,7 +459,7 @@ export function MapCanvas({
               onClick={() => void handleLocateMeOrCampus()}
               aria-label="現在地またはキャンパス中心へ移動"
               title="現在地 / キャンパス中心"
-              className="w-[44px] h-[44px] rounded-2xl bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] flex items-center justify-center disabled:opacity-50 smooth-tap"
+              className="w-10 h-10 rounded-full bg-white shadow-[0_4px_14px_rgba(25,31,40,0.12)] border border-black/[0.05] text-[#191F28] hover:bg-[#F7F8FA] flex items-center justify-center disabled:opacity-50 smooth-tap"
             >
               <AppIcon name="target" className="w-4 h-4" />
             </button>
@@ -381,7 +484,9 @@ export function MapCanvas({
                 matchedPing?.status_text?.trim() ||
                 (matchedPing ? '' : activePin.sub && activePin.sub !== 'キャンパス周辺' ? activePin.sub : '');
               const headerMeta =
-                matchedPing?.status_text?.trim() && activePin.zoneLabel
+                isChatMapPin(activePin)
+                  ? `チャットから追加 · ${activeKey}`
+                  : matchedPing?.status_text?.trim() && activePin.zoneLabel
                   ? `${activePin.zoneLabel} · ${activeKey}`
                   : `${activePin.sub} · ${activeKey}`;
               return (
@@ -416,7 +521,7 @@ export function MapCanvas({
                       data-allow-chapter-swipe="true"
                       style={{ touchAction: 'pan-y' }}
                       onClick={() => props.onSendMessageFromMap(activePin.threadId, activePin.name, activeKey)}
-                      className="min-h-[44px] min-w-[44px] px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
+                      className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
                     >
                       メッセージ
                     </button>
@@ -470,16 +575,23 @@ export function MapCanvas({
                       </span>
                     )}
                   </div>
-                  <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5 flex items-center gap-1.5">
-                    {typeof selectedMapPoint.distanceMeters === 'number' && (
-                      <span className="font-num font-semibold text-[var(--kn-brand)] shrink-0">
-                        {formatWorldwideDistanceLabel(selectedMapPoint.distanceMeters)} · 徒歩{selectedMapPoint.walkingMinutes ?? estimateWalkingMinutes(selectedMapPoint.distanceMeters)}分
-                      </span>
-                    )}
-                    <span className="truncate">
-                      {selectedMapPoint.address || `${activeKey}周辺`}
-                    </span>
-                  </div>
+                  {(() => {
+                    const liveMeta = computeSpotDistanceMeta(selectedMapPoint.lat, selectedMapPoint.lng);
+                    const walkLabel = formatWalkingTimeLabel(liveMeta.walkingMinutes);
+                    return (
+                      <div className="text-[12px] text-[var(--kn-text-secondary)] truncate mt-0.5 flex items-center gap-1.5">
+                        {typeof liveMeta.distanceMeters === 'number' && (
+                          <span className="font-num tabular-nums font-semibold text-[var(--kn-brand)] shrink-0">
+                            {formatWorldwideDistanceLabel(liveMeta.distanceMeters)}
+                            {walkLabel ? ` · ${walkLabel}` : ''}
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {selectedMapPoint.address || `${activeKey}周辺`}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -490,7 +602,7 @@ export function MapCanvas({
                       type="button"
                       onClick={() => setExternalTravelMode(mode)}
                       aria-pressed={externalTravelMode === mode}
-                      className={`min-h-[44px] min-w-[44px] px-2 kn-control text-[12px] font-bold smooth-tap ${
+                      className={`px-2.5 py-1 kn-control text-[12px] font-bold smooth-tap ${
                         externalTravelMode === mode
                           ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -543,44 +655,36 @@ export function MapCanvas({
             <div
               data-allow-chapter-swipe="true"
               style={{ touchAction: 'pan-y' }}
-              className="pointer-events-auto px-4 py-3 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-2 min-w-0 max-w-full"
+              className="pointer-events-auto p-1.5 rounded-full bg-white shadow-[0_6px_22px_rgba(25,31,40,0.14)] border border-black/[0.05] inline-flex items-center gap-1.5 max-w-full min-w-0"
             >
-              <div className="text-[12px] font-bold text-[var(--kn-text-primary)] break-words">
-                位置共有がOFFになっています
-              </div>
-              <div className="text-[11px] text-[var(--kn-text-secondary)] leading-relaxed break-words">
-                設定時間中のみキャンパス周辺で共有されます
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
+              <button
+                type="button"
+                data-allow-chapter-swipe="true"
+                style={{ touchAction: 'pan-y' }}
+                onClick={handleLocationSwitchPress}
+                className="h-9 px-3.5 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap smooth-tap"
+              >
+                共有をON
+              </button>
+              {cInfo && (
                 <button
                   type="button"
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
-                  onClick={handleLocationSwitchPress}
-                  className="min-h-[44px] min-w-[44px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap smooth-tap"
+                  onClick={() =>
+                    openGoogleMapsDirections({
+                      lat: cInfo.center[0],
+                      lng: cInfo.center[1],
+                      label: `${props.uni} ${activeKey}`,
+                      travelMode: externalTravelMode,
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-full bg-[#F2F4F6] hover:bg-[#E7EBEF] text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
                 >
-                  時間を選んで共有をON
+                  <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0 text-[#4E5968]" />
+                  <span className="truncate">{activeKey}へ経路案内</span>
                 </button>
-                {cInfo && (
-                  <button
-                    type="button"
-                    data-allow-chapter-swipe="true"
-                    style={{ touchAction: 'pan-y' }}
-                    onClick={() =>
-                      openGoogleMapsDirections({
-                        lat: cInfo.center[0],
-                        lng: cInfo.center[1],
-                        label: `${props.uni} ${activeKey}`,
-                        travelMode: externalTravelMode,
-                      })
-                    }
-                    className="min-h-[44px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
-                  >
-                    <AppIcon name="externalLink" className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{activeKey}へ経路案内</span>
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
         ) : visiblePins.length === 0 ? (
@@ -588,82 +692,83 @@ export function MapCanvas({
             <div
               data-allow-chapter-swipe="true"
               style={{ touchAction: 'pan-y' }}
-              className="pointer-events-auto px-4 py-2.5 rounded-[var(--kn-radius-card)] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)] text-center space-y-1.5 min-w-0 max-w-full"
+              className="pointer-events-auto p-1.5 rounded-full bg-white shadow-[0_6px_22px_rgba(25,31,40,0.14)] border border-black/[0.05] inline-flex items-center gap-1.5 max-w-full min-w-0"
             >
-              <div className="text-[12px] font-bold text-[var(--kn-text-primary)] break-words">
-                現在、{activeKey}周辺（半径{radiusLabel}）にいる友だちはいません
-              </div>
-              <div className="text-[11px] text-[var(--kn-text-secondary)] break-words">
-                {timedShareActive && timedStatus
-                  ? `時間指定で共有中（${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}）· 通知から停止可`
-                  : '時間指定またはアプリ使用中のみエリアが共有されます'}
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 min-w-0">
+              <button
+                type="button"
+                data-allow-chapter-swipe="true"
+                style={{ touchAction: 'pan-y' }}
+                onClick={() => setTimedControlOpen(true)}
+                className="h-9 px-3.5 rounded-full bg-[#F2F4F6] hover:bg-[#E7EBEF] text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap smooth-tap"
+              >
+                <span className="w-2 h-2 rounded-full bg-[var(--kn-status-success)] shrink-0" />
+                <span>
+                  {timedShareActive && timedStatus
+                    ? `共有中 · ${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}`
+                    : `周辺に友だち0人`}
+                </span>
+              </button>
+              {cInfo && (
                 <button
                   type="button"
                   data-allow-chapter-swipe="true"
                   style={{ touchAction: 'pan-y' }}
-                  onClick={() => setTimedControlOpen(true)}
-                  className="min-h-[44px] min-w-[44px] px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap smooth-tap"
+                  onClick={() =>
+                    openGoogleMapsDirections({
+                      lat: cInfo.center[0],
+                      lng: cInfo.center[1],
+                      label: `${props.uni} ${activeKey}`,
+                      travelMode: externalTravelMode,
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-full bg-[#191F28] text-white text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
                 >
-                  <span>{timedShareActive ? '時間変更・停止' : '時間指定で共有'}</span>
+                  <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{activeKey}へ経路案内</span>
                 </button>
-                {cInfo && (
-                  <button
-                    type="button"
-                    data-allow-chapter-swipe="true"
-                    style={{ touchAction: 'pan-y' }}
-                    onClick={() =>
-                      openGoogleMapsDirections({
-                        lat: cInfo.center[0],
-                        lng: cInfo.center[1],
-                        label: `${props.uni} ${activeKey}`,
-                        travelMode: externalTravelMode,
-                      })
-                    }
-                    className="min-h-[44px] px-3 py-1 rounded-lg bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[11px] font-bold inline-flex items-center justify-center gap-1 min-w-0 max-w-full smooth-tap"
-                  >
-                    <AppIcon name="externalLink" className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{activeKey}へ経路案内</span>
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
         ) : cInfo ? (
-          <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex flex-wrap items-center justify-center gap-2 min-w-0">
-            <button
-              type="button"
+          <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-[410] flex justify-center">
+            <div
               data-allow-chapter-swipe="true"
               style={{ touchAction: 'pan-y' }}
-              onClick={() => setTimedControlOpen(true)}
-              className="min-h-[44px] min-w-[44px] pointer-events-auto px-3 py-2 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 max-w-full smooth-tap"
+              className="pointer-events-auto p-1.5 rounded-full bg-white shadow-[0_6px_22px_rgba(25,31,40,0.14)] border border-black/[0.05] inline-flex items-center gap-1.5 max-w-full min-w-0"
             >
-              <span className="w-2 h-2 rounded-full bg-[var(--kn-status-success)] shrink-0" />
-              <span className="truncate">
-                近くの友だち {visiblePins.length}人
-                {timedShareActive && timedStatus
-                  ? ` · ${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}`
-                  : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              data-allow-chapter-swipe="true"
-              style={{ touchAction: 'pan-y' }}
-              onClick={() =>
-                openGoogleMapsDirections({
-                  lat: cInfo.center[0],
-                  lng: cInfo.center[1],
-                  label: `${props.uni} ${activeKey}`,
-                  travelMode: externalTravelMode,
-                })
-              }
-              className="min-h-[44px] pointer-events-auto px-3.5 py-2 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] text-[12px] font-bold shadow-[var(--kn-shadow-xs)] inline-flex items-center gap-1.5 min-w-0 max-w-full smooth-tap"
-            >
-              <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{activeKey}へ経路案内</span>
-            </button>
+              <button
+                type="button"
+                data-allow-chapter-swipe="true"
+                style={{ touchAction: 'pan-y' }}
+                onClick={() => setTimedControlOpen(true)}
+                className="h-9 px-3.5 rounded-full bg-[#F2F4F6] hover:bg-[#E7EBEF] text-[#191F28] text-[12px] font-bold inline-flex items-center gap-1.5 max-w-full smooth-tap"
+              >
+                <span className="w-2 h-2 rounded-full bg-[var(--kn-status-success)] shrink-0" />
+                <span className="truncate">
+                  近くの友だち {visiblePins.length}人
+                  {timedShareActive && timedStatus
+                    ? ` · ${formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}`
+                    : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-allow-chapter-swipe="true"
+                style={{ touchAction: 'pan-y' }}
+                onClick={() =>
+                  openGoogleMapsDirections({
+                    lat: cInfo.center[0],
+                    lng: cInfo.center[1],
+                    label: `${props.uni} ${activeKey}`,
+                    travelMode: externalTravelMode,
+                  })
+                }
+                className="h-9 px-3.5 rounded-full bg-[#191F28] text-white text-[12px] font-bold inline-flex items-center gap-1 min-w-0 max-w-full smooth-tap"
+              >
+                <AppIcon name="externalLink" className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{activeKey}へ経路案内</span>
+              </button>
+            </div>
           </div>
         ) : null}
       </div>

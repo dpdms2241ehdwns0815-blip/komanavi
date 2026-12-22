@@ -193,7 +193,7 @@ export function TaskOverviewSheet({
                             onClose();
                             onJumpToCourse(course.id);
                           }}
-                          className="min-h-[36px] max-w-full px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold disabled:opacity-60 truncate transition-colors kn-press"
+                          className="max-w-full px-2.5 py-0.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-semibold disabled:opacity-60 truncate transition-colors kn-press"
                         >
                           {course?.name ?? task.courseName ?? '講義'} ›
                         </button>

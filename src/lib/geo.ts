@@ -18,6 +18,61 @@ export function distanceMetersBetween(a: [number, number], b: [number, number]):
 }
 
 /**
+ * Great-circle (Haversine) distance in meters — accurate both on campus (10m) and inter-city (500km+).
+ */
+export function haversineMetersBetween(a: [number, number], b: [number, number]): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6_371_000;
+  const dLat = toRad(b[0] - a[0]);
+  const dLng = toRad(b[1] - a[1]);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * sinLng * sinLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
+
+/**
+ * Computes distance (m) and estimated walking time (min, 80m/min) strictly from the user's real position.
+ * Returns nulls when user location is unavailable so campus-center fallback distances are never shown as user distance.
+ */
+export function computeUserSpotDistanceMeta(
+  userPosition: [number, number] | null | undefined,
+  targetLat: number,
+  targetLng: number
+): { distanceMeters: number | null; walkingMinutes: number | null } {
+  if (
+    !userPosition ||
+    !Number.isFinite(userPosition[0]) ||
+    !Number.isFinite(userPosition[1]) ||
+    !Number.isFinite(targetLat) ||
+    !Number.isFinite(targetLng)
+  ) {
+    return { distanceMeters: null, walkingMinutes: null };
+  }
+  const distanceMeters = Math.round(haversineMetersBetween(userPosition, [targetLat, targetLng]));
+  const walkingMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
+  return { distanceMeters, walkingMinutes };
+}
+
+/**
+ * Formats walking minutes cleanly for map labels (`徒歩4分`, `徒歩1時間15分`),
+ * omitting impractical walking estimates beyond 3 hours (~14.4km).
+ */
+export function formatWalkingTimeLabel(walkingMinutes: number | null | undefined): string {
+  if (typeof walkingMinutes !== 'number' || !Number.isFinite(walkingMinutes) || walkingMinutes <= 0) {
+    return '';
+  }
+  const mins = Math.max(1, Math.round(walkingMinutes));
+  if (mins >= 180) return '';
+  if (mins < 60) return `徒歩${mins}分`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `徒歩${hours}時間${rem}分` : `徒歩${hours}時間`;
+}
+
+/**
  * Clamps a coordinate to stay within `maxRadiusMeters` of `center`.
  * Returns the original point when already inside, or the nearest point on the circle perimeter.
  */

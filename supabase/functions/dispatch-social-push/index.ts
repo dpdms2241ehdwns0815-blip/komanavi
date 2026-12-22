@@ -478,7 +478,7 @@ async function resolveVerifiedRecipients(params: {
     ok: true,
     recipients: [targetUserId],
     title: senderName,
-    body: 'トークリクエストが承認されました · メッセージを送れます',
+    body: 'トークリクエストを承認しました',
     data: {
       type: 'koma_match',
       targetTab: '4',

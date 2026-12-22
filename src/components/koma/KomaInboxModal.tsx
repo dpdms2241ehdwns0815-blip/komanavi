@@ -367,7 +367,7 @@ export function KomaInboxModal({
                     borderless
                     icon={term ? 'search' : 'mail'}
                     title={term ? '一致するリクエストはありません' : '新しいリクエストはありません'}
-                    description={term ? '別のキーワードで検索してください' : '新しいトークリクエストが届くとここに表示されます'}
+                    description={term ? '別のキーワードで検索' : undefined}
                     className="py-14"
                   />
                 </div>
@@ -475,17 +475,17 @@ export function KomaInboxModal({
                     title={term ? '一致するトークはありません' : 'まだトークはありません'}
                     description={
                       term
-                        ? '別のキーワードで検索してください'
+                        ? '別のキーワードで検索'
                         : incomingRequests.length > 0
-                          ? '届いているトークリクエストを承認するとトークを始められます'
-                          : '気になる相手の投稿やグループからトークを始めてみましょう'
+                          ? `未確認のリクエストが${incomingRequests.length}件あります`
+                          : undefined
                     }
                     action={
                       incomingRequests.length > 0 ? (
                         <button
                           type="button"
                           onClick={() => switchInboxTab('requests')}
-                          className="min-h-[40px] px-5 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold whitespace-nowrap kn-press smooth-tap"
+                          className="px-4 py-2 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap kn-press smooth-tap"
                         >
                           受信リクエストを確認
                         </button>

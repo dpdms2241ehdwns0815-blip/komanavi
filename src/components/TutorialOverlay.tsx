@@ -286,7 +286,7 @@ export function TutorialLiveCoachHud({
   onRecoverStepContext,
   onSkip,
 }: TutorialLiveCoachHudProps) {
-  useOverlayLock(true, onSkip, { blockSwipe: false });
+  useOverlayLock(true, onSkip, { blockSwipe: false, tag: 'tutorial-hud' });
   const effectiveSteps = useMemo(
     () => steps ?? getInteractiveTutorialSteps(isGuest),
     [steps, isGuest]
@@ -295,6 +295,9 @@ export function TutorialLiveCoachHud({
   const mascot = DOODLE_LIST[mascotIdx] ?? DOODLE_LIST[0];
 
   const [position, setPosition] = useState({ stepIdx, subIdx: 0 });
+  if (position.stepIdx !== stepIdx) {
+    setPosition({ stepIdx, subIdx: 0 });
+  }
   const displayedSubIdx = position.stepIdx === stepIdx ? position.subIdx : 0;
   const [dialogueBeatIdx, setDialogueBeatIdx] = useState(0);
   const [explainBeatIdx, setExplainBeatIdx] = useState(0);
@@ -402,6 +405,7 @@ export function TutorialLiveCoachHud({
       setPlacementReady(false);
       setIsEmptyTimetableSlot(false);
       tappedGuardRef.current = false;
+      autoRecoveredKeyRef.current = null;
       window.dispatchEvent(
         new CustomEvent('komanavi-tutorial-subaction', {
           detail: { stepId: step.id, targetId: activeTargetId, subIdx: displayedSubIdx },

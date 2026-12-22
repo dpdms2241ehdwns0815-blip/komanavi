@@ -56,14 +56,14 @@ export function CampusGroupJoinRequestModal({
                               <button
                                 type="button"
                                 onClick={() => onRejectJoinRequest(req.id)}
-                                className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors kn-press smooth-tap"
+                                className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] whitespace-nowrap transition-colors kn-press smooth-tap"
                               >
                                 却下
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onApproveJoinRequest(req.id)}
-                                className="min-h-[36px] px-3.5 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap"
+                                className="px-3 py-1.5 kn-control bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap"
                               >
                                 承認
                               </button>

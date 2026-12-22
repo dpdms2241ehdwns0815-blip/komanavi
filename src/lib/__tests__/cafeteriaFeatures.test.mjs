@@ -89,6 +89,11 @@ test('west2 and comenu HTML parsers extract multi-hall menus, calories, and alle
        parseWest2DetailHtml,
        parseCoMenuHtml,
        parseCoMenuDetailHtml,
+       parseKyushuCafeteriaHtml,
+       parseAogakuCafeteriaHtml,
+       parseTusCafeteriaHtml,
+       parseKandaiCafeteriaHtml,
+       parseVsignShopsHtml,
        buildPersonalCafeteriaPushDraft,
      };`,
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
@@ -120,6 +125,11 @@ test('west2 and comenu HTML parsers extract multi-hall menus, calories, and alle
     parseWest2DetailHtml,
     parseCoMenuHtml,
     parseCoMenuDetailHtml,
+    parseKyushuCafeteriaHtml,
+    parseAogakuCafeteriaHtml,
+    parseTusCafeteriaHtml,
+    parseKandaiCafeteriaHtml,
+    parseVsignShopsHtml,
     buildPersonalCafeteriaPushDraft,
   } = exportsObj;
 
@@ -197,6 +207,48 @@ test('west2 and comenu HTML parsers extract multi-hall menus, calories, and alle
   assert.ok(pushDraft.body.includes('唐揚げ明太マヨ丼'));
   assert.ok(pushDraft.body.includes('ユニオンカフェテリア(BKC)'));
   assert.ok(pushDraft.sourceRef.startsWith('conv_caf_fav_2026-12-16_ritsumei_'));
+
+  // Kyushu monthly + weekly parser
+  const kyushuHalls = parseKyushuCafeteriaHtml(
+    `<section class="menu-month__campus"><h2>伊都キャンパスイーストゾーン</h2><section class="menu-month__shop"><h3 id="big_sky">ビッグスカイ</h3><input type="radio" value="3" checked><table><tr><td data-week="3">鶏肉の甘酢炒め</td></tr></table></section></section>`,
+    `<article class="weekly-menu__day">12/22 Tue.<img alt="昼食"><ul class="menu-plan__menu-list"><li>豚肉の中華炒め</li><li>味噌汁</li></ul></article>`
+  );
+  assert.equal(kyushuHalls.length, 1);
+  assert.equal(kyushuHalls[0].campus, '伊都イースト');
+  assert.ok(kyushuHalls[0].items.some((i) => i.name === '鶏肉の甘酢炒め'));
+
+  // Aogaku parser
+  const aogakuHalls = parseAogakuCafeteriaHtml(
+    `<h2 class="dlb_subtitle2_03">7号館食堂(チカナナ)</h2><table><tr><td>Location</td><td>青山キャンパス 7号館地下</td></tr><tr><td>Open</td><td>平日 11:00～14:00</td></tr></table>おすすめメニュー メニュー名：チカナナカレー 価格：370円`
+  );
+  assert.equal(aogakuHalls.length, 1);
+  assert.equal(aogakuHalls[0].campus, '青山');
+  assert.equal(aogakuHalls[0].items[0].name, 'チカナナカレー');
+  assert.equal(aogakuHalls[0].items[0].price, '¥370');
+
+  // TUS parser
+  const tusHalls = parseTusCafeteriaHtml(
+    `<h2>神楽坂キャンパス</h2><table><tr><th>8号館店</th><td>1階</td><td>平日 11:00～15:00</td></tr></table><table><thead><th></th><th>8号館店</th></thead><tbody><tr><th>1位</th><td>チキン南蛮</td></tr></tbody></table>`
+  );
+  assert.equal(tusHalls.length, 1);
+  assert.equal(tusHalls[0].campus, '神楽坂');
+  assert.equal(tusHalls[0].items[0].name, 'チキン南蛮');
+
+  // Kandai parser
+  const kandaiHalls = parseKandaiCafeteriaHtml(
+    `<h4 class="h4_fourthTitle">ダイニングホール・ディノア（凜風館内2F）</h4><p class="textS">関大マグマ丼</p>`
+  );
+  assert.equal(kandaiHalls.length, 1);
+  assert.equal(kandaiHalls[0].items[0].name, '関大マグマ丼');
+
+  // Vsign parser (excludes bookstore/non-food shops)
+  const vsignHalls = parseVsignShopsHtml(
+    `<h3 class="bg-title-gray">マスカットカフェテリア</h3><a href="/okadai/maruco/shops/90"><span class="text">２階</span><div class="shop-day-times">10:00〜22:00</div></a><h3 class="bg-title-gray">ブックストア</h3><a href="/okadai/maruco/shops/92"><span class="text">ブックストア</span><div class="shop-day-times">09:00〜20:00</div></a>`,
+    'okayama',
+    'https://vsign.jp/okadai/maruco/shops'
+  );
+  assert.equal(vsignHalls.length, 1);
+  assert.equal(vsignHalls[0].hours, '10:00〜22:00');
 });
 
 test('migration, UI components, and MyPage push subpage contracts are cleanly wired', () => {
@@ -303,4 +355,67 @@ test('cafeteria campus mapping matches registered user campus and sets default c
   assert.equal(singleCampus.matchedCampus, '衣笠');
   assert.equal(singleCampus.defaultCampusFilter, 'ALL');
   assert.equal(singleCampus.defaultHallId, 'kinugasa_1');
+});
+
+test('all 56 universities have verified cafeteria sources (zero generic gakushoku.coop fallback) and synced Edge targets', async () => {
+  const sourcesSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/data/campusConvenienceSources.ts'),
+    'utf8'
+  );
+  const edgeSrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/sync-campus-convenience/index.ts'),
+    'utf8'
+  );
+  const securitySrc = fs.readFileSync(
+    path.join(repoRoot, 'supabase/functions/_shared/security.ts'),
+    'utf8'
+  );
+  const { UNIVERSITIES } = await import('../../data/universities.ts');
+
+  const overridesStart = sourcesSrc.indexOf('const VERIFIED_CONVENIENCE_OVERRIDES');
+  const overridesEnd = sourcesSrc.indexOf('function deriveRootUrlFromFeed');
+  const overridesBlock = sourcesSrc.slice(overridesStart, overridesEnd);
+  for (const uni of UNIVERSITIES) {
+    const keyRe = new RegExp(`\\b${uni.id}:\\s*\\{[\\s\\S]*?cafeteriaUrl:\\s*'([^']+)'`);
+    const m = overridesBlock.match(keyRe);
+    assert.ok(m && m[1], `Missing explicit cafeteriaUrl in VERIFIED_CONVENIENCE_OVERRIDES for ${uni.id}`);
+    assert.notEqual(
+      m[1],
+      'https://gakushoku.coop/',
+      `${uni.id} must use a real university-specific cafeteria URL instead of generic gakushoku.coop`
+    );
+  }
+
+  // Expanded west2 (kwangaku + kindai) and tokai_signage (nagoya + meijo + chukyo)
+  assert.ok(sourcesSrc.includes("cafeteriaUrl: 'https://west2-univ.jp/sp/kg.php'"));
+  assert.ok(sourcesSrc.includes("cafeteriaUrl: 'https://west2-univ.jp/sp/kinki-univ.php'"));
+  assert.ok(sourcesSrc.includes("cafeteriaUrl: 'https://signage.univcoop-tokai.net/smt_menu_ants2/index.php?uv=15'"));
+  assert.ok(sourcesSrc.includes("cafeteriaUrl: 'https://signage.univcoop-tokai.net/smt_menu_ants2/index.php?uv=21'"));
+  assert.ok(sourcesSrc.includes("cafeteriaUrl: 'https://signage.univcoop-tokai.net/smt_menu_ants2/index.php?uv=17'"));
+
+  // Every DEFAULT_TARGETS entry in sync-campus-convenience must define a cafeteria block
+  const targetSection = edgeSrc.slice(
+    edgeSrc.indexOf('const DEFAULT_TARGETS:'),
+    edgeSrc.indexOf('const UA =')
+  );
+  const uniIds = [...targetSection.matchAll(/universityId:\s*'([a-z0-9_]+)'/g)].map((m) => m[1]);
+  assert.ok(uniIds.length >= 55, `Expected >=55 targets, got ${uniIds.length}`);
+  const cafMatches = [...targetSection.matchAll(/cafeteria:\s*\{/g)];
+  assert.equal(
+    cafMatches.length,
+    uniIds.length,
+    `Every university target must configure cafeteria (${cafMatches.length}/${uniIds.length})`
+  );
+
+  // Edge SSRF allowlist covers newly added official co-op/dining service domains
+  for (const domain of [
+    'okadai.coop',
+    'kgucoop.or.jp',
+    'univcoop-tokai.net',
+    'aogaku-kobaikai.com',
+    'cit-s.com',
+    'g-shinshinkai.co.jp',
+  ]) {
+    assert.ok(securitySrc.includes(`'${domain}'`), `security.ts missing allowlist domain ${domain}`);
+  }
 });

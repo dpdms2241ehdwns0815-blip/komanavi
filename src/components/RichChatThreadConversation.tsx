@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { ChatFloatingDatePill } from '@/components/ChatFloatingDatePill';
 import { ChatUploadingPhotoBubble } from '@/components/chat/ChatUploadingPhotoBubble';
 import { RichChatComposer } from '@/components/chat/RichChatComposer';
 import { RichChatMessageList, type RichChatMessageListProps } from '@/components/RichChatMessageList';
 import { CHAT_ATTACHMENT_ACCEPT, CHAT_VISUAL_MEDIA_ACCEPT } from '@/lib/chatMediaService';
+import { evaluateChatScrollEvent } from '@/lib/chatScrollPin';
 import { buildMeetupText, MEETUP_PRESET_SPOTS } from '@/lib/meetupMessage';
 import type { RichChatThreadViewProps, UnifiedChatMessage } from '@/components/RichChatThreadView';
 
@@ -57,7 +58,6 @@ interface RichChatThreadConversationState {
   setPickedPin: React.Dispatch<React.SetStateAction<[number, number]>>;
   setPickedPinLabel: React.Dispatch<React.SetStateAction<string>>;
   setMapPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  inlineToast: string | null;
   photoInputRef: React.RefObject<HTMLInputElement | null>;
   tgPhotoInputRef: React.RefObject<HTMLInputElement | null>;
   tgNativeCamInputRef: React.RefObject<HTMLInputElement | null>;
@@ -115,7 +115,6 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
     setPickedPin,
     setPickedPinLabel,
     setMapPickerOpen,
-    inlineToast,
     photoInputRef,
     tgPhotoInputRef,
     tgNativeCamInputRef,
@@ -126,6 +125,9 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
     composerProps,
   } = state;
 
+  const prevScrollMetricsRef = useRef<{ threadId: string; top: number; height: number } | null>(null);
+  const isDraggingUpRef = useRef(false);
+
   return (
     <>
       {/* Message Thread — Transparent over Continuous Full-Bleed Background */}
@@ -133,22 +135,44 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
         <ChatFloatingDatePill label={floatingDateLabel} visible={floatingDateVisible} />
         <div
           ref={scrollContainerRef}
-          onTouchStart={(e) => {
+          onTouchStartCapture={(e) => {
             userTouchActiveRef.current = true;
+            isDraggingUpRef.current = false;
             touchStartYRef.current = e.touches[0]?.clientY ?? null;
             programmaticScrollBottomUntilRef.current = 0;
             lastUserScrollGestureAtRef.current = Date.now();
           }}
-          onTouchEnd={() => {
+          onTouchMoveCapture={(e) => {
+            lastUserScrollGestureAtRef.current = Date.now();
+            const curY = e.touches[0]?.clientY;
+            if (curY !== undefined) {
+              if (touchStartYRef.current === null) {
+                touchStartYRef.current = curY;
+              } else if (curY - touchStartYRef.current > 6) {
+                isDraggingUpRef.current = true;
+                entryPinToBottomRef.current = false;
+                userScrolledUpRef.current = true;
+                isNearBottomRef.current = false;
+                programmaticScrollBottomUntilRef.current = 0;
+              } else if (touchStartYRef.current - curY > 6) {
+                isDraggingUpRef.current = false;
+              }
+            }
+            handleChatTouchMove();
+          }}
+          onTouchEndCapture={() => {
             userTouchActiveRef.current = false;
+            isDraggingUpRef.current = false;
             touchStartYRef.current = null;
             lastUserScrollGestureAtRef.current = Date.now();
           }}
-          onTouchCancel={() => {
+          onTouchCancelCapture={() => {
             userTouchActiveRef.current = false;
+            isDraggingUpRef.current = false;
             touchStartYRef.current = null;
           }}
-          onPointerDown={() => {
+          onPointerDownCapture={() => {
+            programmaticScrollBottomUntilRef.current = 0;
             lastUserScrollGestureAtRef.current = Date.now();
           }}
           onWheel={(e) => {
@@ -157,6 +181,7 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
             if (e.deltaY < 0) {
               entryPinToBottomRef.current = false;
               userScrolledUpRef.current = true;
+              isNearBottomRef.current = false;
             }
           }}
           onLoadCapture={onLoadCapture}
@@ -169,37 +194,50 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
           }}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-            const nearBottom = distanceFromBottom <= 80;
-            const userInitiatedScroll =
-              (userTouchActiveRef.current || Date.now() - lastUserScrollGestureAtRef.current < 1500) &&
-              Date.now() >= programmaticScrollBottomUntilRef.current;
-            if (nearBottom) {
+            const prev =
+              prevScrollMetricsRef.current?.threadId === props.threadId
+                ? prevScrollMetricsRef.current
+                : null;
+            const result = evaluateChatScrollEvent({
+              scrollTop: el.scrollTop,
+              scrollHeight: el.scrollHeight,
+              clientHeight: el.clientHeight,
+              prevScrollTop: prev?.top ?? null,
+              prevScrollHeight: prev?.height ?? null,
+              isTouchActive: userTouchActiveRef.current,
+              isDraggingUp: isDraggingUpRef.current,
+              nowMs: Date.now(),
+              lastUserGestureAtMs: lastUserScrollGestureAtRef.current,
+              programmaticScrollUntilMs: programmaticScrollBottomUntilRef.current,
+              currentShowJumpToBottom: !isNearBottom,
+            });
+            prevScrollMetricsRef.current = {
+              threadId: props.threadId,
+              top: el.scrollTop,
+              height: el.scrollHeight,
+            };
+            if (result.clearProgrammaticGuard) {
               programmaticScrollBottomUntilRef.current = 0;
-              isNearBottomRef.current = true;
-              userScrolledUpRef.current = false;
-              if (!isNearBottom) setIsNearBottom(true);
-              if (scrolledNewCount !== 0) setScrolledNewCount(0);
-            } else if (userInitiatedScroll && distanceFromBottom > 120) {
+            }
+            if (result.pinnedToBottom === false) {
               isNearBottomRef.current = false;
               userScrolledUpRef.current = true;
               entryPinToBottomRef.current = false;
-              if (isNearBottom) setIsNearBottom(false);
+            } else if (result.pinnedToBottom === true) {
+              isNearBottomRef.current = true;
+              userScrolledUpRef.current = false;
+              if (result.resetUnreadCount && scrolledNewCount !== 0) {
+                setScrolledNewCount(0);
+              }
+            }
+            const nextNearBottom = !result.showJumpToBottom;
+            if (nextNearBottom !== isNearBottom) {
+              setIsNearBottom(nextNearBottom);
             }
             handleChatScroll();
           }}
-          onTouchMove={(e) => {
-            lastUserScrollGestureAtRef.current = Date.now();
-            const curY = e.touches[0]?.clientY;
-            if (touchStartYRef.current !== null && curY !== undefined && curY - touchStartYRef.current > 10) {
-              entryPinToBottomRef.current = false;
-              userScrolledUpRef.current = true;
-              programmaticScrollBottomUntilRef.current = 0;
-            }
-            handleChatTouchMove();
-          }}
           onClick={() => setContextMenuMsgId(null)}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain no-scrollbar px-3 py-2.5 sm:p-4 space-y-1.5"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain touch-pan-y no-scrollbar px-3 py-2.5 sm:p-4 space-y-1.5"
         >
         {hasMoreOlderMessages && (
           <div className="flex justify-center pb-1">
@@ -377,23 +415,14 @@ export function RichChatThreadConversation({ props, state, Composer, onLoadCaptu
         </div>
       )}
 
-      {inlineToast && !props.onToast && (
-        <div
-          role="status"
-          className="mx-3 mb-1.5 px-3.5 py-2 rounded-2xl bg-[var(--kn-text-primary)] text-[var(--kn-brand-ink)] text-[12px] font-semibold text-center shadow-[var(--kn-shadow-sm)] shrink-0"
-        >
-          {inlineToast}
-        </div>
-      )}
-
       <input ref={photoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} className="hidden" onChange={handlePickPhoto} />
       <input ref={tgPhotoInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handlePickTgPhotos(e)} />
       <input ref={tgNativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handlePickTgPhotos(e, true)} />
       <input ref={fileInputRef} type="file" accept={CHAT_ATTACHMENT_ACCEPT} className="hidden" onChange={handlePickFile} />
 
-      <footer className="shrink-0 border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] pt-1 pb-[calc(var(--sab)+0.375rem)]">
+      <footer className="px-4 pt-1.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shrink-0">
         {props.isReadOnlyChannel ? (
-          <div className="px-3 py-2 text-center text-[12px] font-semibold text-[var(--kn-text-secondary)]">
+          <div className="w-full py-2.5 text-center text-[12px] font-semibold text-[var(--kn-text-secondary)] bg-[var(--kn-surface)] kn-control shadow-[var(--kn-shadow-xs)]">
             {props.readOnlyNoticeText || '配信専用チャンネル'}
           </div>
         ) : (

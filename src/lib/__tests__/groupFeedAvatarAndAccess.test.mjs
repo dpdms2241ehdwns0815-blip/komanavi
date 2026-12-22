@@ -191,11 +191,13 @@ test('Group UI and Supabase migration enforce chat membership and peer avatars c
   assert.match(tileUi, /resolveCampusMemberAvatar\(m, myName, myDoodleIdx, myAvatarUrl, members\)/);
 
   const feedUi = readRepoFile('src/components/koma/CampusInstagramFeed.tsx') + '\n' + readRepoFile('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + readRepoFile('src/components/koma/useCampusFeedProfile.ts');
-  assert.match(feedUi, /setCommentDraft\(''\);\s*\r?\n\s*setReplyTargetComment\(null\);\s*\r?\n\s*\}, \[commentSheetPostId\]\);/);
+  assert.match(feedUi, /const clearCommentDraft = \(\) => \{\s*setCommentDraft\(''\);\s*setReplyTargetComment\(null\);/);
+  assert.match(feedUi, /const closeComments = \(\) => \{\s*setCommentSheetPostId\(null\);\s*clearCommentDraft\(\);/);
+  assert.match(feedUi, /setCommentDraft\(previous\?\.draft \?\? ''\);\s*setReplyTargetComment\(previous\?\.reply \?\? null\);/);
   assert.match(feedUi, /bio: authorBio\?\.trim\(\) \|\| matched\?\.specs\.bio \|\| ''/);
 
   const komaChapter = readRepoFile('src/components/KomaTomoChapter.tsx') + '\n' + readRepoFile('src/components/koma/KomaTomoCommunityView.tsx');
-  assert.match(komaChapter, /onOpenLinkedGroup=\{\(gid\) => \{\s*setKomaMainView\('groups'\);\s*setOpenLinkedGroupMode\('detail'\);/);
+  assert.match(komaChapter, /onOpenLinkedGroup=\{\(gid, sourcePostId\) => \{[\s\S]*?returnToFeedAfterGroupRef\.current = true;\s*setOpenLinkedGroupMode\('detail'\);\s*setOpenLinkedGroupId\(gid\);/);
 
   const migration = readRepoFile('supabase/migrations/20261217030000_fix_groups_feed_avatars_and_membership.sql');
   assert.match(migration, /campus_group_messages_select_member_only/);

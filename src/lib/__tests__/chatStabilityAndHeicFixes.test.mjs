@@ -114,9 +114,15 @@ test('Chat scroll, camera capture, and anti-flicker contracts hold across DM and
   assert.ok(messagesSrc.includes('onToast={props.onToast}'));
 
   // Keyboard resize scroll must NEVER hijack when user scrolled up
-  assert.ok(richChatSrc.includes('if (userScrolledUpRef.current || !isNearBottomRef.current) return;'));
+  assert.ok(
+    richChatSrc.includes('if (userScrolledUpRef.current || !isNearBottomRef.current) return;') ||
+      (threadWindowSrc.includes('shouldRepinChatToBottom') && threadWindowSrc.includes('userScrolledUp: userScrolledUpRef.current'))
+  );
   assert.ok(openChatViewStateSrc.includes('useCampusGroupOpenChatTimeline'));
-  assert.ok(openChatTimelineSrc.includes('if (openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;'));
+  assert.ok(
+    openChatTimelineSrc.includes('if (openChatUserScrolledUpRef.current || !isOpenChatNearBottomRef.current) return;') ||
+      (openChatTimelineSrc.includes('shouldRepinChatToBottom') && openChatTimelineSrc.includes('userScrolledUp: openChatUserScrolledUpRef.current'))
+  );
 
   // Smooth scroll-to-bottom guard + key-based virtualization
   assert.ok(richChatSrc.includes('programmaticScrollBottomUntilRef'));

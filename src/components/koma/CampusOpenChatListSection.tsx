@@ -10,6 +10,8 @@ type QuickFilter = 'all' | 'joined' | 'open';
 
 interface CampusOpenChatListSectionProps {
   joinedRooms: CampusGroupRoom[];
+  mutedGroupRoomIds?: string[];
+  unreadGroupIds?: Set<string> | readonly string[];
   catFilter: GroupFilter;
   normalizedQuery: string;
   quickFilter: QuickFilter;
@@ -23,6 +25,8 @@ interface CampusOpenChatListSectionProps {
 
 export function CampusOpenChatListSection({
   joinedRooms,
+  mutedGroupRoomIds = [],
+  unreadGroupIds,
   catFilter,
   normalizedQuery,
   quickFilter,
@@ -36,38 +40,51 @@ export function CampusOpenChatListSection({
   if (!(joinedRooms.length > 0 && catFilter === 'すべて' && !normalizedQuery && quickFilter === 'all')) return null;
 
   return (
-    <div className="mx-3.5 mt-3.5 px-3.5 sm:px-4 py-3 kn-section-card space-y-2.5 overflow-hidden">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">参加中のグループ</span>
-          <span className="font-num text-[12px] font-bold text-brand">{joinedRooms.length}</span>
+    <>
+      <section className="px-4 pt-3.5 pb-4 bg-[var(--kn-surface)] space-y-2.5 overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[13px] font-bold tracking-[-0.015em] text-[var(--kn-text-primary)]">参加中のグループ</span>
+            <span className="font-num tabular-nums text-[12px] font-bold text-[var(--kn-brand)]">
+              {joinedRooms.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void hapticLight();
+              setQuickFilter('joined');
+            }}
+            className="text-[12px] font-semibold text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors kn-press smooth-tap"
+          >
+            すべて見る ›
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            void hapticLight();
-            setQuickFilter('joined');
-          }}
-          className="text-[12px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 transition-colors smooth-tap"
+        <div
+          {...joinedDragHandlers}
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
         >
-          すべて見る
-        </button>
-      </div>
-      <div
-        {...joinedDragHandlers}
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar touch-manipulation select-none cursor-grab active:cursor-grabbing"
-      >
-        {joinedRooms.map((room) => (
-          <CampusOpenChatListItem
-            key={`joined-${room.id}`}
-            room={room}
-            myName={myName}
-            myDoodleIdx={myDoodleIdx}
-            myAvatarUrl={myAvatarUrl}
-            openRoomChat={openRoomChat}
-          />
-        ))}
-      </div>
-    </div>
+          {joinedRooms.map((room) => {
+            const hasUnread =
+              !mutedGroupRoomIds.includes(room.id) &&
+              (unreadGroupIds instanceof Set
+                ? unreadGroupIds.has(room.id)
+                : Array.isArray(unreadGroupIds) && unreadGroupIds.includes(room.id));
+            return (
+              <CampusOpenChatListItem
+                key={`joined-${room.id}`}
+                room={room}
+                hasUnread={hasUnread}
+                myName={myName}
+                myDoodleIdx={myDoodleIdx}
+                myAvatarUrl={myAvatarUrl}
+                openRoomChat={openRoomChat}
+              />
+            );
+          })}
+        </div>
+      </section>
+      <div className="kn-section-band" aria-hidden="true" />
+    </>
   );
 }

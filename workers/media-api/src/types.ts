@@ -11,6 +11,7 @@ export interface R2ObjectLike {
 
 export interface R2BucketLike {
   get(key: string): Promise<R2ObjectLike | null>;
+  head?(key: string): Promise<{ size?: number; etag?: string } | null>;
   put?(
     key: string,
     value: ArrayBuffer | Uint8Array | ReadableStream,

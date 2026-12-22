@@ -22,14 +22,14 @@ test('OCR always routes through the built-in server Edge Function and requires e
   const fakeSupabase = 'data:text/javascript,export const isSupabaseConfigured=true; export let calls=0; export const supabase={functions:{async invoke(){calls++;return {data:{ok:false,error:"Quota exhausted"},error:null};}}};';
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier === '@/data/constants') return nextResolve(new URL('../../data/constants.ts', import.meta.url).href, context);
-      if (specifier === '@/data/universities') return nextResolve(new URL('../../data/universities.ts', import.meta.url).href, context);
       if (specifier === '@/lib/supabase') return nextResolve(fakeSupabase, context);
-      if (specifier === '@/lib/requestTimeout') return nextResolve(new URL('../requestTimeout.ts', import.meta.url).href, context);
-      if (specifier === './guestSession' || specifier === '@/lib/guestSession') {
+      if (specifier.startsWith('@/')) {
+        return nextResolve(new URL('../../' + specifier.slice(2) + '.ts', import.meta.url).href, context);
+      }
+      if (specifier === './guestSession') {
         return nextResolve(new URL('../guestSession.ts', import.meta.url).href, context);
       }
-      if (specifier === './localJsonCache' || specifier === '@/lib/localJsonCache') {
+      if (specifier === './localJsonCache') {
         return nextResolve(new URL('../localJsonCache.ts', import.meta.url).href, context);
       }
       return nextResolve(specifier, context);

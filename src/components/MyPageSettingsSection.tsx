@@ -54,7 +54,7 @@ export function MyPageSettingsSection({
                 <button
                   type="button"
                   onClick={() => timed.setTimedControlOpen(true)}
-                  className="min-h-[44px] min-w-[44px] px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
+                  className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
                 >
                   <span className="font-num">
                     {formatTimedLocationRemaining(timed.timedStatus.expiresAtMs, timed.timedTickNow)}
@@ -82,7 +82,7 @@ export function MyPageSettingsSection({
           <button
             type="button"
             onClick={onClearCache}
-            className="min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
+            className="px-3 py-1.5 rounded-xl bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-primary)] shrink-0 smooth-tap"
           >
             {cacheClearedNotice ? '削除済' : '削除'}
           </button>

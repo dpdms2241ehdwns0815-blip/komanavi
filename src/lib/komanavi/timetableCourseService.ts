@@ -104,10 +104,11 @@ export async function addRemoteTimetableCourse(
 export async function updateRemoteTimetableCourse(
   itemIdOrIds: string | string[],
   patch: Partial<TimetableCourse>
-): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  const targetIds = (Array.isArray(itemIdOrIds) ? itemIdOrIds : [itemIdOrIds]).filter(Boolean);
-  if (targetIds.length === 0) return;
+): Promise<boolean> {
+  const client = supabase;
+  if (!isSupabaseConfigured || !client) return false;
+  const targetIds = timetableItemIds(itemIdOrIds);
+  if (targetIds.length === 0) return false;
 
   const dbPatch: Record<string, unknown> = {};
   if (patch.name !== undefined) dbPatch.custom_title = patch.name;
@@ -122,32 +123,98 @@ export async function updateRemoteTimetableCourse(
   if (patch.passFail !== undefined) dbPatch.pass_fail = Boolean(patch.passFail);
   if (patch.absences !== undefined) dbPatch.absences = patch.absences;
   if (patch.status !== undefined) dbPatch.course_status = patch.status;
-  if (Object.keys(dbPatch).length === 0) return;
-  const { error } = await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
-  if (
-    error &&
-    ('actual_grade' in dbPatch ||
-      'course_status' in dbPatch ||
-      'category' in dbPatch ||
-      'pass_fail' in dbPatch ||
-      'color_locked' in dbPatch)
-  ) {
-    delete dbPatch.actual_grade;
-    delete dbPatch.course_status;
-    delete dbPatch.category;
-    delete dbPatch.pass_fail;
-    delete dbPatch.color_locked;
-    if (Object.keys(dbPatch).length > 0) {
-      await supabase.from('timetable_items').update(dbPatch).in('id', targetIds);
+  if (Object.keys(dbPatch).length === 0) return false;
+  const update = (payload: Record<string, unknown>) => withRequestTimeout(10_000, (signal) =>
+    client.from('timetable_items').update(payload).in('id', targetIds).select('id').abortSignal(signal)
+  );
+  try {
+    const result = await update(dbPatch);
+    if (!result.error) return confirmsTimetableItems(targetIds, result.data);
+    if (!isMissingColumnPostgrestError(result.error)) return false;
+
+    // Carry on with historical schemas only when omitted fields have their legacy defaults.
+    const legacyDefaults: Record<string, unknown> = {
+      actual_grade: null, course_status: 'normal', category: '専門選択', pass_fail: false, color_locked: false,
+    };
+    const legacyPatch = { ...dbPatch };
+    for (const key of Object.keys(legacyDefaults)) {
+      if (!(key in legacyPatch)) continue;
+      if (legacyPatch[key] !== legacyDefaults[key]) return false;
+      delete legacyPatch[key];
     }
+    const columns = Object.keys(legacyPatch).length;
+    if (columns === 0 || columns === Object.keys(dbPatch).length) return false;
+    const retry = await update(legacyPatch);
+    return !retry.error && confirmsTimetableItems(targetIds, retry.data);
+  } catch {
+    return false;
   }
 }
 
-export async function deleteRemoteTimetableCourse(itemIdOrIds: string | string[]): Promise<void> {
-  if (!isSupabaseConfigured || !supabase) return;
-  const targetIds = (Array.isArray(itemIdOrIds) ? itemIdOrIds : [itemIdOrIds]).filter(Boolean);
-  if (targetIds.length === 0) return;
-  await supabase.from('timetable_items').delete().in('id', targetIds);
+function timetableItemIds(ids: string | string[]): string[] {
+  return [...new Set((Array.isArray(ids) ? ids : [ids]).filter(Boolean))];
+}
+
+function confirmsTimetableItems(ids: string[], rows: { id: string }[] | null): boolean {
+  const affected = new Set(rows?.map((row) => row.id));
+  return ids.every((id) => affected.has(id));
+}
+
+export interface TimetableSlotFallback {
+  planId: string;
+  day: number;
+  periods: number[];
+}
+
+export async function deleteRemoteTimetableCourseSlots(
+  slot: TimetableSlotFallback
+): Promise<boolean> {
+  const client = supabase;
+  if (!isSupabaseConfigured || !client || !slot.planId) return false;
+  const periods = [...new Set(slot.periods.filter((p) => Number.isInteger(p) && p >= 1 && p <= 14))];
+  if (periods.length === 0) return true;
+  const day = Number.isInteger(slot.day) ? Math.max(0, Math.min(5, slot.day)) : -1;
+  if (day < 0) return false;
+  try {
+    const { error } = await withRequestTimeout(10_000, (signal) =>
+      client
+        .from('timetable_items')
+        .delete()
+        .eq('plan_id', slot.planId)
+        .eq('day_of_week', day)
+        .in('period', periods)
+        .abortSignal(signal)
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteRemoteTimetableCourse(
+  itemIdOrIds: string | string[],
+  slotFallback?: TimetableSlotFallback
+): Promise<boolean> {
+  const client = supabase;
+  if (!isSupabaseConfigured || !client) return false;
+  const targetIds = timetableItemIds(itemIdOrIds);
+  if (targetIds.length === 0) {
+    return slotFallback ? deleteRemoteTimetableCourseSlots(slotFallback) : false;
+  }
+  try {
+    const { data, error } = await withRequestTimeout(10_000, (signal) =>
+      client.from('timetable_items').delete().in('id', targetIds).select('id').abortSignal(signal)
+    );
+    if (error) return false;
+    if (confirmsTimetableItems(targetIds, data)) return true;
+    // Some or all UUIDs may be stale after a slot swap or atomic plan replace; fall back to deleting by slot coords.
+    if (slotFallback && slotFallback.planId && slotFallback.periods.length > 0) {
+      return deleteRemoteTimetableCourseSlots(slotFallback);
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export async function replaceRemoteTimetablePlanAtomic(params: {
@@ -156,6 +223,7 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
   userId?: string;
   uni?: UniversityName;
   planCode?: PlanCode;
+  requireAtomic?: boolean;
 }): Promise<{ ok: true; idBySlot: Map<string, string>; resolvedPlanId: string } | { ok: false; error: string }> {
   const { nextCourses, userId, uni, planCode } = params;
   const client = supabase;
@@ -174,7 +242,10 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
     const periods = getCourseCoveredPeriods(course).filter((p) => p >= 1 && p <= 14);
     for (const p of periods) {
       const slotKey = `${course.day}-${p}`;
-      if (seenRemoteSlots.has(slotKey)) continue;
+      if (seenRemoteSlots.has(slotKey)) {
+        if (params.requireAtomic) return { ok: false, error: errorMessage };
+        continue;
+      }
       seenRemoteSlots.add(slotKey);
       sanitizedCourses.push(sanitizeRemoteCoursePayload({ ...course, period: p }));
     }
@@ -205,12 +276,18 @@ export async function replaceRemoteTimetablePlanAtomic(params: {
 
     if (!error) {
       const rows = (data ?? []) as { id: string; day_of_week: number; period: number }[];
+      const idBySlot = new Map(rows.map((row) => [`${row.day_of_week}-${row.period}`, row.id]));
+      if (params.requireAtomic && [...seenRemoteSlots].some((slot) => !idBySlot.get(slot))) {
+        return { ok: false, error: errorMessage };
+      }
       return {
         ok: true,
         resolvedPlanId: activePlanId,
-        idBySlot: new Map(rows.map((row) => [`${row.day_of_week}-${row.period}`, row.id])),
+        idBySlot,
       };
     }
+
+    if (params.requireAtomic) return { ok: false, error: errorMessage };
 
     // Fallback when RPC fails despite valid authenticated ownership (e.g., RPC not deployed or PostgREST quirk)
     const { error: delErr } = await client.from('timetable_items').delete().eq('plan_id', activePlanId);

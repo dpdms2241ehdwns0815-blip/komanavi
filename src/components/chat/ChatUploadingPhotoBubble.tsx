@@ -187,6 +187,7 @@ interface ChatSentPhotoThumbProps {
   expired?: boolean;
   maxW?: number;
   maxH?: number;
+  onErrorRetry?: () => void;
 }
 
 const decodedPhotoUrlSet = new Set<string>();
@@ -214,11 +215,13 @@ export function ChatSentPhotoThumb({
   expired = false,
   maxW = 280,
   maxH = 320,
+  onErrorRetry,
 }: ChatSentPhotoThumbProps) {
   const cachedHttp = useCachedImageSrc(src && /^https?:\/\//i.test(src) ? src : null);
   const displaySrc = src && /^https?:\/\//i.test(src) ? (cachedHttp.src || src) : src;
   const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
   const [measuredNatural, setMeasuredNatural] = useState<{ w: number; h: number } | null>(null);
+  const retriedBlobRef = React.useRef<string | null>(null);
   const imgElRef = React.useRef<HTMLImageElement | null>(null);
   const effWidth = mediaWidth && mediaWidth > 0 ? mediaWidth : measuredNatural?.w;
   const effHeight = mediaHeight && mediaHeight > 0 ? mediaHeight : measuredNatural?.h;
@@ -291,13 +294,24 @@ export function ChatSentPhotoThumb({
           }
           setDecodedSrc(displaySrc);
         }}
-        onError={() => cachedHttp.onImageError()}
+        onError={() => {
+          cachedHttp.onImageError();
+          if (displaySrc.startsWith('blob:') && onErrorRetry && retriedBlobRef.current !== displaySrc) {
+            retriedBlobRef.current = displaySrc;
+            onErrorRetry();
+          }
+        }}
         className={
           hasKnownDims
             ? `block w-full h-full object-contain ${isImageReady ? 'opacity-100' : 'opacity-0'}`
             : `block w-auto max-w-full max-h-[320px] h-auto object-contain ${isImageReady ? 'opacity-100' : 'opacity-0'}`
         }
       />
+      {!isImageReady && !failed && !expired && downloadProgress > 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <ChatPhotoProgressBadge progress={downloadProgress} />
+        </div>
+      )}
     </div>
   );
 }

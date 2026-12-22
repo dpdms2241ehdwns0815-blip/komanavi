@@ -412,7 +412,10 @@ export function AppIcon({
     case 'share':
       return (
         <svg {...common}>
-          <path d="M7 17L17 7M10 7h7v7" />
+          <circle cx="17.5" cy="5.5" r="2.75" />
+          <circle cx="6" cy="12" r="2.75" />
+          <circle cx="17.5" cy="18.5" r="2.75" />
+          <path d="M8.4 10.65L15.1 6.85M8.4 13.35L15.1 17.15" />
         </svg>
       );
     case 'image':

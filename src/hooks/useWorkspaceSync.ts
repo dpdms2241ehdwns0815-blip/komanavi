@@ -404,26 +404,37 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
     scope: string | null;
   } | null>(null);
   const persistTimerRef = useRef<number | null>(null);
+  const persistIdleRef = useRef<number | null>(null);
+
+  const clearPersistTimers = useCallback(() => {
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    if (persistIdleRef.current !== null) {
+      const cancelIdle = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+      if (typeof cancelIdle === 'function') {
+        cancelIdle(persistIdleRef.current);
+      } else {
+        window.clearTimeout(persistIdleRef.current);
+      }
+      persistIdleRef.current = null;
+    }
+  }, []);
 
   const cancelPendingPersistedState = useCallback(() => {
     syncGuardRef.current.invalidate();
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
+    clearPersistTimers();
     pendingPersistedRef.current = null;
-  }, []);
+  }, [clearPersistTimers]);
 
   const flushPendingPersistedState = useCallback(() => {
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
+    clearPersistTimers();
     const pending = pendingPersistedRef.current;
     if (!pending) return;
     pendingPersistedRef.current = null;
     savePersistedState(pending.snapshot, pending.scope);
-  }, []);
+  }, [clearPersistTimers]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -524,19 +535,31 @@ export function useWorkspaceSync(params: UseWorkspaceSyncParams) {
         tutorialSeen,
       },
     };
-    if (persistTimerRef.current !== null) {
-      window.clearTimeout(persistTimerRef.current);
-    }
+    clearPersistTimers();
     persistTimerRef.current = window.setTimeout(() => {
-      flushPendingPersistedState();
+      persistTimerRef.current = null;
+      const reqIdle = (
+        window as unknown as {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+        }
+      ).requestIdleCallback;
+      if (typeof reqIdle === 'function') {
+        persistIdleRef.current = reqIdle(
+          () => {
+            persistIdleRef.current = null;
+            flushPendingPersistedState();
+          },
+          { timeout: 2500 }
+        );
+      } else {
+        flushPendingPersistedState();
+      }
     }, 1500);
     return () => {
-      if (persistTimerRef.current !== null) {
-        window.clearTimeout(persistTimerRef.current);
-        persistTimerRef.current = null;
-      }
+      clearPersistTimers();
     };
   }, [
+    clearPersistTimers,
     flushPendingPersistedState,
     hydrated,
     sessionUserId,

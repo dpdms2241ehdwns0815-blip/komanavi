@@ -222,7 +222,6 @@ export function useKomaTomoChapterCommunityState(
     prefRegion,
     setPrefRegion,
     voiceIntro,
-    setVoiceIntro,
     voiceCapture,
     setVoiceCapture,
     voiceError,

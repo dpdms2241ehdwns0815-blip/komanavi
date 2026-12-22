@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.util.LruCache;
 import android.util.Size;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
@@ -22,12 +23,57 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 @CapacitorPlugin(name = "DeviceGallery")
 public class DeviceGalleryPlugin extends Plugin {
     private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final int THUMB_THREADS = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+    private static final ExecutorService THUMB_EXECUTOR = Executors.newFixedThreadPool(THUMB_THREADS);
+    private static final int THUMB_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+    private static final LruCache<String, String> THUMB_CACHE = new LruCache<String, String>(THUMB_CACHE_MAX_BYTES) {
+        @Override
+        protected int sizeOf(String key, String value) {
+            return value != null ? value.length() : 0;
+        }
+    };
+
+    private static final class MediaRowMeta {
+        final long mediaId;
+        final Uri contentUri;
+        final String fileName;
+        final String mimeType;
+        final long size;
+        final long modifiedMs;
+
+        MediaRowMeta(long mediaId, Uri contentUri, String fileName, String mimeType, long size, long modifiedMs) {
+            this.mediaId = mediaId;
+            this.contentUri = contentUri;
+            this.fileName = fileName;
+            this.mimeType = mimeType;
+            this.size = size;
+            this.modifiedMs = modifiedMs;
+        }
+    }
+
+    private boolean isPartialMediaAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false;
+        }
+        boolean fullImages =
+            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_IMAGES) ==
+            PackageManager.PERMISSION_GRANTED;
+        boolean partialSelected =
+            ContextCompat.checkSelfPermission(
+                getContext(),
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) == PackageManager.PERMISSION_GRANTED;
+        return !fullImages && partialSelected;
+    }
 
     private boolean hasMediaReadPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -53,14 +99,22 @@ public class DeviceGalleryPlugin extends Plugin {
             JSObject out = new JSObject();
             out.put("ok", false);
             out.put("permissionRequired", true);
+            out.put("partialAccess", false);
+            out.put("hasMore", false);
+            out.put("totalCount", 0);
+            out.put("nextOffset", 0);
             out.put("photos", new JSArray());
             call.resolve(out);
             return;
         }
 
-        final int limit = Math.max(1, Math.min(100, call.getInt("limit", 60)));
+        final int limit = Math.max(1, Math.min(120, call.getInt("limit", 36)));
+        final int offset = Math.max(0, call.getInt("offset", 0));
+        final boolean partialAccess = isPartialMediaAccess();
         IO_EXECUTOR.execute(() -> {
             JSArray items = new JSArray();
+            int totalCount = 0;
+            int nextOffset = offset;
             ContentResolver resolver = getContext().getContentResolver();
             String[] projection = new String[] {
                 MediaStore.Images.Media._ID,
@@ -69,7 +123,10 @@ public class DeviceGalleryPlugin extends Plugin {
                 MediaStore.Images.Media.SIZE,
                 MediaStore.Images.Media.DATE_MODIFIED,
             };
-            String sortOrder = MediaStore.Images.Media.DATE_MODIFIED + " DESC";
+            String sortOrder =
+                MediaStore.Images.Media.DATE_ADDED + " DESC, " +
+                MediaStore.Images.Media.DATE_MODIFIED + " DESC, " +
+                MediaStore.Images.Media._ID + " DESC";
             String selection = MediaStore.Images.Media.SIZE + " > 0";
             try (Cursor cursor = resolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -79,44 +136,92 @@ public class DeviceGalleryPlugin extends Plugin {
                 sortOrder
             )) {
                 if (cursor != null) {
-                    int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
-                    int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
-                    int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE);
-                    int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE);
-                    int dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED);
+                    totalCount = cursor.getCount();
+                    if (offset < totalCount) {
+                        int idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+                        int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME);
+                        int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE);
+                        int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE);
+                        int dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED);
 
-                    while (cursor.moveToNext() && items.length() < limit) {
-                        long mediaId = cursor.getLong(idCol);
-                        Uri contentUri = ContentUris.withAppendedId(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                            mediaId
-                        );
-                        String fileName = cursor.getString(nameCol);
-                        String mimeType = cursor.getString(mimeCol);
-                        long size = cursor.getLong(sizeCol);
-                        long modifiedMs = cursor.getLong(dateCol) * 1000L;
+                        boolean positioned = offset == 0 ? cursor.moveToFirst() : cursor.moveToPosition(offset);
+                        int cursorIndex = offset;
 
-                        String thumbDataUrl = encodeThumbnailDataUrl(resolver, mediaId, contentUri);
-                        if (thumbDataUrl == null) continue;
+                        while (positioned && items.length() < limit) {
+                            int remainingNeeded = limit - items.length();
+                            List<MediaRowMeta> batch = new ArrayList<>(remainingNeeded);
+                            while (positioned && batch.size() < remainingNeeded) {
+                                long mediaId = cursor.getLong(idCol);
+                                Uri contentUri = ContentUris.withAppendedId(
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                    mediaId
+                                );
+                                String fileName = cursor.getString(nameCol);
+                                String mimeType = cursor.getString(mimeCol);
+                                long size = cursor.getLong(sizeCol);
+                                long modifiedMs = cursor.getLong(dateCol) * 1000L;
+                                batch.add(new MediaRowMeta(mediaId, contentUri, fileName, mimeType, size, modifiedMs));
+                                cursorIndex += 1;
+                                positioned = cursor.moveToNext();
+                            }
 
-                        JSObject row = new JSObject();
-                        row.put("id", String.valueOf(mediaId));
-                        row.put("uri", contentUri.toString());
-                        row.put("fileName", fileName != null ? fileName : "photo_" + mediaId + ".jpg");
-                        row.put("mimeType", mimeType != null ? mimeType : "image/jpeg");
-                        row.put("size", size);
-                        row.put("modifiedMs", modifiedMs);
-                        row.put("previewUrl", thumbDataUrl);
-                        items.put(row);
+                            List<Future<String>> thumbFutures = new ArrayList<>(batch.size());
+                            for (MediaRowMeta meta : batch) {
+                                String cacheKey = meta.mediaId + ":" + meta.modifiedMs;
+                                String cached = THUMB_CACHE.get(cacheKey);
+                                if (cached != null) {
+                                    thumbFutures.add(null);
+                                } else {
+                                    thumbFutures.add(THUMB_EXECUTOR.submit(() -> {
+                                        String encoded = encodeThumbnailDataUrl(resolver, meta.mediaId, meta.contentUri);
+                                        if (encoded != null) {
+                                            THUMB_CACHE.put(cacheKey, encoded);
+                                        }
+                                        return encoded;
+                                    }));
+                                }
+                            }
+
+                            for (int i = 0; i < batch.size(); i += 1) {
+                                MediaRowMeta meta = batch.get(i);
+                                String cacheKey = meta.mediaId + ":" + meta.modifiedMs;
+                                String thumbDataUrl = THUMB_CACHE.get(cacheKey);
+                                Future<String> future = thumbFutures.get(i);
+                                if (future != null) {
+                                    try {
+                                        thumbDataUrl = future.get();
+                                    } catch (Exception ignored) {
+                                        thumbDataUrl = null;
+                                    }
+                                }
+                                if (thumbDataUrl == null) continue;
+
+                                JSObject row = new JSObject();
+                                row.put("id", String.valueOf(meta.mediaId));
+                                row.put("uri", meta.contentUri.toString());
+                                row.put("fileName", meta.fileName != null ? meta.fileName : "photo_" + meta.mediaId + ".jpg");
+                                row.put("mimeType", meta.mimeType != null ? meta.mimeType : "image/jpeg");
+                                row.put("size", meta.size);
+                                row.put("modifiedMs", meta.modifiedMs);
+                                row.put("previewUrl", thumbDataUrl);
+                                items.put(row);
+                            }
+                        }
+                        nextOffset = cursorIndex;
                     }
                 }
             } catch (Exception ignored) {
                 // Return partial list safely
             }
 
+            boolean hasMore = nextOffset < totalCount;
             JSObject res = new JSObject();
             res.put("ok", true);
             res.put("permissionRequired", false);
+            res.put("partialAccess", partialAccess);
+            res.put("hasMore", hasMore);
+            res.put("totalCount", totalCount);
+            res.put("nextOffset", nextOffset);
             res.put("photos", items);
             call.resolve(res);
         });
@@ -204,17 +309,10 @@ public class DeviceGalleryPlugin extends Plugin {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
-                    bmp = resolver.loadThumbnail(contentUri, new Size(240, 240), null);
+                    bmp = resolver.loadThumbnail(contentUri, new Size(512, 512), null);
                 } catch (Exception ignored) {
                     bmp = null;
                 }
-            } else {
-                bmp = MediaStore.Images.Thumbnails.getThumbnail(
-                    resolver,
-                    mediaId,
-                    MediaStore.Images.Thumbnails.MINI_KIND,
-                    null
-                );
             }
             if (bmp == null) {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -224,16 +322,24 @@ public class DeviceGalleryPlugin extends Plugin {
                 }
                 int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
                 int sample = 1;
-                while (maxDim / sample > 280) sample *= 2;
+                while (maxDim / sample > 512) sample *= 2;
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inSampleSize = Math.max(1, sample);
                 try (InputStream imgStream = resolver.openInputStream(contentUri)) {
                     if (imgStream != null) bmp = BitmapFactory.decodeStream(imgStream, null, opts);
                 }
             }
+            if (bmp == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                bmp = MediaStore.Images.Thumbnails.getThumbnail(
+                    resolver,
+                    mediaId,
+                    MediaStore.Images.Thumbnails.MINI_KIND,
+                    null
+                );
+            }
             if (bmp == null) return null;
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bmp.compress(Bitmap.CompressFormat.JPEG, 62, baos);
+            bmp.compress(Bitmap.CompressFormat.JPEG, 85, baos);
             String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
             return "data:image/jpeg;base64," + b64;
         } catch (Exception ignored) {

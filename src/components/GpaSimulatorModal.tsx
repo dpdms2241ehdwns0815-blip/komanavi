@@ -265,7 +265,7 @@ export function GpaSimulatorModal({
                         targetGpa: clampGpa(safeTargetGpa, nextMax),
                       });
                     }}
-                    className={`min-h-[44px] min-w-[44px] py-2 px-2 rounded-xl text-[12px] font-bold transition-colors kn-press ${
+                    className={`py-2 px-2 rounded-xl text-[12px] font-bold transition-colors kn-press ${
                       settings.gpaScale === sc
                         ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -333,7 +333,7 @@ export function GpaSimulatorModal({
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ capLimit: recommendedCap })}
-                  className="min-h-[36px] inline-flex items-center text-[12px] font-semibold text-[var(--kn-brand)] underline underline-offset-2 kn-press"
+                  className="text-[11px] font-semibold text-[var(--kn-brand)] underline underline-offset-2 kn-press"
                 >
                   標準上限（{recommendedCap}単位）に戻す
                 </button>
@@ -364,7 +364,7 @@ export function GpaSimulatorModal({
                       : `${activeSemesterLabel}を累計に反映（+${passedCredits}単位）`}
                   </button>
                   <p className="text-[11px] text-[var(--kn-text-muted)] leading-snug">
-                    学期切替時に自動で累計へ記録されます（時間割は消えません）{failedCredits > 0 ? ` · F評価 ${failedCredits}単位は取得除外` : ''}
+                    学期切替時に累計へ記録{failedCredits > 0 ? ` · F評価 ${failedCredits}単位は取得除外` : ''}
                   </p>
                 </div>
               )}

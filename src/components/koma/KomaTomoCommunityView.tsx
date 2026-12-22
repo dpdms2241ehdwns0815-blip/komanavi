@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { ModalPortalThemeProvider } from '@/components/ModalPortal';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
@@ -68,6 +68,110 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
     openProfileSettings, menuOriginTabRef, menuOrigin, setSearchTab, inboxOpen,
     props,
   } = values;
+  const returnToFeedAfterGroupRef = useRef(false);
+  const savedScrollByViewRef = useRef<{ groups: number; feed: number }>({ groups: 0, feed: 0 });
+  const activeViewRef = useRef<'groups' | 'feed'>(komaMainView);
+  const pendingRestoreViewRef = useRef<'groups' | 'feed' | null>(null);
+  const returnFeedAnchorRef = useRef<{
+    scrollTop: number;
+    postId: string | null;
+    relativeTop: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const el = komaScrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      if (pendingRestoreViewRef.current !== null) return;
+      savedScrollByViewRef.current[activeViewRef.current] = el.scrollTop;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [komaScrollRef]);
+
+  useLayoutEffect(() => {
+    const prevView = activeViewRef.current;
+    activeViewRef.current = komaMainView;
+    const el = komaScrollRef.current;
+    if (!el || prevView === komaMainView) {
+      pendingRestoreViewRef.current = null;
+      return;
+    }
+
+    const anchor = komaMainView === 'feed' ? returnFeedAnchorRef.current : null;
+    const fallbackScrollTop = anchor ? anchor.scrollTop : savedScrollByViewRef.current[komaMainView];
+    if (komaMainView === 'feed') {
+      returnFeedAnchorRef.current = null;
+    }
+
+    const applyTargetScroll = () => {
+      let target = fallbackScrollTop;
+      if (anchor?.postId && anchor.relativeTop !== null) {
+        const escapedId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(anchor.postId)
+            : anchor.postId.replace(/"/g, '\\"');
+        const postEl = el.querySelector<HTMLElement>(`[data-feed-post-id="${escapedId}"]`);
+        if (postEl) {
+          const elRect = el.getBoundingClientRect();
+          const postRect = postEl.getBoundingClientRect();
+          if (postRect.height > 0) {
+            target = Math.max(0, el.scrollTop + (postRect.top - elRect.top) - anchor.relativeTop);
+          }
+        }
+      }
+      if (Math.abs(el.scrollTop - target) > 1) {
+        el.scrollTop = target;
+      }
+      savedScrollByViewRef.current[komaMainView] = el.scrollTop;
+    };
+
+    pendingRestoreViewRef.current = komaMainView;
+    applyTargetScroll();
+
+    let cancelled = false;
+    let raf2 = 0;
+    let settleTimer = 0;
+    const finishRestore = () => {
+      if (pendingRestoreViewRef.current === komaMainView) {
+        pendingRestoreViewRef.current = null;
+      }
+    };
+    const cancelByUser = () => {
+      cancelled = true;
+      finishRestore();
+    };
+    el.addEventListener('touchstart', cancelByUser, { passive: true, once: true });
+    el.addEventListener('wheel', cancelByUser, { passive: true, once: true });
+    const raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      applyTargetScroll();
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        applyTargetScroll();
+      });
+    });
+    settleTimer = window.setTimeout(() => {
+      if (!cancelled) applyTargetScroll();
+      finishRestore();
+    }, 90);
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (settleTimer) window.clearTimeout(settleTimer);
+      el.removeEventListener('touchstart', cancelByUser);
+      el.removeEventListener('wheel', cancelByUser);
+      finishRestore();
+    };
+  }, [komaMainView, komaScrollRef]);
+
+  useEffect(() => {
+    if (komaMainView === 'feed') {
+      returnToFeedAfterGroupRef.current = false;
+    }
+  }, [komaMainView]);
   return (
     <ModalPortalThemeProvider themeClassName="kn-koma-theme">
     <div
@@ -113,10 +217,12 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             myName={props.myName || 'キャンパスメンバー'}
             myFaculty={props.myFaculty}
             myYear={props.myYear}
+            myGender={props.myGender}
+            myCampus={props.myCampus}
             myDoodleIdx={props.doodleIdx ?? 0}
             myAvatarUrl={props.customPhotoUrl ?? props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ?? null}
-            myFreeSlotLabels={props.myFreeSlotLabels}
-            myInterestTags={props.myKonomiCards}
+            myFreeSlotLabels={props.myCourses?.length ? props.myFreeSlotLabels : undefined}
+            myInterestTags={[...props.myKonomiCards, ...props.myPrivateCustomCards]}
             komaProfiles={props.profiles}
             externalOpenCreateSignal={openCreateGroupSeq}
             onConsumedCreate={() => setOpenCreateGroupSeq(0)}
@@ -126,6 +232,13 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             onClearExternalRoomId={() => {
               setOpenLinkedGroupId(null);
               setOpenLinkedGroupMode(undefined);
+            }}
+            onCloseExternalRoom={() => {
+              if (returnToFeedAfterGroupRef.current) {
+                returnToFeedAfterGroupRef.current = false;
+                pendingRestoreViewRef.current = 'feed';
+                setKomaMainView('feed');
+              }
             }}
             onJoinedRoomsChange={setJoinedGroupRooms}
             pinnedGroupRoomIds={pinnedGroupRoomIds}
@@ -189,6 +302,9 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             myLifeStyle={props.mySpecs.meetPref}
             myFocusAreas={parseFocusAreaList(props.mySpecs.holiday)}
             myInterestTags={[...props.myKonomiCards, ...props.myPrivateCustomCards]}
+            myFreeSlotLabels={props.myCourses?.length ? props.myFreeSlotLabels : undefined}
+            myCourses={props.myCourses}
+            myThreads={props.threads}
             myVoiceIntro={voiceIntro}
             komaProfiles={props.profiles}
             blockedUserIds={props.blockedUserIds}
@@ -209,8 +325,33 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             onRegisterRefresh={(fn) => {
               feedRefreshRef.current = fn;
             }}
-            onOpenLinkedGroup={(gid) => {
-              setKomaMainView('groups');
+            onOpenLinkedGroup={(gid, sourcePostId) => {
+              const el = komaScrollRef.current;
+              const currentScrollTop = el?.scrollTop ?? savedScrollByViewRef.current.feed;
+              let relativeTop: number | null = null;
+              if (el && sourcePostId) {
+                const escapedId =
+                  typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                    ? CSS.escape(sourcePostId)
+                    : sourcePostId.replace(/"/g, '\\"');
+                const postEl = el.querySelector<HTMLElement>(`[data-feed-post-id="${escapedId}"]`);
+                if (postEl) {
+                  const elRect = el.getBoundingClientRect();
+                  const postRect = postEl.getBoundingClientRect();
+                  if (postRect.height > 0) {
+                    relativeTop = postRect.top - elRect.top;
+                  }
+                }
+              }
+              savedScrollByViewRef.current.feed = currentScrollTop;
+              returnFeedAnchorRef.current = {
+                scrollTop: currentScrollTop,
+                postId: sourcePostId ?? null,
+                relativeTop,
+              };
+              // Keep Feed mounted and visible underneath the portaled ClubDetailView modal
+              // so entering and exiting glides smoothly over the exact post without flashing Groups.
+              returnToFeedAfterGroupRef.current = true;
               setOpenLinkedGroupMode('detail');
               setOpenLinkedGroupId(gid);
             }}

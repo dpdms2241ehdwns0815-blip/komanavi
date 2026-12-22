@@ -86,6 +86,7 @@ export function useSupabaseSessionSync({
   const onSessionExpiredResetRef = useRef(onSessionExpiredReset);
   onSessionExpiredResetRef.current = onSessionExpiredReset;
   const prevAuthUserIdRef = useRef<string | null>(sessionUserId);
+  const lastBootSyncRef = useRef<{ uid: string; at: number } | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -124,12 +125,24 @@ export function useSupabaseSessionSync({
       setCampusData(stripDemoPinsFromCampusData);
     };
 
+    const triggerBootSyncOnce = (uid: string) => {
+      const now = Date.now();
+      const prev = lastBootSyncRef.current;
+      if (prev && prev.uid === uid && now - prev.at < 4_000) {
+        return;
+      }
+      lastBootSyncRef.current = { uid, at: now };
+      void syncFromSupabaseRef.current(uid, uniRef.current);
+    };
+
     void getActiveSession()
-      .then(async (session) => {
+      .then((session) => {
         if (!active) return;
         if (session?.user) {
           applyAuthenticatedSession(session.user);
-          await syncFromSupabaseRef.current(session.user.id, uniRef.current);
+          // Do not block splash dismissal on the full remote sync waterfall;
+          // cached local state renders immediately while fresh data streams in.
+          triggerBootSyncOnce(session.user.id);
         }
       })
       .catch(() => {
@@ -143,7 +156,7 @@ export function useSupabaseSessionSync({
       if (!active) return;
       if (session?.user) {
         applyAuthenticatedSession(session.user);
-        void syncFromSupabaseRef.current(session.user.id, uniRef.current);
+        triggerBootSyncOnce(session.user.id);
       } else {
         const expiredUid = prevAuthUserIdRef.current;
         clearSessionMediaOnSwitch(null);
@@ -199,9 +212,12 @@ export function useSupabaseSessionSync({
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let lastResumeSyncAt = 0;
 
-    const triggerDebouncedSync = (info?: { table?: string; senderId?: string; roomId?: string }) => {
-      // Skip redundant full 16-table workspace fetch for our own outgoing DM insert
+    const triggerDebouncedSync = (info?: { table?: string; eventType?: string; senderId?: string; roomId?: string }) => {
+      // Skip redundant full 16-table workspace fetch for our own outgoing DM insert or read-watermark updates
       if (info?.table === 'messages' && info.senderId && info.senderId === sessionUserId) {
+        return;
+      }
+      if (info?.table === 'chat_members' && info.eventType === 'UPDATE') {
         return;
       }
       if (debounceTimer) clearTimeout(debounceTimer);
@@ -214,7 +230,7 @@ export function useSupabaseSessionSync({
     const triggerCatchupSync = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       const now = Date.now();
-      if (now - lastResumeSyncAt < 2500) return;
+      if (now - lastResumeSyncAt < 20_000) return;
       lastResumeSyncAt = now;
       void syncFromSupabaseRef.current(sessionUserId, uni);
     };
@@ -228,7 +244,7 @@ export function useSupabaseSessionSync({
     document.addEventListener('visibilitychange', onVisibility);
     const catchupTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') triggerCatchupSync();
-    }, 60_000);
+    }, 120_000);
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);

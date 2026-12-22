@@ -13,16 +13,13 @@ import {
   type PendingTransitFavoriteDraft,
 } from '@/components/TransitFavoriteConfirmModal';
 import {
-  CAMPUS_QUICK_CATEGORIES,
-  type CampusQuickCategory,
-} from '@/lib/campusPlaceSearch';
-import {
   formatTimedLocationRemaining,
   type TimedLocationDurationMinutes,
 } from '@/lib/timedLocationShare';
 import { formatLocationRadiusLabel as formatRadiusLabel } from '@/hooks/useTimedLocationShareController';
 import type {
   TransitDelayReportStatus,
+  TransitDelaySummaryStatus,
   TransitLineDelaySummary,
 } from '@/lib/transitDelayReport';
 import type { useExpandableSheet } from '@/lib/useSwipeToClose';
@@ -31,7 +28,7 @@ interface MapChapterViewProps extends React.ComponentProps<typeof MapCanvas> {
   timedStarting: boolean;
   visibleCampusKeys: string[];
   stationModalOpen: boolean;
-  setStationModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  openTransitSheet: () => void;
   stationSheet: ReturnType<typeof useExpandableSheet>;
   cInfoStations: string[];
   cInfoLines: string[];
@@ -39,14 +36,11 @@ interface MapChapterViewProps extends React.ComponentProps<typeof MapCanvas> {
   stationMeasureRef: React.RefObject<HTMLDivElement | null>;
   isMarqueeActive: boolean;
   renderStationLineCopy: (ariaHidden?: boolean) => React.ReactNode;
-  mapSearchQuery: string;
-  setMapSearchQuery: React.Dispatch<React.SetStateAction<string>>;
-  mapSearchOpen: boolean;
-  handleRunCampusSearch: () => Promise<void>;
-  handleSelectQuickCategory: (category: CampusQuickCategory) => Promise<void>;
   yahooAreaCode: number;
   delayFeedback: string | null;
   delaySummaries: Record<string, TransitLineDelaySummary>;
+  delaySummaryStatus: TransitDelaySummaryStatus;
+  refreshDelaySummaries: () => void;
   reportingLineKey: string | null;
   handleReportLineStatus: (
     lineName: string,
@@ -90,7 +84,7 @@ export function MapChapterView({
   setSelectedMapPoint,
   cInfo,
   stationModalOpen,
-  setStationModalOpen,
+  openTransitSheet,
   stationSheet,
   cInfoStations,
   cInfoLines,
@@ -99,6 +93,8 @@ export function MapChapterView({
   isMarqueeActive,
   renderStationLineCopy,
   delaySummaries,
+  delaySummaryStatus,
+  refreshDelaySummaries,
   outerCircle,
   mapSearchQuery,
   setMapSearchQuery,
@@ -159,7 +155,7 @@ export function MapChapterView({
       <header
         data-allow-chapter-swipe="true"
         style={{ touchAction: 'pan-y' }}
-        className="px-4 pt-2 pb-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 min-w-0 shrink-0"
+        className="px-4 pt-1.5 pb-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 min-w-0 shrink-0"
       >
         <div className="min-w-0 flex items-center gap-2">
           <h1 className="kn-chapter-title truncate">マップ</h1>
@@ -167,7 +163,7 @@ export function MapChapterView({
             <button
               type="button"
               onClick={() => setTimedControlOpen(true)}
-              className="min-h-[44px] min-w-[44px] px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
+              className="px-2 py-0.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 smooth-tap"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--kn-status-success)] shrink-0" />
               <span className="font-num">{formatTimedLocationRemaining(timedStatus.expiresAtMs, timedTickNow)}</span>
@@ -182,7 +178,7 @@ export function MapChapterView({
           aria-checked={props.isGuest ? false : sharingDisplay}
           aria-label={`近くの友だち表示 ${props.isGuest ? 'OFF' : sharingDisplay ? 'ON' : 'OFF'}`}
           onClick={handleLocationSwitchPress}
-          className="min-h-[44px] min-w-0 max-w-full inline-flex items-center gap-2 kn-press shrink-0"
+          className="min-h-[38px] min-w-0 max-w-full inline-flex items-center gap-2 kn-press shrink-0"
         >
           <span
             className={`text-[12px] font-semibold truncate ${
@@ -207,7 +203,7 @@ export function MapChapterView({
         </button>
       </header>
 
-      {/* Compact Campus Tabs + Radius Segment (Flat single-layer chrome) */}
+      {/* Slim Campus Tabs + Radius Segment */}
       <div
         className="px-4 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] flex items-center justify-between gap-2 min-w-0 shrink-0"
       >
@@ -225,10 +221,10 @@ export function MapChapterView({
                 }}
                 title={camp}
                 aria-pressed={isSelected}
-                className={`min-w-[44px] shrink-0 min-h-[44px] px-2 text-[13px] kn-press inline-flex items-center justify-center border-b-2 transition-colors ${
+                className={`min-w-[40px] shrink-0 h-10 px-2 text-[13px] kn-press inline-flex items-center justify-center border-b-2 transition-colors ${
                   isSelected
-                    ? 'border-[var(--kn-text-primary)] font-bold text-[var(--kn-text-primary)]'
-                    : 'border-transparent font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    ? 'border-[var(--kn-text-primary)] font-extrabold text-[var(--kn-text-primary)]'
+                    : 'border-transparent font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
                 }`}
               >
                 {camp}
@@ -239,7 +235,7 @@ export function MapChapterView({
 
         <div
           data-tutorial-target="tutorial-map-radius"
-          className="flex items-center gap-0.5 bg-[var(--kn-surface-subtle)] p-0.5 rounded-full shrink-0 my-1.5"
+          className="flex items-center gap-0.5 bg-[#F2F4F6] p-0.5 rounded-full shrink-0 my-1"
         >
           {([500, 1000, 1500] as const).map((r) => (
             <button
@@ -248,10 +244,10 @@ export function MapChapterView({
               onClick={() => props.onChangeRadius(r)}
               aria-pressed={props.radiusMeters === r}
               aria-label={`半径${formatRadiusLabel(r)}`}
-              className={`min-w-[44px] min-h-[44px] px-2 kn-control font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
+              className={`px-2 py-1 rounded-full font-num text-[11px] text-center whitespace-nowrap kn-press transition-colors ${
                 props.radiusMeters === r
-                  ? 'bg-[var(--kn-surface)] font-bold text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                  : 'font-medium text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                  ? 'bg-white font-bold text-[#191F28] shadow-[0_1px_3px_rgba(25,31,40,0.1)]'
+                  : 'font-semibold text-[#8B95A1] hover:text-[#4E5968]'
               }`}
             >
               {formatRadiusLabel(r)}
@@ -260,18 +256,18 @@ export function MapChapterView({
         </div>
       </div>
 
-      {/* Compact Campus Station (Max 3 + 他N駅) & Seamless GPU Marquee */}
+      {/* Slim Transit Strip (34px, paused during native map for 60/120fps) */}
       {cInfo && (
         <button
           type="button"
           data-allow-chapter-swipe="true"
           style={{ touchAction: 'pan-y' }}
-          onClick={() => setStationModalOpen(true)}
-          className="w-full px-4 min-h-[44px] bg-[var(--kn-bg)] hover:bg-[var(--kn-surface-hover)] flex items-center gap-2 text-left shrink-0 smooth-tap"
+          onClick={openTransitSheet}
+          className="w-full px-4 h-[36px] bg-[#F7F8FA] hover:bg-[#EFF1F4] border-b border-[var(--kn-border-subtle)] flex items-center gap-2 text-left shrink-0 smooth-tap"
           title="タップして利用駅・お気に入り路線を管理"
         >
-          <span className="text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0">
-            利用駅・路線
+          <span className="text-[11px] font-bold text-[#4E5968] shrink-0">
+            利用駅
           </span>
           <div
             ref={stationViewportRef}
@@ -322,93 +318,8 @@ export function MapChapterView({
               ★ {(props.favoriteStations?.length ?? 0) + (props.favoriteLines?.length ?? 0)}
             </span>
           )}
-          <AppIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-secondary)]" />
+          <AppIcon name="chevronRight" className="w-3.5 h-3.5 shrink-0 text-[var(--kn-text-muted)]" />
         </button>
-      )}
-
-      {/* Clean Single-Row Search Bar + Quick Category Pills (Toss-style, Swipe-friendly) */}
-      {cInfo && outerCircle && (
-        <div
-          className="px-4 py-2 bg-[var(--kn-surface)] border-b border-[var(--kn-border-subtle)] space-y-2 shrink-0"
-        >
-          <div className="flex items-center gap-1.5 min-w-0">
-            <div className="relative flex-1 min-w-0">
-              <AppIcon
-                name="search"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--kn-text-muted)]"
-              />
-              <input
-                name="campus-map-search"
-                type="text"
-                autoComplete="off"
-                value={mapSearchQuery}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setMapSearchQuery(v);
-                  if (!v.trim()) {
-                    setMapSearchResults([]);
-                    setMapSearchEmpty(false);
-                    if (!activeQuickCategory) setMapSearchOpen(false);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void handleRunCampusSearch();
-                  }
-                }}
-                placeholder={`${activeKey}周辺を検索`}
-                className="w-full h-[44px] pl-9 pr-[48px] rounded-2xl bg-[var(--kn-surface-subtle)] border-0 text-[13px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none focus:ring-2 focus:ring-[#3182F6]/30"
-              />
-              {mapSearchQuery ? (
-                <button
-                  type="button"
-                  aria-label="検索クリア"
-                  onClick={() => {
-                    setMapSearchQuery('');
-                    setMapSearchResults([]);
-                    setMapSearchEmpty(false);
-                    setActiveQuickCategory(null);
-                    setMapSearchOpen(false);
-                  }}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 w-[44px] h-[44px] rounded-full text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] flex items-center justify-center smooth-tap"
-                >
-                  <AppIcon name="close" className="w-3 h-3" />
-                </button>
-              ) : null}
-            </div>
-            {mapSearchQuery.trim() && (
-              <button
-                type="button"
-                disabled={mapSearching}
-                onClick={() => void handleRunCampusSearch()}
-                className="min-w-[44px] h-[44px] px-3.5 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 disabled:opacity-50 smooth-tap"
-              >
-                {mapSearching && !activeQuickCategory ? '検索中' : '検索'}
-              </button>
-            )}
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {CAMPUS_QUICK_CATEGORIES.map((cat) => {
-              const active = activeQuickCategory === cat.id && mapSearchOpen;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => void handleSelectQuickCategory(cat.id)}
-                  aria-pressed={active}
-                  className={`min-w-[44px] shrink-0 h-[44px] px-3 rounded-full text-[12px] font-semibold transition-colors smooth-tap ${
-                    active
-                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       )}
 
       <MapCanvas
@@ -416,12 +327,13 @@ export function MapChapterView({
           props, cInfo, outerCircle, mapEngine, configuredProvider, mapAdapterRef,
           visiblePins, activePin, selectedMapPoint, isMapOverlayOpen, setSelectedPinId,
           spotResolveSeqRef, setSelectedMapPoint, setOutOfRadiusNotice, computeSpotDistanceMeta,
-          hasMapSearchDropdown, mapSearching, activeQuickCategory, radiusLabel, mapSearchResults,
-          mapSearchEmpty, setMapSearchOpen, setActiveQuickCategory, setMapSearchResults,
-          setMapSearchEmpty, selectMapPlaceResult, outOfRadiusNotice, locatingMyPos,
-          handleLocateMeOrCampus, livePings, activeKey, setExternalTravelMode, externalTravelMode,
-          openGoogleMapsDirections, handleLocationSwitchPress, timedShareActive, timedStatus,
-          timedTickNow, setTimedControlOpen, setMapEngine,
+          mapSearchQuery, setMapSearchQuery, mapSearchOpen, handleRunCampusSearch,
+          handleSelectQuickCategory, hasMapSearchDropdown, mapSearching, activeQuickCategory,
+          radiusLabel, mapSearchResults, mapSearchEmpty, setMapSearchOpen, setActiveQuickCategory,
+          setMapSearchResults, setMapSearchEmpty, selectMapPlaceResult, outOfRadiusNotice,
+          locatingMyPos, handleLocateMeOrCampus, livePings, activeKey, setExternalTravelMode,
+          externalTravelMode, openGoogleMapsDirections, handleLocationSwitchPress,
+          timedShareActive, timedStatus, timedTickNow, setTimedControlOpen, setMapEngine,
         }}
       />
 
@@ -439,6 +351,8 @@ export function MapChapterView({
         yahooAreaCode={yahooAreaCode}
         delayFeedback={delayFeedback}
         delaySummaries={delaySummaries}
+        delaySummaryStatus={delaySummaryStatus}
+        refreshDelaySummaries={refreshDelaySummaries}
         reportingLineKey={reportingLineKey}
         handleReportLineStatus={handleReportLineStatus}
         customLineInput={customLineInput}

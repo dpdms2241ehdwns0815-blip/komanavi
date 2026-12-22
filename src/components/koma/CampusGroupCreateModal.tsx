@@ -3,6 +3,7 @@
 import type { ChangeEvent, Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { GroupScheduleField } from './GroupScheduleField';
 import { GroupAvatarTile } from './GroupAvatarTile';
+import { GROUP_DEFAULT_COVER } from './campusGroupCreationHandlers';
 import { GROUP_TOPICS, MIN_MIXED_GENDER_GROUP_MEMBERS, type CampusGroupCategory, type CircleBadgeTone } from '@/lib/campusGroups';
 import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
@@ -59,6 +60,9 @@ interface CampusGroupCreateModalProps {
   };
 }
 
+const SPOT_QUICK_PRESETS = ['キャンパス内', '図書館', '学食・カフェ', 'オンライン可'] as const;
+const TARGET_QUICK_PRESETS = ['全学部歓迎', '1・2年生中心', '初心者OK', '同じ講義の人'] as const;
+
 export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) {
   const { coverUploading, createOpen, createScrollElRef, createSheet, createStep, formError, handleCreateGroup, handleNextCreateStep, handleSelectCreateCover, myAvatarUrl, myDisplayTag, myDoodleIdx, myName, newApprovalRequired, newCat, newCircleBadgeEnabled, newCircleBadgeLabel, newCircleBadgeTone, newCoverImageUrl, newDesc, newMaxMembers, newMaxMembersInput, newSchedule, newSpot, newTargetCondition, newTitle, newUnlimited, saving, setCreateOpen, setCreateStep, setFormError, setNewApprovalRequired, setNewCat, setNewCircleBadgeEnabled, setNewCircleBadgeLabel, setNewCircleBadgeTone, setNewDesc, setNewMaxMembers, setNewMaxMembersInput, setNewSchedule, setNewSpot, setNewTargetCondition, setNewTitle, setNewUnlimited } = values;
   return (
@@ -95,10 +99,16 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                     <AppIcon name="chevronLeft" className="w-6 h-6" />
                   </button>
                   <h3>グループ募集</h3>
-                  <span className="justify-self-end font-num text-[12px] font-bold text-[var(--kn-text-muted)]">
+                  <span className="justify-self-end font-num tabular-nums text-[12px] font-bold text-[var(--kn-text-muted)]">
                     {createStep}/2
                   </span>
                 </div>
+              </div>
+              <div className="h-[2.5px] w-full bg-[var(--kn-surface-subtle)] shrink-0 overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full w-full origin-left bg-[var(--kn-brand)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{ transform: `scaleX(${createStep === 1 ? 0.5 : 1})` }}
+                />
               </div>
               <div
                 ref={(node) => {
@@ -109,23 +119,47 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
               >
                 {createStep === 1 ? (
                   <>
-                    <div className="flex items-center gap-4">
-                      <label className="relative shrink-0 cursor-pointer">
-                        <GroupAvatarTile
-                          memberNames={[myDisplayTag]} category={newCat} coverImageUrl={newCoverImageUrl}
-                          myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
-                          sizeClass="w-16 h-16 rounded-[18px] bg-[var(--kn-surface-subtle)]"
-                        />
-                        <span className="kn-cover-camera"><AppIcon name="camera" className="w-4 h-4" /></span>
-                        <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} aria-label="グループの写真を選ぶ" disabled={coverUploading}
-                          onChange={(e) => handleSelectCreateCover(e)} className="sr-only" />
-                      </label>
-                      <div className="min-w-0 flex-1">
-                        <input type="text" maxLength={48} value={newTitle} aria-label="グループ名" placeholder="グループ名"
-                          onChange={e => { setNewTitle(e.target.value); setFormError(null); }}
-                          className="w-full text-[18px] font-bold bg-transparent outline-none" />
-                      </div>
-                    </div>
+                    {(() => {
+                      const hasCoverImage = Boolean(newCoverImageUrl && newCoverImageUrl !== GROUP_DEFAULT_COVER);
+                      const isCoverError = Boolean(formError && formError.includes('代表画像'));
+                      return (
+                        <div className="flex items-center gap-4">
+                          <label className="relative shrink-0 cursor-pointer">
+                            {hasCoverImage ? (
+                              <GroupAvatarTile
+                                memberNames={[myDisplayTag]} category={newCat} coverImageUrl={newCoverImageUrl}
+                                myName={myName} myDoodleIdx={myDoodleIdx} myAvatarUrl={myAvatarUrl}
+                                sizeClass="w-16 h-16 rounded-[18px] bg-[var(--kn-surface-subtle)]"
+                              />
+                            ) : (
+                              <div
+                                className={`w-16 h-16 rounded-[18px] bg-[var(--kn-surface-subtle)] border border-dashed flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                                  isCoverError
+                                    ? 'border-[var(--kn-status-danger)] text-[var(--kn-status-danger)]'
+                                    : 'border-[var(--kn-border-strong)] text-[var(--kn-text-muted)]'
+                                }`}
+                              >
+                                <AppIcon name="camera" className="w-5 h-5" />
+                                <span className="text-[11px] font-bold leading-none">必須</span>
+                              </div>
+                            )}
+                            {hasCoverImage && (
+                              <span className="kn-cover-camera"><AppIcon name="camera" className="w-4 h-4" /></span>
+                            )}
+                            <input type="file" accept={UNIVERSAL_IMAGE_ACCEPT} aria-label="グループの写真を選ぶ（必須）" disabled={coverUploading}
+                              onChange={(e) => handleSelectCreateCover(e)} className="sr-only" />
+                          </label>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <input type="text" maxLength={48} value={newTitle} aria-label="グループ名" placeholder="グループ名"
+                              onChange={e => { setNewTitle(e.target.value); setFormError(null); }}
+                              className="w-full text-[18px] font-bold bg-transparent outline-none" />
+                            <div className={`text-[11px] font-semibold ${hasCoverImage ? 'text-[var(--kn-text-muted)]' : isCoverError ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'}`}>
+                              {hasCoverImage ? '代表画像を設定済み' : '代表画像（必須）'}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="mt-4">
                       <div className="text-[12px] font-bold text-[var(--kn-text-secondary)] mb-2">
                         カテゴリーを選択 <span className="text-[var(--kn-brand)]">必須</span>
@@ -152,10 +186,23 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                         })}
                       </div>
                     </div>
-                    <textarea rows={4} maxLength={500} value={newDesc} aria-label="グループの紹介" placeholder="活動内容や募集したいメンバーについて"
-                      onChange={e => { setNewDesc(e.target.value); setFormError(null); }}
-                      className="w-full mt-5 resize-none bg-transparent outline-none" />
-                    <div className="kn-count">{newDesc.length}/500</div>
+                    <div className="mt-5 rounded-[16px] bg-[var(--kn-surface-subtle)] p-3.5 space-y-1.5">
+                      <textarea
+                        rows={4}
+                        maxLength={500}
+                        value={newDesc}
+                        aria-label="グループの紹介"
+                        placeholder="活動内容や募集したいメンバーについて"
+                        onChange={(e) => {
+                          setNewDesc(e.target.value);
+                          setFormError(null);
+                        }}
+                        className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none"
+                      />
+                      <div className="text-right font-num tabular-nums text-[11px] font-medium text-[var(--kn-text-muted)]">
+                        {newDesc.length}/500
+                      </div>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -163,20 +210,62 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                       <h4>活動</h4>
                       <GroupScheduleField value={newSchedule} onChange={value => { setNewSchedule(value); setFormError(null); }} />
                       <label className="kn-form-row">場所<input type="text" maxLength={40} placeholder="キャンパス内" value={newSpot} onChange={e => setNewSpot(e.target.value)} /></label>
+                      <div className="flex flex-wrap gap-1.5 pb-3">
+                        {SPOT_QUICK_PRESETS.map((preset) => {
+                          const selected = newSpot.trim() === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setNewSpot(selected ? '' : preset)}
+                              className={`px-2.5 py-1 kn-control text-[11px] font-semibold transition-colors kn-press smooth-tap ${
+                                selected
+                                  ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] font-bold'
+                                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                              }`}
+                            >
+                              {preset}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </section>
                     <section className="kn-group-section">
                       <h4>参加条件</h4>
                     <div className="divide-y divide-[var(--kn-border-subtle)] overflow-hidden shrink-0">
-                      <div className="py-3 flex items-center gap-3">
-                        <span className="text-[14px] font-normal text-[var(--kn-text-primary)] shrink-0">参加対象</span>
-                        <input
-                          type="text"
-                          aria-label="参加対象" maxLength={40}
-                          value={newTargetCondition}
-                          onChange={(e) => setNewTargetCondition(e.target.value)}
-                          placeholder="全学部・全学年"
-                          className="flex-1 min-w-0 bg-transparent text-[14px] font-normal text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
-                        />
+                      <div className="py-3 space-y-2">
+                        <div className="flex items-center gap-3">
+                          <span className="text-[14px] font-normal text-[var(--kn-text-primary)] shrink-0">参加対象</span>
+                          <input
+                            type="text"
+                            aria-label="参加対象" maxLength={40}
+                            value={newTargetCondition}
+                            onChange={(e) => setNewTargetCondition(e.target.value)}
+                            placeholder="全学部・全学年"
+                            className="flex-1 min-w-0 bg-transparent text-[14px] font-normal text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] text-right outline-none"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {TARGET_QUICK_PRESETS.map((preset) => {
+                            const selected = newTargetCondition.trim() === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => setNewTargetCondition(selected ? '' : preset)}
+                                className={`px-2.5 py-1 kn-control text-[11px] font-semibold transition-colors kn-press smooth-tap ${
+                                  selected
+                                    ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] font-bold'
+                                    : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       <div className="py-3 space-y-2">
@@ -208,10 +297,10 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                                     setNewMaxMembers(cap);
                                     setNewMaxMembersInput(String(cap));
                                   }}
-                                  className={`px-3 py-2 rounded-[12px] font-num text-[12px] font-medium transition ${
+                                  className={`min-h-[38px] px-3 py-1.5 rounded-[12px] font-num text-[12px] transition-colors kn-press smooth-tap ${
                                     newMaxMembers === cap && newMaxMembersInput === String(cap)
-                                      ? 'bg-[var(--brand-soft)] text-[var(--kn-text-primary)]'
-                                      : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)]'
+                                      ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] font-bold'
+                                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] font-semibold hover:bg-[var(--kn-surface-hover)]'
                                   }`}
                                 >
                                   {cap}名
@@ -254,12 +343,7 @@ export function CampusGroupCreateModal({ values }: CampusGroupCreateModalProps) 
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[14px] font-normal text-[var(--kn-text-primary)]">参加承認制</div>
-                          <div className="text-[11px] text-[var(--kn-text-secondary)]">
-                            {newApprovalRequired ? 'マネージャー承認後に入室できます' : '誰でもすぐ参加できます'}
-                          </div>
-                        </div>
+                        <div className="text-[14px] font-normal text-[var(--kn-text-primary)]">参加承認制</div>
                         <button
                           type="button"
                           role="switch"

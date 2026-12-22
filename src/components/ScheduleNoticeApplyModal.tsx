@@ -247,7 +247,7 @@ export function ScheduleNoticeApplyModal({
                       setSelectedAction(opt.id);
                       setFormError(null);
                     }}
-                    className={`min-h-[36px] px-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
+                    className={`h-8 px-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
                       selectedAction === opt.id
                         ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                         : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
@@ -269,7 +269,7 @@ export function ScheduleNoticeApplyModal({
                       type="button"
                       aria-pressed={selectedPlan === p}
                       onClick={() => handlePlanChange(p)}
-                      className={`min-h-[36px] min-w-0 px-1.5 py-1 rounded-[9px] font-num tabular-nums text-[11px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
+                      className={`min-w-0 px-2 py-1 rounded-[9px] font-num tabular-nums text-[11px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
                         selectedPlan === p
                           ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -290,7 +290,7 @@ export function ScheduleNoticeApplyModal({
                     setTargetMode('update_existing');
                     setFormError(null);
                   }}
-                  className={`min-h-[36px] px-2 rounded-[9px] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap disabled:opacity-45 ${
+                  className={`h-8 px-2 rounded-[9px] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap disabled:opacity-45 ${
                     targetMode === 'update_existing'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -305,7 +305,7 @@ export function ScheduleNoticeApplyModal({
                     setTargetMode('create_new');
                     setFormError(null);
                   }}
-                  className={`min-h-[36px] px-2 rounded-[9px] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
+                  className={`h-8 px-2 rounded-[9px] text-[12px] font-bold whitespace-nowrap transition-colors kn-press smooth-tap ${
                     targetMode === 'create_new'
                       ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                       : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -318,7 +318,7 @@ export function ScheduleNoticeApplyModal({
               {targetMode === 'update_existing' ? (
                 coursesInPlan.length === 0 ? (
                   <div className="p-3 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] text-[12px] text-[var(--kn-text-secondary)] leading-relaxed">
-                    Plan {selectedPlan} にまだ講義が登録されていません。「+ 新しいコマに追加」から登録して反映できます。
+                    Plan {selectedPlan} に講義がありません
                   </div>
                 ) : (
                   <div className="max-h-[196px] overflow-y-auto no-scrollbar rounded-[var(--kn-radius-sm)] divide-y divide-[var(--kn-border-subtle)]">

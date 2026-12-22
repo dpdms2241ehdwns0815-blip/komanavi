@@ -259,7 +259,7 @@ test('DB migration, Edge Functions, UI, Admin Dashboard, and Legal Docs fulfill 
 
   // 3. UI & Admin Console contracts
   const guestEntrySrc = fs.readFileSync(path.join(repoRoot, 'src/components/GuestEntryPopup.tsx'), 'utf8');
-  assert.ok(onboardingSrc.includes('今なら合格通知書で仮登録できます'));
+  assert.ok(onboardingSrc.includes('今すぐ合格通知書で仮登録'));
   assert.ok(onboardingSrc.includes('freshman-provisional-appeal'));
   assert.ok(guestEntrySrc.includes('合格通知書の仮登録'));
   assert.ok(onboardingSrc.includes('在学生（.ac.jp メール認証）'));

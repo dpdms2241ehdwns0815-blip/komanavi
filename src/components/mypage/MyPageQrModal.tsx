@@ -1,5 +1,6 @@
 import React from 'react';
 import NextImage from 'next/image';
+import { showAppToast } from '@/lib/appToast';
 import { ModalPortal } from '@/components/ModalPortal';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
@@ -271,7 +272,7 @@ export function MyPageQrModal({
                             }
                           }
                           await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
-                          setQrScanStatus('招待リンクをコピーしました');
+                          showAppToast('招待リンクをコピーしました');
                         }}
                         className="min-h-[44px] min-w-[44px] rounded-[16px] bg-[var(--kn-surface)] py-3.5 px-2 flex flex-col items-center gap-1.5 text-[var(--kn-text-primary)] smooth-tap kn-press"
                       >
@@ -290,7 +291,7 @@ export function MyPageQrModal({
                         onClick={async () => {
                           try {
                             await navigator.clipboard.writeText(inviteUrl);
-                            setQrScanStatus('招待リンクをコピーしました');
+                            showAppToast('招待リンクをコピーしました');
                           } catch {
                             setQrScanStatus('リンクのコピーに失敗しました');
                           }
@@ -313,13 +314,12 @@ export function MyPageQrModal({
                             year: profile.year,
                           });
                           const outUrl = pngUrl || qrDataUrl;
-                          const saved = await saveMediaUrlFile({
+                          await saveMediaUrlFile({
                             url: outUrl,
                             filename: `komanavi_my_qr_${Date.now()}.png`,
                             mimeType: 'image/png',
-                            showNativeToast: true,
+                            feedback: 'image',
                           });
-                          setQrScanStatus(saved ? '画像を保存しました' : '画像を保存できませんでした');
                         }}
                         className="min-h-[44px] min-w-[44px] rounded-[16px] bg-[var(--kn-surface)] py-3.5 px-2 flex flex-col items-center gap-1.5 text-[var(--kn-text-primary)] smooth-tap kn-press"
                       >
@@ -394,7 +394,7 @@ export function MyPageQrModal({
                     </button>
 
                     <div className="flex items-center justify-center gap-5 text-[12px] font-medium text-[var(--kn-text-muted)]">
-                      <label className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center cursor-pointer py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press">
+                      <label className="inline-flex items-center justify-center cursor-pointer py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press">
                         <span>画像から読み取る</span>
                         <input
                           type="file"
@@ -414,7 +414,7 @@ export function MyPageQrModal({
                           setQrScanStatus(null);
                           setQrLinkBoxOpen((prev) => !prev);
                         }}
-                        className="min-h-[44px] min-w-[44px] py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press"
+                        className="py-1 hover:text-[var(--kn-text-primary)] transition-colors smooth-tap kn-press"
                       >
                         {qrLinkBoxOpen ? 'リンク入力を閉じる' : '招待リンクを入力'}
                       </button>

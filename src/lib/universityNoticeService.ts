@@ -426,12 +426,29 @@ export function formatUniversityNoticeToMessage(
  * Loads recent university academic/cancel notices + checks official account verification status,
  * and subscribes to Supabase Realtime for continuous automatic delivery to all students at `uni`.
  */
+export interface RemoteUniversityNoticeFeedRow {
+  id: string;
+  university_id: string;
+  category: string;
+  is_important?: boolean | null;
+  title: string;
+  body?: string | null;
+  course_id?: string | null;
+  course_title?: string | null;
+  source_url?: string | null;
+  campus_code?: string | null;
+  expires_at?: string | null;
+  published_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
 export function subscribeUniversityAcademicNotices(params: {
   uni: UniversityName;
   sinceIso?: string | null;
   enableRealtime?: boolean;
   onNoticesBatch: (messages: ChatMessage[]) => void;
   onCancelRowsLoaded?: (rows: LiveUniversityNoticeRow[], meta?: { isRealtimeInsert: boolean }) => void;
+  onUniversityNoticesLoaded?: (rows: RemoteUniversityNoticeFeedRow[]) => void;
   onUniversityNoticeInserted?: (notice: {
     id: string;
     title: string;
@@ -441,6 +458,7 @@ export function subscribeUniversityAcademicNotices(params: {
     sourceUrl?: string | null;
     campusCode?: string | null;
     expiresAtIso?: string | null;
+    metadata?: Record<string, unknown> | null;
   }) => void;
   onOfficialVerifiedDetected?: (orgName: string, deptRole: string) => void;
 }): () => void {
@@ -477,27 +495,28 @@ export function subscribeUniversityAcademicNotices(params: {
       // ignore if offline or table not provisioned
     }
 
-    // Load university-wide announcements from the same database source used by the notice feed.
+    // Load university-wide announcements & convenience notices from the same database source used by the notice feed.
     try {
-      const { data } = await client
+      const fullQuery = await client
         .from('university_notices')
-        .select('id,university_id,category,title,body,source_url,published_at')
+        .select('id,university_id,category,is_important,title,body,course_id,course_title,source_url,campus_code,expires_at,published_at,metadata')
         .eq('university_id', uniId)
-        .eq('category', 'university')
         .order('published_at', { ascending: false })
-        .limit(20);
+        .limit(40);
+      let rawData = fullQuery.data as RemoteUniversityNoticeFeedRow[] | null;
+      if (fullQuery.error && /column|schema cache/i.test(fullQuery.error.message || '')) {
+        const fallbackQuery = await client
+          .from('university_notices')
+          .select('id,university_id,category,is_important,title,body,course_id,course_title,source_url,campus_code,expires_at,published_at')
+          .eq('university_id', uniId)
+          .order('published_at', { ascending: false })
+          .limit(40);
+        rawData = (fallbackQuery.data as RemoteUniversityNoticeFeedRow[] | null) ?? null;
+      }
 
-      if (!cancelled && Array.isArray(data) && data.length > 0) {
-        const rows = data as Array<{
-          id: string;
-          university_id: string;
-          category: string;
-          title: string;
-          body?: string | null;
-          source_url?: string | null;
-          published_at?: string | null;
-        }>;
-        const messages = rows
+      if (!cancelled && Array.isArray(rawData)) {
+        params.onUniversityNoticesLoaded?.(rawData);
+        const messages = rawData
           .filter((row) => row.category === 'university' && row.title)
           .filter((row) => isAcademicNoticeChannelRelevant(row.title, row.body))
           .filter((row) => isNoticeAtOrAfterAnchor(row.published_at, params.sinceIso))
@@ -581,6 +600,7 @@ export function subscribeUniversityAcademicNotices(params: {
           source_url?: string | null;
           campus_code?: string | null;
           expires_at?: string | null;
+          metadata?: Record<string, unknown> | null;
         } | undefined;
         if (row?.id && row.title && row.category === 'university') {
           const publishedAtIso = row.published_at ?? new Date().toISOString();
@@ -608,6 +628,7 @@ export function subscribeUniversityAcademicNotices(params: {
             sourceUrl: row.source_url ?? null,
             campusCode: row.campus_code ?? null,
             expiresAtIso: row.expires_at ?? null,
+            metadata: row.metadata ?? null,
           });
         }
       }

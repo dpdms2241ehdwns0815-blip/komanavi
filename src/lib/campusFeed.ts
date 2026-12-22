@@ -75,10 +75,15 @@ export interface CampusFeedPost {
   createdAt: string;
   createdAtIso?: string;
   likeCount?: number;
+  bookmarkCount?: number;
+  shareCount?: number;
+  views?: number;
   likedByMe?: boolean;
   bookmarked?: boolean;
   hiddenByMe?: boolean;
   reportCount?: number;
+  blinded?: boolean;
+  deleted?: boolean;
   comments: CampusFeedComment[];
 }
 
@@ -526,25 +531,6 @@ export function saveIcebreakerRequests(userId: string, requests: CampusIcebreake
 // Keep stored categories intact when combining topics in legacy/DB records.
 export const FEED_FILTERS = ['すべて', 'おすすめ', 'フォロー中'] as const;
 export type FeedFilter = typeof FEED_FILTERS[number] | '保存済み';
-
-export function scoreRecommendedFeedPost(
-  post: CampusFeedPost,
-  followingIds: ReadonlySet<string>,
-  nowMs: number
-): number {
-  const hasPhoto = Boolean(post.photoUrl || (post.photoUrls && post.photoUrls.length > 0));
-  const createdMs = post.createdAtIso ? Date.parse(post.createdAtIso) : NaN;
-  const ageHours = Number.isFinite(createdMs) ? Math.max(0, (nowMs - createdMs) / 3_600_000) : 24;
-  const recencyScore = 48 / (1 + ageHours / 12);
-  const engagementScore =
-    post.comments.length * 4 +
-    (hasPhoto ? 6 : 0) +
-    (post.linkedGroupId ? 3 : 0) +
-    (post.spotLabel ? 2 : 0) +
-    Math.min(post.tags.length, 3) +
-    (followingIds.has(post.authorId) ? 3 : 0);
-  return recencyScore + engagementScore;
-}
 
 const DEFAULT_PERIOD_WINDOWS: ReadonlyArray<readonly [string, string]> = [
   ['09:00', '10:30'],

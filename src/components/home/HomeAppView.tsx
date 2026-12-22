@@ -12,7 +12,6 @@ const OnboardingView = dynamic(
 
 type HomeAppViewProps = {
   onboarded: boolean;
-  notice: string;
   pendingSyncCount: number;
   onboardingProps: ComponentProps<typeof OnboardingView>;
   chapterProps: ComponentProps<typeof HomeChapterViewport>;
@@ -21,7 +20,6 @@ type HomeAppViewProps = {
 
 export function HomeAppView({
   onboarded,
-  notice,
   pendingSyncCount,
   onboardingProps,
   chapterProps,
@@ -35,7 +33,6 @@ export function HomeAppView({
         </div>
       ) : (
         <>
-          {notice && <div className="kn-feedback" role="status">{notice}</div>}
           <OfflineStatusBanner pendingSyncCount={pendingSyncCount} />
           <HomeChapterViewport {...chapterProps} />
         </>

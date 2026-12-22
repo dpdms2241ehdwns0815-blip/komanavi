@@ -1,5 +1,6 @@
 'use client';
 
+import { showAppToast } from '@/lib/appToast';
 import { useDraftText } from '@/hooks/useDraftText';
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
@@ -122,7 +123,6 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   const [qaIsError, setQaIsError] = useState(false);
   const [apiKeyGateOpen, setApiKeyGateOpen] = useState(false);
   const [handoffCopied, setHandoffCopied] = useState(false);
-  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -154,11 +154,10 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
   };
 
   const showTransientHandoffNotice = (message: string, copiedFlag: boolean) => {
-    setHandoffNotice(message);
+    showAppToast(message);
     setHandoffCopied(copiedFlag);
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
     handoffTimerRef.current = setTimeout(() => {
-      setHandoffNotice(null);
       setHandoffCopied(false);
       handoffTimerRef.current = null;
     }, 2800);
@@ -508,7 +507,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 setApiKeyGateOpen(true);
               }
             }}
-            className="min-h-[36px] px-3 py-1.5 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white whitespace-nowrap shrink-0 inline-flex items-center gap-1 kn-press"
+            className="px-2.5 py-1 kn-control bg-white/20 hover:bg-white/30 border border-white/25 text-[11px] font-bold text-white whitespace-nowrap shrink-0 inline-flex items-center gap-1 kn-press"
           >
             <AppIcon name="key" className="w-3.5 h-3.5" />
             <span>{hasUserApiKey ? 'API設定' : 'APIキー設定'}</span>
@@ -527,7 +526,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             onClick={() => {
               setQaInput(tpl.prompt);
             }}
-            className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] text-[12px] font-semibold text-[var(--kn-text-primary)] kn-press"
+            className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:border-[var(--kn-border-strong)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press"
           >
             + {tpl.label}
           </button>
@@ -594,7 +593,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
             <button
               type="button"
               onClick={() => void stopVoiceRecording(false)}
-              className="min-h-[36px] px-3 py-1 kn-btn-secondary !rounded-full !text-[12px] text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0 kn-press"
+              className="px-2.5 py-1 kn-btn-secondary !rounded-full !text-[11px] text-[var(--kn-text-secondary)] whitespace-nowrap shrink-0 kn-press"
             >
               キャンセル
             </button>
@@ -667,7 +666,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                   : QUICK_QUESTION_TEMPLATES[0].prompt;
               void handleAskTutor(qaInput.trim() || defaultPrompt);
             }}
-            className="min-h-[36px] px-3 py-1.5 kn-btn-primary !rounded-full !text-[12px] whitespace-nowrap shrink-0 disabled:opacity-50 kn-press"
+            className="px-3 py-1.5 kn-btn-primary !rounded-full !text-[11px] whitespace-nowrap shrink-0 disabled:opacity-50 kn-press"
           >
             {qaLoading ? '応答中' : '質問する'}
           </button>
@@ -683,7 +682,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyPrompt()}
-            className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] text-[12px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 whitespace-nowrap kn-press"
+            className="px-2.5 py-1 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center gap-1 shrink-0 whitespace-nowrap kn-press"
           >
             <AppIcon name={handoffCopied ? 'check' : 'copy'} className="w-3.5 h-3.5" />
             <span>{handoffCopied ? 'コピー済み' : 'プロンプトコピー'}</span>
@@ -696,7 +695,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
               key={app.id}
               type="button"
               onClick={() => void handleOpenExternalAi(app.id)}
-              className="min-h-[36px] py-1.5 px-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center justify-center gap-1 min-w-0 kn-press"
+              className="py-1.5 px-1.5 kn-control bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-primary)] inline-flex items-center justify-center gap-1 min-w-0 kn-press"
             >
               <span className="truncate">{app.label}</span>
               <AppIcon name="externalLink" className="w-3 h-3 text-[var(--kn-text-secondary)] shrink-0" />
@@ -704,11 +703,6 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
           ))}
         </div>
 
-        {handoffNotice && (
-          <div role="status" aria-live="polite" className="text-[12px] font-medium text-[var(--kn-text-secondary)] px-0.5 leading-snug">
-            {handoffNotice}
-          </div>
-        )}
       </div>
 
       {(hasUserApiKey || tutorialActive || isMasterUser) && (qaLoading || qaAnswer) && (
@@ -735,7 +729,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToAiSettings}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 kn-btn-secondary !rounded-full !text-[12px] font-bold kn-press"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 kn-btn-secondary !rounded-full !text-[11px] font-bold kn-press"
                 >
                   API設定を確認する ›
                 </button>
@@ -772,7 +766,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
               </div>
               <h3 className="text-[15px] font-bold text-[var(--kn-text-primary)]">APIキーが未登録です</h3>
               <p className="text-[12px] text-[var(--kn-text-muted)] leading-relaxed">
-                アプリ内で回答するにはAPIキー登録が必要です。登録なしでもChatGPT・Gemini等にそのまま開けます。
+                アプリ内回答にはAPIキーが必要です
               </p>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
@@ -781,7 +775,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                     setApiKeyGateOpen(false);
                     void handleOpenExternalAi('chatgpt');
                   }}
-                  className="min-h-[36px] py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
+                  className="py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
                 >
                   <span>ChatGPT</span>
                   <AppIcon name="externalLink" className="w-3 h-3 text-[var(--kn-text-secondary)] shrink-0" />
@@ -792,7 +786,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                     setApiKeyGateOpen(false);
                     void handleOpenExternalAi('gemini');
                   }}
-                  className="min-h-[36px] py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
+                  className="py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
                 >
                   <span>Gemini</span>
                   <AppIcon name="externalLink" className="w-3 h-3 text-[var(--kn-text-secondary)] shrink-0" />
@@ -803,7 +797,7 @@ export const MyAiTutorPanel: React.FC<MyAiTutorPanelProps> = ({
                     setApiKeyGateOpen(false);
                     void handleCopyPrompt();
                   }}
-                  className="min-h-[36px] py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
+                  className="py-2 px-2 kn-btn-secondary !rounded-xl !text-[11px] font-bold inline-flex items-center justify-center gap-1 kn-press"
                 >
                   <AppIcon name="copy" className="w-3.5 h-3.5 text-[var(--kn-text-secondary)] shrink-0" />
                   <span>コピー</span>

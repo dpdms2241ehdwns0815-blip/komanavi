@@ -19,6 +19,7 @@ import {
 } from '@/lib/komanaviService';
 import { saveHiddenPostIds, updatePostFleaStatusRemote } from '@/lib/liveSocialService';
 import { markUploadedMediaAssetDeleted } from '@/lib/media/mediaUploadClient';
+import { logSafeError } from '@/lib/safeLogger';
 import {
   encodeMiniBoardTicketDetail,
   type MiniBoardApplicationRecord,
@@ -96,7 +97,7 @@ export function useBoardAndSafetyActions(params: UseBoardAndSafetyActionsParams)
       try {
         window.localStorage.setItem('komanavi_board_fav_touched_v1', '1');
       } catch (error) {
-        console.error('Board action error:', error);
+        logSafeError('board_fav_storage_error', error);
       }
     }
     const target = p.boardDirectory.find((b) => b.id === id);

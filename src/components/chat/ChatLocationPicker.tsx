@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
-import { CampusMapAdapter, type CampusMapAdapterHandle } from '@/components/map/CampusMapAdapter';
+import {
+  CampusMapAdapter,
+  resolveConfiguredMapProvider,
+  type CampusMapAdapterHandle,
+  type MapProvider,
+} from '@/components/map/CampusMapAdapter';
 import { AppIcon } from '@/components/AppIcon';
 import {
   normalizeGooglePoiName,
@@ -13,7 +18,17 @@ import {
 
 type Point = [number, number];
 
-export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send, isFullscreen = false }: {
+export function ChatLocationPicker({
+  center,
+  pin,
+  label,
+  setPin,
+  setLabel,
+  send,
+  isFullscreen = false,
+  hasBottomDock = true,
+  onEngineChange,
+}: {
   center: Point;
   pin: Point;
   label: string;
@@ -21,18 +36,32 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
   setLabel: (label: string) => void;
   send: () => void;
   isFullscreen?: boolean;
+  hasBottomDock?: boolean;
+  onEngineChange?: (engine: MapProvider) => void;
 }) {
   const map = useRef<CampusMapAdapterHandle>(null);
   const request = useRef(0);
   const userMovedPinRef = useRef(false);
   const setPinRef = useRef(setPin);
   setPinRef.current = setPin;
+  const onEngineChangeRef = useRef(onEngineChange);
+  onEngineChangeRef.current = onEngineChange;
+  const mapSeedCenterRef = useRef<Point>(center);
+  // Inline attachment maps must stay inside the sheet's clipping and scrim.
+  const provider = hasBottomDock ? 'osm' : resolveConfiguredMapProvider();
+  const [mapEngine, setMapEngine] = useState<MapProvider>(provider);
   const [gpsCenter, setGpsCenter] = useState<Point | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CampusPlaceResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
-  const effectiveCenter = gpsCenter ?? center;
+  const recenterTarget = gpsCenter ?? center;
+  const isNativeMap = mapEngine === 'google-native';
+
+  const handleEngineChange = useCallback((engine: MapProvider) => {
+    setMapEngine(engine);
+    onEngineChangeRef.current?.(engine);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,30 +139,39 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
   };
   return (
     <section
-      data-native-map-modal="true"
-      className="kn-location relative"
+      data-native-map-modal={isNativeMap ? 'true' : undefined}
+      className={`kn-location relative ${isNativeMap ? '!bg-transparent' : ''}`}
       data-no-sheet-drag
       data-no-chapter-swipe="strict"
       data-no-chat-drawer-swipe
     >
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden">
-        <CampusMapAdapter
-          ref={map}
-          center={effectiveCenter}
-          totalRadiusMeters={0}
-          campusEdgeRadiusMeters={0}
-          radiusMeters={1000}
-          locationSharing={false}
-          pins={[]}
-          activePinId={null}
-          pickerPin={pin}
-          freeZoom
-          initialZoom={16}
-          transparencyMode="modal"
-          touchDisabled={results.length > 0 || Boolean(hint)}
-          onPoiClick={(poi) => pick([poi.lat, poi.lng], normalizeGooglePoiName(poi.name) || poi.name)}
-          onMapClick={(lat, lng) => pick([lat, lng])}
-        />
+      <div
+        className={`relative isolate min-h-0 flex-1 w-full overflow-hidden ${
+          isNativeMap ? 'bg-transparent' : 'bg-[var(--kn-surface-subtle)]'
+        }`}
+      >
+        <div className="absolute inset-0">
+          <CampusMapAdapter
+            ref={map}
+            provider={provider}
+            center={mapSeedCenterRef.current}
+            totalRadiusMeters={0}
+            campusEdgeRadiusMeters={0}
+            radiusMeters={1000}
+            pins={[]}
+            activePinId={null}
+            pickerPin={pin}
+            pickerLabel={label}
+            freeZoom
+            initialZoom={16}
+            active
+            transparencyMode="modal"
+            touchDisabled={results.length > 0 || Boolean(hint)}
+            onPoiClick={(poi) => pick([poi.lat, poi.lng], normalizeGooglePoiName(poi.name) || poi.name)}
+            onMapClick={(lat, lng) => pick([lat, lng])}
+            onEngineChange={handleEngineChange}
+          />
+        </div>
 
         <form
           role="search"
@@ -175,8 +213,8 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
           </div>
         </form>
 
-        <div className="kn-map-tools !top-16">
-          <button type="button" aria-label="現在地・元の位置へ戻る" onClick={() => pick(effectiveCenter)}>◎</button>
+        <div className={`kn-map-tools !top-16 ${hasBottomDock ? '!flex' : ''}`}>
+          <button type="button" aria-label="現在地・元の位置へ戻る" onClick={() => pick(recenterTarget)}>◎</button>
           <button type="button" aria-label="拡大" onClick={() => map.current?.zoomIn()}>＋</button>
           <button type="button" aria-label="縮小" onClick={() => map.current?.zoomOut()}>−</button>
         </div>
@@ -193,7 +231,11 @@ export function ChatLocationPicker({ center, pin, label, setPin, setLabel, send,
         )}
       </div>
 
-      <div className="absolute left-3 right-3 bottom-[calc(70px+var(--sab))] z-[420] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_4px_16px_rgba(25,31,40,0.12)] px-3 py-2.5 flex items-center gap-2.5 max-w-[420px] mx-auto">
+      <div
+        className={`absolute left-3 right-3 z-[420] rounded-2xl bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] shadow-[0_4px_16px_rgba(25,31,40,0.12)] px-3 py-2.5 flex items-center gap-2.5 max-w-[420px] mx-auto ${
+          hasBottomDock ? 'bottom-[calc(70px+var(--sab))]' : 'bottom-[max(12px,var(--sab))]'
+        }`}
+      >
         <span className="w-9 h-9 rounded-xl bg-[#E8F3FF] text-[#3182F6] flex items-center justify-center shrink-0">
           <AppIcon name="pin" className="w-4 h-4" />
         </span>

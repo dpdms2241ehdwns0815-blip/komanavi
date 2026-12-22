@@ -35,7 +35,11 @@ interface ChatInlineDateDividerProps {
 /** Centered inline pill divider displayed before the first message of a calendar day. */
 export function ChatInlineDateDivider({ label }: ChatInlineDateDividerProps) {
   return (
-    <div className="w-full self-stretch flex justify-center my-2 select-none" data-chat-date-divider="true">
+    <div
+      className="w-full self-stretch flex justify-center my-2 select-none"
+      data-chat-date-divider="true"
+      data-chat-date-divider-label={label}
+    >
       <span className="px-3 py-0.5 kn-tag bg-[var(--kn-text-secondary)] text-[var(--kn-brand-ink)] tracking-tight shadow-[var(--kn-shadow-xs)]">
         {label}
       </span>

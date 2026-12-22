@@ -194,7 +194,6 @@ export function useHomeBoardChapterOverlayState(
     runSingleBoardImageUpload,
     handleSelectComposeImages,
     handleRemoveComposeImage,
-    closeComposeWithCleanup,
     handlePublishComposePost,
   } = composer;
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
@@ -335,12 +334,18 @@ export function useHomeBoardChapterOverlayState(
     if (!supabaseUrl) return;
 
     let cancelled = false;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeoutId =
+      controller && typeof setTimeout === 'function'
+        ? setTimeout(() => controller.abort(), 8_000)
+        : undefined;
     setNoticeDetailLoadingUrl(srcUrl);
     void fetch(
       `${supabaseUrl}/functions/v1/sync-cancel-notices?url=${encodeURIComponent(srcUrl)}&fallback=${encodeURIComponent(cleanTitle)}`,
-      anonKey
-        ? { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
-        : undefined
+      {
+        ...(anonKey ? { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } } : {}),
+        ...(controller ? { signal: controller.signal } : {}),
+      }
     )
       .then(async (res) => {
         if (!res.ok) return null;
@@ -358,6 +363,7 @@ export function useHomeBoardChapterOverlayState(
       })
       .catch(() => {})
       .finally(() => {
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
         if (!cancelled) {
           setNoticeDetailLoadingUrl((cur) => (cur === srcUrl ? null : cur));
         }
@@ -365,6 +371,8 @@ export function useHomeBoardChapterOverlayState(
 
     return () => {
       cancelled = true;
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      controller?.abort();
     };
   }, [activeNotice, enrichedNoticeMap]);
 
@@ -374,14 +382,14 @@ export function useHomeBoardChapterOverlayState(
 
   const noticeSheet = useExpandableSheet({ onClose: () => setActiveNotice(null) });
   const allNoticesSheet = useExpandableSheet({ onClose: () => setAllNoticesOpen(false) });
-  const composeSheet = useExpandableSheet({ onClose: closeComposeWithCleanup });
   const postSheet = useExpandableSheet({ onClose: () => setDetailPostId(null) });
   const blockedManagerSheet = useExpandableSheet({ onClose: () => setBlockedManagerOpen(false) });
 
   useOverlayLock(Boolean(activeBoardRoom), () => setActiveBoardRoom(null));
   useOverlayLock(allNoticesOpen, () => setAllNoticesOpen(false));
   useOverlayLock(Boolean(activeNotice), () => setActiveNotice(null));
-  useOverlayLock(showCompose, closeComposeWithCleanup);
+  // The compose header owns dismissal so native/browser back cannot drop a draft.
+  useOverlayLock(showCompose, () => {});
   useOverlayLock(Boolean(detailPostId), () => setDetailPostId(null));
   useOverlayLock(Boolean(cardActionMenuId), () => setCardActionMenuId(null));
   useOverlayLock(Boolean(recentBoardMenuName), () => setRecentBoardMenuName(null));
@@ -480,7 +488,6 @@ export function useHomeBoardChapterOverlayState(
     noticeDetailLoadingUrl,
     noticeSheet,
     allNoticesSheet,
-    composeSheet,
     postSheet,
     blockedManagerSheet,
   };

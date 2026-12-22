@@ -7,6 +7,7 @@ import { BoardMiniBoardOverlays } from '@/components/board/BoardMiniBoardOverlay
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostItem } from '@/types/komanavi';
+import { isOfficialProtectedPost } from '@/lib/campusGuidePosts';
 import type { MiniBoardApplicationRecord, MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
 import { AppIcon } from '@/components/AppIcon';
 import { BoardImageLightboxModal } from '@/components/BoardMediaComponents';
@@ -49,6 +50,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     activeNotice,
     allNoticesOpen,
     allNoticesSheet,
+    allStarterGuidePosts,
     blockedManagerOpen,
     blockedManagerSheet,
     cardActionMenuId,
@@ -60,6 +62,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
     enrichedNoticeMap,
     getHomeNoticeDisplayRank,
     handleDeleteRecentBoard,
+    handleHideAnyPost,
     handleTogglePinRecentBoard,
     imagePreviewTask,
     isUrgentNoticeTag,
@@ -145,7 +148,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                         key={tab.id}
                         type="button"
                         onClick={() => setNoticeFilterTab(tab.id)}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
+                        className={`px-3 py-1.5 rounded-full text-[12px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
                           active
                             ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)]'
                             : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -225,7 +228,17 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
 
       {/* Expandable Notice Detail Modal (Swipe up Fullscreen / Down Close) */}
       {activeNotice && (() => {
-        const currentNotice = props.notices.find((n) => n.id === activeNotice.id) ?? activeNotice;
+        const directMatch = props.notices.find((n) => n.id === activeNotice.id);
+        const liveCafeteriaUpgrade =
+          (activeNotice.noticeKind === 'cafeteria' || activeNotice.tag === '学食') &&
+          !normalizeCafeteriaNoticePayload(activeNotice.metadata)
+            ? props.notices.find(
+                (n) =>
+                  (n.noticeKind === 'cafeteria' || n.campusCode === 'cafeteria') &&
+                  Boolean(normalizeCafeteriaNoticePayload(n.metadata))
+              )
+            : undefined;
+        const currentNotice = liveCafeteriaUpgrade ?? directMatch ?? activeNotice;
         return (
         <ModalPortal>
           <div ref={noticeSheet.overlayRef} className={getExpandableSheetOverlayClass(noticeSheet.isFullscreen, 'z-50')}>
@@ -285,7 +298,10 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                       : fullTitleRaw;
                   const rawDetail = (enriched?.detail || currentNotice.detail || '').replace(/\s+/g, ' ').trim();
                   const isGenericCafeteriaFallback =
-                    isCafeteriaNotice && /公式生協ページで確認できます/.test(rawDetail);
+                    isCafeteriaNotice &&
+                    (/(?:公式(?:生協|案内)?ページで確認できます|公式サイトで確認できます)/.test(rawDetail) ||
+                      /^対象食堂\s*\(\d+店舗\)/.test(rawDetail) ||
+                      /^本日の食堂営業時間[:：]/.test(rawDetail));
                   const hasStructuredCafeteriaMenus =
                     isCafeteriaNotice &&
                     Boolean(
@@ -324,6 +340,9 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                   const isLoadingDetail = Boolean(
                     currentNotice.sourceUrl && noticeDetailLoadingUrl === currentNotice.sourceUrl
                   );
+                  if (isShuttleNotice && !currentNotice.important) {
+                    return null;
+                  }
                   return (
                     <div>
                       <h3 className="kn-readable text-[16px] font-bold leading-[1.4]">{fullTitle}</h3>
@@ -403,7 +422,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                   setTransitRefreshing(false);
                                 });
                               }}
-                              className="min-h-[36px] min-w-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
+                              className="px-3 py-1.5 kn-control bg-[var(--kn-surface)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
                             >
                               {transitRefreshing ? '更新中...' : '更新'}
                             </button>
@@ -429,7 +448,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                       setPendingTransitAdd({ kind: 'station', value: st });
                                     }
                                   }}
-                                  className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -462,7 +481,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                       setPendingTransitAdd({ kind: 'line', value: ln });
                                     }
                                   }}
-                                  className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-3 py-1 kn-control text-[11px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                                     activeFav
                                       ? 'kn-transit-star'
                                       : 'bg-[var(--kn-surface)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -505,7 +524,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                                   value: clean,
                                 });
                               }}
-                              className="min-h-[36px] px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
+                              className="px-3.5 py-2 kn-control bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 kn-press"
                             >
                               追加
                             </button>
@@ -609,13 +628,16 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
       />
 
       {cardActionMenuId && (() => {
-        const p = props.posts.find((item) => item.id === cardActionMenuId);
+        const p =
+          props.posts.find((item) => item.id === cardActionMenuId) ??
+          (allStarterGuidePosts as PostItem[] | undefined)?.find((item) => item.id === cardActionMenuId);
         if (!p) return null;
+        const isOfficialGuide = isOfficialProtectedPost(p);
         const boardMiniMeta = miniMetaMap[p.board];
         const viewerStaffRole = boardMiniMeta
           ? getMiniBoardRole(boardMiniMeta, miniActorId, props.nickname)
           : null;
-        const canStaffModerate = Boolean(boardMiniMeta && (viewerStaffRole !== null || props.isMasterUser));
+        const canStaffModerate = Boolean(!isOfficialGuide && boardMiniMeta && (viewerStaffRole !== null || props.isMasterUser));
         const isPinnedNotice = boardMiniMeta?.pinnedNoticePostId === p.id;
         const authorBanned = Boolean(boardMiniMeta?.bannedAuthorNames?.includes(p.author));
         const actions = [
@@ -673,7 +695,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                   : []),
               ]
             : []),
-          ...(p.isMine && p.board === 'フリマ・譲ります' && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && props.onCycleFleaStatus
+          ...(p.isMine && !isOfficialGuide && p.board === 'フリマ・譲ります' && FIRST_RELEASE_FEATURE_FLAGS.enableFleaMarket && props.onCycleFleaStatus
             ? [
                 {
                   key: 'fleaStatus',
@@ -686,7 +708,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                 },
               ]
             : []),
-          ...(p.isMine && props.onDeletePost
+          ...(p.isMine && !isOfficialGuide && props.onDeletePost
             ? [
                 {
                   key: 'delete',
@@ -714,76 +736,84 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
             label: 'この投稿を非表示にする',
             onClick: () => {
               if (detailPostId === p.id) setDetailPostId(null);
-              props.onHidePost(p.id);
+              if (typeof handleHideAnyPost === 'function') {
+                handleHideAnyPost(p.id);
+              } else {
+                props.onHidePost(p.id);
+              }
               setCardActionMenuId(null);
             },
           },
-          ...(!p.isMine
-            ? [
-                {
-                  key: 'report',
-                  label: '通報する',
-                  tone: 'danger' as const,
-                  onClick: () => {
-                    setCardActionMenuId(null);
-                    setPendingConfirm({
-                      title: 'この投稿を通報しますか？',
-                      message: '不適切な投稿として運営に報告します。',
-                      confirmLabel: '通報する',
-                      danger: true,
-                      onConfirm: () => {
-                        setPendingConfirm(null);
-                        const willBlind = p.reports + 1 >= 3 && !p.reportedByMe;
-                        props.onReportPost(p.id);
-                        if (willBlind && detailPostId === p.id) setDetailPostId(null);
+          ...(isOfficialGuide
+            ? []
+            : [
+                ...(!p.isMine
+                  ? [
+                      {
+                        key: 'report',
+                        label: '通報する',
+                        tone: 'danger' as const,
+                        onClick: () => {
+                          setCardActionMenuId(null);
+                          setPendingConfirm({
+                            title: 'この投稿を通報しますか？',
+                            message: '不適切な投稿として運営に報告します。',
+                            confirmLabel: '通報する',
+                            danger: true,
+                            onConfirm: () => {
+                              setPendingConfirm(null);
+                              const willBlind = p.reports + 1 >= 3 && !p.reportedByMe;
+                              props.onReportPost(p.id);
+                              if (willBlind && detailPostId === p.id) setDetailPostId(null);
+                            },
+                          });
+                        },
                       },
-                    });
-                  },
-                },
-              ]
-            : []),
-          ...(!p.isMine && props.onBlockAuthor
-            ? [
-                {
-                  key: 'block',
-                  label: '投稿者をブロック',
-                  tone: 'danger' as const,
-                  onClick: () => {
-                    setCardActionMenuId(null);
-                    setPendingConfirm({
-                      title:
-                        p.anon || p.author === '匿名'
-                          ? 'この投稿者をブロックしますか？'
-                          : `${p.author}さんをブロックしますか？`,
-                      message: '今後この投稿者の投稿は表示されなくなります。',
-                      confirmLabel: 'ブロックする',
-                      danger: true,
-                      onConfirm: () => {
-                        setPendingConfirm(null);
-                        props.onBlockAuthor?.(p.author, {
-                          postId: p.id,
-                          authorId: p.authorId,
-                          isAnon: p.anon,
-                        });
-                        if (detailPostId === p.id) setDetailPostId(null);
+                    ]
+                  : []),
+                ...(!p.isMine && props.onBlockAuthor
+                  ? [
+                      {
+                        key: 'block',
+                        label: '投稿者をブロック',
+                        tone: 'danger' as const,
+                        onClick: () => {
+                          setCardActionMenuId(null);
+                          setPendingConfirm({
+                            title:
+                              p.anon || p.author === '匿名'
+                                ? 'この投稿者をブロックしますか？'
+                                : `${p.author}さんをブロックしますか？`,
+                            message: '今後この投稿者の投稿は表示されなくなります。',
+                            confirmLabel: 'ブロックする',
+                            danger: true,
+                            onConfirm: () => {
+                              setPendingConfirm(null);
+                              props.onBlockAuthor?.(p.author, {
+                                postId: p.id,
+                                authorId: p.authorId,
+                                isAnon: p.anon,
+                              });
+                              if (detailPostId === p.id) setDetailPostId(null);
+                            },
+                          });
+                        },
                       },
-                    });
-                  },
-                },
-              ]
-            : []),
-          ...(props.onOpenLegalReport
-            ? [
-                {
-                  key: 'legal',
-                  label: '権利・削除申告',
-                  onClick: () => {
-                    props.onOpenLegalReport?.(`投稿「${p.title}」`);
-                    setCardActionMenuId(null);
-                  },
-                },
-              ]
-            : []),
+                    ]
+                  : []),
+                ...(props.onOpenLegalReport
+                  ? [
+                      {
+                        key: 'legal',
+                        label: '権利・削除申告',
+                        onClick: () => {
+                          props.onOpenLegalReport?.(`投稿「${p.title}」`);
+                          setCardActionMenuId(null);
+                        },
+                      },
+                    ]
+                  : []),
+              ]),
         ];
         return (
           <TossActionPopup
@@ -917,7 +947,7 @@ export function BoardOverlays({ values }: { values: OverlayValues }) {
                               }
                             });
                           }}
-                          className="min-h-[36px] px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
+                          className="px-3 py-1.5 rounded-[12px] bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] border border-[var(--kn-border-subtle)] text-[12px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
                         >
                           解除する
                         </button>

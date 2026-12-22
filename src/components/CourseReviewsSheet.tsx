@@ -257,7 +257,7 @@ export function AllCourseReviewsModal({
                           <button
                             type="button"
                             onClick={() => setPendingDeleteId(rev.id)}
-                            className="min-h-[36px] px-1.5 text-[12px] text-[var(--kn-status-danger)] font-bold underline underline-offset-2 kn-press"
+                            className="text-[11px] text-[var(--kn-status-danger)] font-bold underline underline-offset-2 kn-press"
                           >
                             削除
                           </button>

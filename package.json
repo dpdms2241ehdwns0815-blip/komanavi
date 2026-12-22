@@ -11,6 +11,8 @@
     "lint": "eslint src",
     "test": "node --test src/lib/__tests__/*.test.mjs src/lib/media/__tests__/*.test.mjs src/lib/catalog/__tests__/*.test.mjs",
     "e2e:smoke": "python scripts/e2e_lightbox_smoke.py",
+    "e2e:image-apply": "python scripts/e2e_image_apply_smoke.py",
+    "e2e:tutorial": "python scripts/e2e_tutorial_smoke.py",
     "typecheck": "tsc --noEmit",
     "cap:sync": "pnpm build:release && node scripts/mobile-release.mjs strip-build-admin && node scripts/mobile-release.mjs verify-build-admin && npx cap sync && node scripts/mobile-release.mjs strip-mobile-admin && node scripts/mobile-release.mjs verify-mobile-bundle",
     "build:mobile": "node scripts/mobile-release.mjs prepare-release",

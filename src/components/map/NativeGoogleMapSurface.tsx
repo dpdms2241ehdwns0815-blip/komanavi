@@ -1,6 +1,6 @@
 'use client';
 
-import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
@@ -11,21 +11,32 @@ import {
   applyNativeMapCameraConstraints,
   buildNativeGoogleMapCreateConfig,
   buildNativeMapSnapshotKey,
+  canUseNativeGoogleMaps,
   captureNativeMapSnapshot,
+  computeAllowedPanRadiusMeters,
+  computeCampusFitZoom,
+  computeNormalizedChapterMapRect,
   getCachedNativeMapSnapshot,
   getNativeMapChapterSliding,
+  hasRectChangedSignificantly,
+  isNativeMapModalActive,
   isRectSettledOnScreen,
   releaseNativeMapTransparency,
   renderFriendPinPngDataUrl,
   renderSpotPinPngDataUrl,
   resolveNativeGoogleMapsApiKey,
   setCachedNativeMapSnapshot,
+  setNativeMapObstacleRects,
   setNativeMapVisible,
   subscribeNativeMapChapterSliding,
+  subscribeNativeMapModalActive,
   waitForNativeChapterSlideIdle,
   waitForNativeMapLoaded,
   waitForStableOnScreenBounds,
+  zoomNativeMapBySnappy,
+  type NativeMapObstacleRect,
   type NativeMapTransparencyMode,
+  type NormalizedMapRect,
 } from '@/lib/nativeGoogleMaps';
 import type { CampusMapAdapterProps } from './CampusMapAdapter.types';
 
@@ -86,17 +97,62 @@ interface NativeGoogleMapHandle {
 
 const MapPoiTap = registerPlugin<MapPoiTapPluginBridge>('MapPoiTap');
 
-function computeCampusFitZoom(
-  centerLat: number,
-  radiusMeters: number,
-  viewW: number,
-  viewH: number
-): number {
-  const minSide = Math.max(220, Math.min(viewW || 390, viewH || 520));
-  const targetDiameterPx = minSide * 0.76;
-  const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
-  const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, radiusMeters * 2));
-  return Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
+// Preload @capacitor/google-maps JS module eagerly on native platforms so opening the Map tab has 0ms chunk latency.
+let preloadedGoogleMapsModule: Promise<typeof import('@capacitor/google-maps')> | null = null;
+async function loadGoogleMapsModule(): Promise<typeof import('@capacitor/google-maps')> {
+  if (!preloadedGoogleMapsModule) {
+    preloadedGoogleMapsModule = (async () => await import('@capacitor/google-maps'))();
+  }
+  return preloadedGoogleMapsModule;
+}
+if (typeof window !== 'undefined' && canUseNativeGoogleMaps()) {
+  void loadGoogleMapsModule().catch(() => {
+    preloadedGoogleMapsModule = null;
+  });
+}
+
+const MAX_CAMPUS_ZOOM = 19.5;
+const ELASTIC_MIN_ZOOM_GIVE = 0.18;
+const HARD_BOUNDS_RADIUS_RATIO = 0.85;
+const CHAPTER_MAP_PREWARM_DELAY_MS = 1400;
+const NATIVE_MAP_STARTUP_TIMEOUT_MS = 4500;
+
+/**
+ * Collects interactive WebView overlay rects sitting above a native map container so
+ * Android NativeMapTouchGuard can route open-map touches synchronously at 0ms without
+ * waiting for a 15-45ms Chromium evaluateJavascript IPC round-trip on every pan/pinch.
+ */
+function collectMapObstacleRects(slotEl: HTMLElement | null): NativeMapObstacleRect[] {
+  if (!slotEl || typeof window === 'undefined') return [];
+  const scope = slotEl.parentElement;
+  if (!scope) return [];
+  const slotRect = slotEl.getBoundingClientRect();
+  if (slotRect.width < 20 || slotRect.height < 20) return [];
+
+  const rects: NativeMapObstacleRect[] = [];
+  const candidates = scope.querySelectorAll<HTMLElement>(
+    'button, input, textarea, select, a, form, [role="dialog"], [role="status"], [data-allow-chapter-swipe="true"]'
+  );
+  for (let i = 0; i < candidates.length; i += 1) {
+    const el = candidates[i];
+    if (slotEl.contains(el)) continue;
+    if (el.hasAttribute('data-map-edge-swipe') || el.closest('[data-map-edge-swipe]')) continue;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.pointerEvents === 'none') continue;
+    if (parseFloat(style.opacity || '1') <= 0.01) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    if (
+      r.right <= slotRect.left ||
+      r.left >= slotRect.right ||
+      r.bottom <= slotRect.top ||
+      r.top >= slotRect.bottom
+    ) {
+      continue;
+    }
+    rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  }
+  return rects;
 }
 
 const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGoogleMapSurfaceProps>(
@@ -106,18 +162,22 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     const transparencyOwnerId = `${mapInstanceId}_transparency`;
 
     const nativeHostRef = useRef<HTMLDivElement | null>(null);
+    const nativeSlotRef = useRef<HTMLDivElement | null>(null);
     const nativeMapRef = useRef<NativeGoogleMapHandle | null>(null);
+    const lastSyncedBoundsRef = useRef<NormalizedMapRect | null>(null);
+    const lastObstacleSignatureRef = useRef<string>('');
     const nativeFriendMarkerIdsRef = useRef<string[]>([]);
     const nativeMarkerToPinIdRef = useRef<Map<string, string>>(new Map());
     const nativePickerMarkerIdsRef = useRef<string[]>([]);
     const nativeCircleIdsRef = useRef<string[]>([]);
     const nativeCameraZoomRef = useRef<number>(props.initialZoom ?? 16);
-    const nativeMinZoomRef = useRef<number>(props.freeZoom ? 2 : 14);
+    const nativeMinZoomRef = useRef<number>(props.freeZoom ? 2 : 14.5);
     const nativeCameraCenterRef = useRef<[number, number]>(props.center);
     const nativeGestureActiveRef = useRef<boolean>(false);
     const nativePinsSyncSeqRef = useRef<number>(0);
     const nativePickerSyncSeqRef = useRef<number>(0);
     const programmaticMoveRef = useRef<boolean>(false);
+    const lastAppliedCameraKeyRef = useRef<string>('');
 
     const onSelectPinRef = useRef(props.onSelectPin);
     onSelectPinRef.current = props.onSelectPin;
@@ -142,16 +202,80 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     const snapshotKeyRef = useRef(snapshotKey);
     snapshotKeyRef.current = snapshotKey;
 
+    // Keep chapter MapView alive after first visit — and silently pre-warm it after app idle
+    // (hidden & paused, zero transparency) so even the VERY FIRST visit opens in <30ms instead of ~1s.
+    const [hasMountedOnce, setHasMountedOnce] = useState<boolean>(() => isActive);
+    useEffect(() => {
+      if (isActive && !hasMountedOnce) {
+        setHasMountedOnce(true);
+      }
+    }, [isActive, hasMountedOnce]);
+    useEffect(() => {
+      if (transparencyMode !== 'chapter' || hasMountedOnce || !canUseNativeGoogleMaps()) return;
+      let cancelled = false;
+      let idleId: number | null = null;
+      const timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        const win = window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          cancelIdleCallback?: (id: number) => void;
+        };
+        if (typeof win.requestIdleCallback === 'function') {
+          idleId = win.requestIdleCallback(() => {
+            if (!cancelled) setHasMountedOnce(true);
+          }, { timeout: 600 });
+        } else {
+          setHasMountedOnce(true);
+        }
+      }, CHAPTER_MAP_PREWARM_DELAY_MS);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timerId);
+        const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+        if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(idleId);
+        }
+      };
+    }, [transparencyMode, hasMountedOnce]);
+    const shouldKeepNativeMapMounted = transparencyMode === 'chapter' ? hasMountedOnce : isActive;
+
     const [chapterSliding, setChapterSliding] = useState<boolean>(
       () => transparencyMode === 'chapter' && getNativeMapChapterSliding()
     );
-    const effectiveChapterSliding = transparencyMode === 'chapter' && chapterSliding;
+    const [modalMapActive, setModalMapActive] = useState<boolean>(
+      () => transparencyMode === 'chapter' && isNativeMapModalActive()
+    );
+    const effectiveChapterSliding = transparencyMode === 'chapter' && (chapterSliding || modalMapActive);
     const [snapshotUrl, setSnapshotUrl] = useState<string>(() =>
       transparencyMode === 'chapter' ? getCachedNativeMapSnapshot(snapshotKey, true) : ''
     );
     const [liveMapReadyToReveal, setLiveMapReadyToReveal] = useState<boolean>(false);
+    const firstTileCheckRef = useRef<{ map: NativeGoogleMapHandle; check: Promise<boolean | null> } | null>(null);
+
+    const checkFirstTiles = useCallback((map: NativeGoogleMapHandle) => {
+      if (firstTileCheckRef.current?.map === map) return firstTileCheckRef.current.check;
+      const check = waitForNativeMapLoaded(mapInstanceId, 2000);
+      firstTileCheckRef.current = { map, check };
+      void check.then((loaded) => {
+        if (loaded === false && firstTileCheckRef.current?.map === map) firstTileCheckRef.current = null;
+      });
+      return check;
+    }, [mapInstanceId]);
+
+    useLayoutEffect(() => {
+      if (transparencyMode !== 'chapter' || !isActive || effectiveChapterSliding || !liveMapReadyToReveal) return;
+      acquireNativeMapTransparency(transparencyOwnerId, 'chapter');
+      return () => releaseNativeMapTransparency(transparencyOwnerId);
+    }, [transparencyMode, isActive, effectiveChapterSliding, liveMapReadyToReveal, transparencyOwnerId]);
+
+    useEffect(() => {
+      if (!isActive || effectiveChapterSliding || liveMapReadyToReveal) return;
+      const timeout = window.setTimeout(onFallbackToOsm, NATIVE_MAP_STARTUP_TIMEOUT_MS);
+      return () => window.clearTimeout(timeout);
+    }, [isActive, effectiveChapterSliding, liveMapReadyToReveal, onFallbackToOsm]);
 
     const snapshotTimerRef = useRef<number | null>(null);
+    const lastSnapshotMetaRef = useRef<{ key: string; capturedAt: number }>({ key: '', capturedAt: 0 });
     const effectiveChapterSlidingRef = useRef(effectiveChapterSliding);
     effectiveChapterSlidingRef.current = effectiveChapterSliding;
     const liveMapReadyToRevealRef = useRef(liveMapReadyToReveal);
@@ -160,12 +284,21 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     useEffect(() => {
       if (transparencyMode !== 'chapter') {
         setChapterSliding(false);
+        setModalMapActive(false);
         return;
       }
       setChapterSliding(getNativeMapChapterSliding());
-      return subscribeNativeMapChapterSliding((sliding) => {
+      setModalMapActive(isNativeMapModalActive());
+      const unsubSlide = subscribeNativeMapChapterSliding((sliding) => {
         setChapterSliding(sliding);
       });
+      const unsubModal = subscribeNativeMapModalActive((active) => {
+        setModalMapActive(active);
+      });
+      return () => {
+        unsubSlide();
+        unsubModal();
+      };
     }, [transparencyMode]);
 
     useEffect(() => {
@@ -185,8 +318,17 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     }, [transparencyMode, snapshotKey]);
 
     const scheduleSnapshotCapture = useCallback(
-      (delayMs = 200) => {
+      (delayMs = 420, force = false) => {
         if (transparencyMode !== 'chapter') return;
+        const now = Date.now();
+        const keyAtSchedule = snapshotKeyRef.current;
+        if (
+          !force &&
+          lastSnapshotMetaRef.current.key === keyAtSchedule &&
+          now - lastSnapshotMetaRef.current.capturedAt < 18_000
+        ) {
+          return;
+        }
         if (snapshotTimerRef.current !== null) {
           window.clearTimeout(snapshotTimerRef.current);
           snapshotTimerRef.current = null;
@@ -197,13 +339,15 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
             latestPropsRef.current.active === false ||
             effectiveChapterSlidingRef.current ||
             !liveMapReadyToRevealRef.current ||
-            !nativeMapRef.current
+            !nativeMapRef.current ||
+            nativeGestureActiveRef.current
           ) {
             return;
           }
           const keyAtStart = snapshotKeyRef.current;
           void captureNativeMapSnapshot(mapInstanceId, { maxWidthPx: 540, quality: 78 }).then((dataUrl) => {
             if (!dataUrl) return;
+            lastSnapshotMetaRef.current = { key: keyAtStart, capturedAt: Date.now() };
             setCachedNativeMapSnapshot(keyAtStart, dataUrl);
             if (snapshotKeyRef.current === keyAtStart) {
               setSnapshotUrl(dataUrl);
@@ -223,72 +367,158 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       };
     }, []);
 
+    const moveCameraSnappy = useCallback(
+      (
+        map: NativeGoogleMapHandle,
+        target: { lat: number; lng: number; zoom?: number; durationMs?: number }
+      ) => {
+        programmaticMoveRef.current = true;
+        void animateNativeMapCameraSnappy({
+          mapId: mapInstanceId,
+          lat: target.lat,
+          lng: target.lng,
+          zoom: target.zoom,
+          durationMs: target.durationMs ?? 195,
+        }).then((animated) => {
+          if (!animated && nativeMapRef.current === map) {
+            void map.setCamera({
+              coordinate: { lat: target.lat, lng: target.lng },
+              ...(typeof target.zoom === 'number' ? { zoom: target.zoom } : {}),
+              animate: true,
+            });
+          }
+        });
+      },
+      [mapInstanceId]
+    );
+
+    const applyConstraintsForProps = useCallback(
+      (
+        center: [number, number],
+        radiusMeters: number,
+        isFreeZoom: boolean,
+        fitZoom: number
+      ) => {
+        if (!isFreeZoom && radiusMeters > 0) {
+          const elasticBounds = computeRadiusBoundingBox(
+            center,
+            Math.max(40, Math.round(radiusMeters * HARD_BOUNDS_RADIUS_RATIO))
+          );
+          return applyNativeMapCameraConstraints({
+            mapId: mapInstanceId,
+            bounds: elasticBounds,
+            minZoom: Math.max(12, fitZoom - ELASTIC_MIN_ZOOM_GIVE),
+            maxZoom: MAX_CAMPUS_ZOOM,
+            centerLat: center[0],
+            centerLng: center[1],
+            radiusMeters,
+            fitZoom,
+            edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+          });
+        }
+        return applyNativeMapCameraConstraints({
+          mapId: mapInstanceId,
+          clear: true,
+          edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
+        });
+      },
+      [mapInstanceId, transparencyMode]
+    );
+
     useImperativeHandle(
       ref,
       () => ({
         panTo(lat: number, lng: number) {
           const snap = latestPropsRef.current;
+          const map = nativeMapRef.current;
+          if (!map) return;
           const clamped =
             !snap.freeZoom && snap.radiusMeters > 0
               ? clampCoordinateToRadius(snap.center, [lat, lng], snap.radiusMeters)
               : { lat, lng };
-          if (nativeMapRef.current) {
-            nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
-            programmaticMoveRef.current = true;
-            void nativeMapRef.current.setCamera({
-              coordinate: { lat: clamped.lat, lng: clamped.lng },
-              animate: true,
-            });
-          }
+          nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
+          moveCameraSnappy(map, { lat: clamped.lat, lng: clamped.lng, durationMs: 195 });
         },
         setView(lat: number, lng: number, zoom?: number) {
           const snap = latestPropsRef.current;
+          const map = nativeMapRef.current;
+          if (!map) return;
           const clamped =
             !snap.freeZoom && snap.radiusMeters > 0
               ? clampCoordinateToRadius(snap.center, [lat, lng], snap.radiusMeters)
               : { lat, lng };
-          if (nativeMapRef.current) {
-            const minZoom = snap.freeZoom ? 2 : nativeMinZoomRef.current;
-            nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
-            const rawZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : nativeCameraZoomRef.current;
-            const nextZoom = Math.min(20, Math.max(minZoom, rawZoom));
-            nativeCameraZoomRef.current = nextZoom;
-            programmaticMoveRef.current = true;
-            void nativeMapRef.current.setCamera({
-              coordinate: { lat: clamped.lat, lng: clamped.lng },
-              zoom: nextZoom,
-              animate: true,
-            });
-          }
+          const minZoom = snap.freeZoom ? 2 : nativeMinZoomRef.current;
+          nativeCameraCenterRef.current = [clamped.lat, clamped.lng];
+          const rawZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : nativeCameraZoomRef.current;
+          const nextZoom = Math.min(MAX_CAMPUS_ZOOM, Math.max(minZoom, rawZoom));
+          nativeCameraZoomRef.current = nextZoom;
+          moveCameraSnappy(map, { lat: clamped.lat, lng: clamped.lng, zoom: nextZoom, durationMs: 210 });
         },
         zoomIn() {
-          if (nativeMapRef.current) {
-            const nextZoom = Math.min(20, nativeCameraZoomRef.current + 1);
-            nativeCameraZoomRef.current = nextZoom;
-            programmaticMoveRef.current = true;
-            void nativeMapRef.current.setCamera({ zoom: nextZoom, animate: true });
-          }
+          const map = nativeMapRef.current;
+          if (!map) return;
+          const snap = latestPropsRef.current;
+          const minZoom = snap.freeZoom ? 2 : nativeMinZoomRef.current;
+          programmaticMoveRef.current = true;
+          void zoomNativeMapBySnappy({
+            mapId: mapInstanceId,
+            delta: 0.9,
+            minZoom,
+            maxZoom: MAX_CAMPUS_ZOOM,
+            durationMs: 165,
+          }).then((res) => {
+            if (res.animated) {
+              if (typeof res.zoom === 'number') nativeCameraZoomRef.current = res.zoom;
+              return;
+            }
+            if (nativeMapRef.current === map) {
+              const nextZoom = Math.min(MAX_CAMPUS_ZOOM, nativeCameraZoomRef.current + 0.9);
+              nativeCameraZoomRef.current = nextZoom;
+              void map.setCamera({ zoom: nextZoom, animate: true });
+            }
+          });
         },
         zoomOut() {
-          if (nativeMapRef.current) {
-            const minZoom = latestPropsRef.current.freeZoom ? 2 : nativeMinZoomRef.current;
-            const nextZoom = Math.max(minZoom, nativeCameraZoomRef.current - 1);
-            nativeCameraZoomRef.current = nextZoom;
-            programmaticMoveRef.current = true;
-            const snap = latestPropsRef.current;
-            const recenter = !snap.freeZoom && nextZoom <= minZoom + 0.05;
-            if (recenter) {
-              nativeCameraCenterRef.current = snap.center;
+          const map = nativeMapRef.current;
+          if (!map) return;
+          const snap = latestPropsRef.current;
+          const minZoom = snap.freeZoom ? 2 : nativeMinZoomRef.current;
+          programmaticMoveRef.current = true;
+          void zoomNativeMapBySnappy({
+            mapId: mapInstanceId,
+            delta: -0.9,
+            minZoom,
+            maxZoom: MAX_CAMPUS_ZOOM,
+            recenterLat: !snap.freeZoom ? snap.center[0] : undefined,
+            recenterLng: !snap.freeZoom ? snap.center[1] : undefined,
+            durationMs: 165,
+          }).then((res) => {
+            if (res.animated) {
+              if (typeof res.zoom === 'number') {
+                nativeCameraZoomRef.current = res.zoom;
+                if (!snap.freeZoom && res.zoom <= minZoom + 0.06) {
+                  nativeCameraCenterRef.current = snap.center;
+                }
+              }
+              return;
             }
-            void nativeMapRef.current.setCamera({
-              ...(recenter ? { coordinate: { lat: snap.center[0], lng: snap.center[1] } } : {}),
-              zoom: nextZoom,
-              animate: true,
-            });
-          }
+            if (nativeMapRef.current === map) {
+              const nextZoom = Math.max(minZoom, nativeCameraZoomRef.current - 0.9);
+              nativeCameraZoomRef.current = nextZoom;
+              const recenter = !snap.freeZoom && nextZoom <= minZoom + 0.06;
+              if (recenter) {
+                nativeCameraCenterRef.current = snap.center;
+              }
+              void map.setCamera({
+                ...(recenter ? { coordinate: { lat: snap.center[0], lng: snap.center[1] } } : {}),
+                zoom: nextZoom,
+                animate: true,
+              });
+            }
+          });
         },
       }),
-      []
+      [mapInstanceId, moveCameraSnappy]
     );
 
     const syncNativeCircle = useCallback(async (map: NativeGoogleMapHandle) => {
@@ -329,8 +559,8 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       }
       if (seq !== nativePinsSyncSeqRef.current) return;
 
-      const { locationSharing, pins, activePinId } = latestPropsRef.current;
-      if (!locationSharing || pins.length === 0) return;
+      const { pins, activePinId } = latestPropsRef.current;
+      if (pins.length === 0) return;
 
       const renderedIcons = await Promise.all(
         pins.map((pin) => {
@@ -413,10 +643,50 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       }
     }, []);
 
-    // Native Google Maps lifecycle: fixed viewport size on mount, zero drag-resize sync,
-    // strict transparency acquisition only while active.
+    const syncObstacleRectsNow = useCallback(() => {
+      if (!Capacitor.isNativePlatform()) return;
+      if (!nativeMapRef.current || latestPropsRef.current.active === false || latestPropsRef.current.touchDisabled || effectiveChapterSlidingRef.current) {
+        if (lastObstacleSignatureRef.current !== '') {
+          lastObstacleSignatureRef.current = '';
+          void setNativeMapObstacleRects(mapInstanceId, null);
+        }
+        return;
+      }
+      const rects = collectMapObstacleRects(nativeSlotRef.current);
+      const signature = rects
+        .map((r) => `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`)
+        .join('|');
+      if (signature === lastObstacleSignatureRef.current) return;
+      lastObstacleSignatureRef.current = signature;
+      void setNativeMapObstacleRects(mapInstanceId, rects);
+    }, [mapInstanceId]);
+
+    const mountNativeGoogleMapSyncBounds = useCallback(
+      (map: NativeGoogleMapHandle, force = false) => {
+        if (!nativeHostRef.current || latestPropsRef.current.active === false) return;
+        const currentRect = nativeHostRef.current.getBoundingClientRect();
+        const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+        const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+        if (!isRectSettledOnScreen(currentRect, viewportW, viewportH)) return;
+        const normalized: NormalizedMapRect = {
+          left: Math.round(currentRect.left),
+          top: Math.round(currentRect.top),
+          width: Math.round(currentRect.width),
+          height: Math.round(currentRect.height),
+        };
+        if (!force && !hasRectChangedSignificantly(lastSyncedBoundsRef.current, normalized, 2)) {
+          return;
+        }
+        lastSyncedBoundsRef.current = normalized;
+        void Promise.resolve(map.updateMapBounds?.()).catch(() => {});
+      },
+      []
+    );
+
+    // Native Google Maps lifecycle: mount once when first activated (or pre-warmed on idle),
+    // keep chapter MapView warm across tab switches (pause/hide on inactive), and destroy cleanly on unmount.
     useEffect(() => {
-      if (!isActive) {
+      if (!shouldKeepNativeMapMounted) {
         setLiveMapReadyToReveal(false);
         releaseNativeMapTransparency(transparencyOwnerId);
         return;
@@ -431,10 +701,16 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       let customMapEl: HTMLElement | null = null;
       let boundsSyncTimer: number | null = null;
       let hostResizeObserver: ResizeObserver | null = null;
+      let obstacleMutationObserver: MutationObserver | null = null;
+      let obstacleRafId = 0;
       let poiListenerHandle: PluginListenerHandle | null = null;
 
+      lastSyncedBoundsRef.current = null;
+      lastObstacleSignatureRef.current = '';
       setLiveMapReadyToReveal(false);
-      acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
+      if (transparencyMode === 'modal' && latestPropsRef.current.active !== false) {
+        acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
+      }
 
       const mountNativeGoogleMap = async () => {
         try {
@@ -445,26 +721,47 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
             return;
           }
 
-          const { GoogleMap } = await import('@capacitor/google-maps');
+          const { GoogleMap } = await loadGoogleMapsModule();
           if (disposed || !nativeHostRef.current) return;
 
+          const viewportW = window.innerWidth || document.documentElement.clientWidth || 360;
+          const viewportH = window.innerHeight || document.documentElement.clientHeight || 640;
+          const initialRect = nativeHostRef.current.getBoundingClientRect();
+
+          let resolvedRect: NormalizedMapRect | null = null;
           if (transparencyMode === 'chapter') {
-            await waitForNativeChapterSlideIdle(520, () => disposed);
-            if (disposed || !nativeHostRef.current) return;
+            // Compute settled on-screen coordinates directly so GoogleMap.create() runs in parallel
+            // with chapter sliding or background pre-warming instead of blocking 240-360ms upfront.
+            resolvedRect = computeNormalizedChapterMapRect(initialRect, viewportW, viewportH);
           }
 
-          // Wait until horizontal chapter slide / modal entrance settles on-screen so
-          // @capacitor/google-maps never locks native MapView margins to an off-screen x/y.
-          const settledRect = await waitForStableOnScreenBounds(nativeHostRef.current, {
-            maxWaitMs: 650,
-            stableFrames: 2,
-            isCancelled: () => disposed,
-          });
-          if (disposed || !nativeHostRef.current) return;
+          if (!resolvedRect) {
+            const hasImmediateValidRect =
+              initialRect.width >= 20 &&
+              initialRect.height >= 20 &&
+              isRectSettledOnScreen(initialRect, viewportW, viewportH);
+            const settledRect = hasImmediateValidRect
+              ? initialRect
+              : await waitForStableOnScreenBounds(nativeHostRef.current, {
+                  maxWaitMs: transparencyMode === 'modal' ? 90 : 180,
+                  stableFrames: 1,
+                  isCancelled: () => disposed,
+                });
+            if (disposed || !nativeHostRef.current) return;
+            const rect = settledRect ?? nativeHostRef.current.getBoundingClientRect();
+            if (rect.width < 20 || rect.height < 20) {
+              throw new Error('Native map host has no usable layout');
+            }
+            resolvedRect = {
+              left: Math.round(rect.left),
+              top: Math.round(rect.top),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+            };
+          }
 
-          const rect = settledRect ?? nativeHostRef.current.getBoundingClientRect();
-          const fixedWidth = Math.max(1, Math.round(rect.width || nativeHostRef.current.clientWidth || 360));
-          const fixedHeight = Math.max(1, Math.round(rect.height || nativeHostRef.current.clientHeight || 480));
+          const fixedWidth = Math.max(1, resolvedRect.width);
+          const fixedHeight = Math.max(1, resolvedRect.height);
 
           customMapEl = document.createElement('capacitor-google-map');
           customMapEl.style.display = 'block';
@@ -484,16 +781,16 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           nativeMinZoomRef.current = isFreeZoom ? 2 : fitZoom;
           nativeCameraZoomRef.current = startZoom;
           nativeCameraCenterRef.current = startCenter;
+          lastAppliedCameraKeyRef.current = `${snap.center[0]}:${snap.center[1]}:${snap.radiusMeters}:${isFreeZoom ? '1' : '0'}`;
 
           const createConfig = buildNativeGoogleMapCreateConfig({
             center: startCenter,
             zoom: startZoom,
             width: fixedWidth,
             height: fixedHeight,
-            x: rect.left,
-            y: rect.top,
+            x: resolvedRect.left,
+            y: resolvedRect.top,
           });
-
           const rawMap = await GoogleMap.create({
             id: mapInstanceId,
             element: customMapEl,
@@ -510,22 +807,21 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
 
           createdMap = map;
           nativeMapRef.current = map;
+          // GoogleMap.create reads the live element rect and overwrites config.x/y.
+          // A prewarmed or sliding chapter must sync again when its real rect settles.
+          lastSyncedBoundsRef.current = null;
 
           // Keep native bounds fixed on mount to disable scroll/drag coordinate chasing and prevent 1-frame lag.
           map.disableScrolling();
 
           const syncSettledBounds = () => {
-            if (disposed || !nativeHostRef.current) return;
-            const currentRect = nativeHostRef.current.getBoundingClientRect();
-            const viewportW = window.innerWidth || document.documentElement.clientWidth || 0;
-            const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
-            if (isRectSettledOnScreen(currentRect, viewportW, viewportH)) {
-              void Promise.resolve(map.updateMapBounds?.()).catch(() => {});
-            }
+            if (disposed) return;
+            mountNativeGoogleMapSyncBounds(map, false);
+            syncObstacleRectsNow();
           };
 
           syncSettledBounds();
-          boundsSyncTimer = window.setTimeout(syncSettledBounds, 180);
+          boundsSyncTimer = window.setTimeout(syncSettledBounds, 220);
 
           if (typeof ResizeObserver !== 'undefined' && nativeHostRef.current) {
             hostResizeObserver = new ResizeObserver(() => {
@@ -534,159 +830,189 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
             hostResizeObserver.observe(nativeHostRef.current);
           }
 
-          if (effectiveChapterSlidingRef.current) {
+          const scheduleObstacleSync = () => {
+            if (disposed || obstacleRafId) return;
+            obstacleRafId = window.requestAnimationFrame(() => {
+              obstacleRafId = 0;
+              if (!disposed) syncObstacleRectsNow();
+            });
+          };
+          if (typeof MutationObserver !== 'undefined' && nativeSlotRef.current?.parentElement) {
+            obstacleMutationObserver = new MutationObserver(scheduleObstacleSync);
+            obstacleMutationObserver.observe(nativeSlotRef.current.parentElement, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['class', 'style', 'hidden'],
+            });
+          }
+
+          const currentlyActive = latestPropsRef.current.active !== false;
+          const shouldHideInitially = !currentlyActive || effectiveChapterSlidingRef.current;
+          if (shouldHideInitially) {
             void setNativeMapVisible(mapInstanceId, false);
           }
 
-          if (latestPropsRef.current.touchDisabled || effectiveChapterSlidingRef.current) {
-            await map.disableTouch().catch(() => {});
-          } else {
-            await map.enableTouch().catch(() => {});
-          }
+          // Run camera constraints, touch mode, and core listeners in parallel so the map is interactive immediately.
+          const setupTasks: Array<Promise<unknown>> = [
+            applyConstraintsForProps(snap.center, snap.radiusMeters, isFreeZoom, fitZoom),
+            (async () => {
+              if (shouldHideInitially || latestPropsRef.current.touchDisabled) {
+                await map.disableTouch().catch(() => {});
+              } else {
+                await map.enableTouch().catch(() => {});
+              }
+            })(),
+            map.setOnMapClickListener((ev) => {
+              if (!onMapClickRef.current) return;
+              const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+              if (norm) {
+                onMapClickRef.current(norm.lat, norm.lng);
+              } else {
+                onMapClickRef.current(ev.latitude, ev.longitude);
+              }
+            }),
+            map.setOnMarkerClickListener((ev) => {
+              const matchedPinId = nativeMarkerToPinIdRef.current.get(ev.markerId);
+              if (matchedPinId) {
+                onSelectPinRef.current?.(matchedPinId);
+              }
+            }),
+            map.setOnCameraMoveStartedListener((ev) => {
+              nativeGestureActiveRef.current = Boolean(ev.isGesture);
+            }),
+            map.setOnCameraIdleListener((ev) => {
+              const observedZoom =
+                typeof ev.zoom === 'number' && Number.isFinite(ev.zoom)
+                  ? ev.zoom
+                  : nativeCameraZoomRef.current;
+              nativeCameraZoomRef.current = observedZoom;
 
-          await map.setOnMapClickListener((ev) => {
-            if (!onMapClickRef.current) return;
-            const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
-            if (norm) {
-              onMapClickRef.current(norm.lat, norm.lng);
-            } else {
-              onMapClickRef.current(ev.latitude, ev.longitude);
-            }
-          });
+              const hasCoords = Number.isFinite(ev.latitude) && Number.isFinite(ev.longitude);
+              if (hasCoords) {
+                nativeCameraCenterRef.current = [ev.latitude, ev.longitude];
+              }
 
-          if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MapPoiTap')) {
-            try {
-              poiListenerHandle = await MapPoiTap.addListener('onPoiClick', (ev) => {
-                if (disposed || ev.mapId !== mapInstanceId) return;
-                const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
-                const lat = norm ? norm.lat : ev.latitude;
-                const lng = norm ? norm.lng : ev.longitude;
-                const name = (ev.name ?? '').trim();
-                const placeId = (ev.placeId ?? '').trim() || undefined;
-                if (name && onPoiClickRef.current) {
-                  onPoiClickRef.current({ name, placeId, lat, lng });
-                } else if (onMapClickRef.current) {
-                  onMapClickRef.current(lat, lng);
-                }
-              });
-              await MapPoiTap.attachPoiListener({ mapId: mapInstanceId });
-            } catch {
-              // Non-fatal: generic map click still works if native POI bridge is unavailable
-            }
-          }
-
-          await map.setOnMarkerClickListener((ev) => {
-            const matchedPinId = nativeMarkerToPinIdRef.current.get(ev.markerId);
-            if (matchedPinId) {
-              onSelectPinRef.current?.(matchedPinId);
-            }
-          });
-
-          await map.setOnCameraMoveStartedListener((ev) => {
-            nativeGestureActiveRef.current = Boolean(ev.isGesture);
-          });
-
-          await map.setOnCameraIdleListener((ev) => {
-            const observedZoom =
-              typeof ev.zoom === 'number' && Number.isFinite(ev.zoom)
-                ? ev.zoom
-                : nativeCameraZoomRef.current;
-            nativeCameraZoomRef.current = observedZoom;
-
-            const hasCoords = Number.isFinite(ev.latitude) && Number.isFinite(ev.longitude);
-            if (hasCoords) {
-              nativeCameraCenterRef.current = [ev.latitude, ev.longitude];
-            }
-
-            if (programmaticMoveRef.current) {
-              programmaticMoveRef.current = false;
-              nativeGestureActiveRef.current = false;
-              return;
-            }
-
-            const snap = latestPropsRef.current;
-            if (!snap.freeZoom && snap.radiusMeters > 0) {
-              const minZoom = nativeMinZoomRef.current;
-              const zoomTooLow = observedZoom < minZoom - 0.04;
-              const targetZoom = zoomTooLow ? minZoom : observedZoom;
-              const atMinZoom = targetZoom <= minZoom + 0.06;
-              const currCenter: [number, number] = hasCoords
-                ? [ev.latitude, ev.longitude]
-                : nativeCameraCenterRef.current;
-
-              // Allow brief elastic overshoot during gestures, then firmly pull back on release.
-              const clampedCenter = atMinZoom
-                ? {
-                    lat: snap.center[0],
-                    lng: snap.center[1],
-                    clamped: distanceMetersBetween(snap.center, currCenter) > 4,
-                  }
-                : clampCoordinateToRadius(snap.center, currCenter, snap.radiusMeters);
-
-              if (zoomTooLow || clampedCenter.clamped) {
-                nativeCameraZoomRef.current = targetZoom;
-                nativeCameraCenterRef.current = [clampedCenter.lat, clampedCenter.lng];
+              if (programmaticMoveRef.current) {
+                programmaticMoveRef.current = false;
                 nativeGestureActiveRef.current = false;
-                programmaticMoveRef.current = true;
-                const durationMs = atMinZoom ? 250 : 220;
-                void animateNativeMapCameraSnappy({
-                  mapId: mapInstanceId,
-                  lat: clampedCenter.lat,
-                  lng: clampedCenter.lng,
-                  zoom: targetZoom,
-                  durationMs,
-                }).then((animated) => {
-                  if (!animated && nativeMapRef.current === map) {
-                    void map.setCamera({
-                      coordinate: { lat: clampedCenter.lat, lng: clampedCenter.lng },
-                      zoom: targetZoom,
-                      animate: true,
-                    });
-                  }
-                });
                 return;
               }
-            }
 
-            if (hasCoords && nativeGestureActiveRef.current && onCenterChangeRef.current) {
-              nativeGestureActiveRef.current = false;
-              const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
-              onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
-            }
-            scheduleSnapshotCapture(180);
-          });
+              const currentSnap = latestPropsRef.current;
+              if (!currentSnap.freeZoom && currentSnap.radiusMeters > 0) {
+                const minZoom = nativeMinZoomRef.current;
+                const zoomTooLow = observedZoom < minZoom - 0.03;
+                const zoomTooHigh = observedZoom > MAX_CAMPUS_ZOOM + 0.05;
+                const targetZoom = zoomTooLow
+                  ? minZoom
+                  : zoomTooHigh
+                    ? MAX_CAMPUS_ZOOM
+                    : observedZoom;
+                const allowedPanMeters = computeAllowedPanRadiusMeters(
+                  currentSnap.radiusMeters,
+                  targetZoom,
+                  minZoom
+                );
+                const currCenter: [number, number] = hasCoords
+                  ? [ev.latitude, ev.longitude]
+                  : nativeCameraCenterRef.current;
 
-          await syncNativeCircle(map);
-          await syncNativePins(map);
-          await syncNativePickerMarker(map);
+                const clampedCenter =
+                  allowedPanMeters <= 1
+                    ? {
+                        lat: currentSnap.center[0],
+                        lng: currentSnap.center[1],
+                        clamped: distanceMetersBetween(currentSnap.center, currCenter) > 4,
+                      }
+                    : clampCoordinateToRadius(currentSnap.center, currCenter, allowedPanMeters);
 
-          if (!isFreeZoom && snap.radiusMeters > 0) {
-            // Tight elastic bounds & zoom give match Leaflet's snappy rubber-band feel.
-            const elasticBounds = computeRadiusBoundingBox(
-              snap.center,
-              Math.max(50, Math.round(snap.radiusMeters * 1.2))
-            );
-            void applyNativeMapCameraConstraints({
-              mapId: mapInstanceId,
-              bounds: elasticBounds,
-              minZoom: Math.max(11, fitZoom - 0.35),
-              maxZoom: 20,
-              edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
-            });
-          } else {
-            void applyNativeMapCameraConstraints({
-              mapId: mapInstanceId,
-              clear: true,
-              edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
-            });
+                if (zoomTooLow || zoomTooHigh || clampedCenter.clamped) {
+                  nativeCameraZoomRef.current = targetZoom;
+                  nativeCameraCenterRef.current = [clampedCenter.lat, clampedCenter.lng];
+                  nativeGestureActiveRef.current = false;
+                  moveCameraSnappy(map, {
+                    lat: clampedCenter.lat,
+                    lng: clampedCenter.lng,
+                    zoom: targetZoom,
+                    durationMs: 185,
+                  });
+                  return;
+                }
+              }
+
+              if (hasCoords && nativeGestureActiveRef.current && onCenterChangeRef.current) {
+                nativeGestureActiveRef.current = false;
+                const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+                onCenterChangeRef.current(norm?.lat ?? ev.latitude, norm?.lng ?? ev.longitude);
+              } else {
+                nativeGestureActiveRef.current = false;
+              }
+            }),
+          ];
+
+          // Attach built-in POI tap listener non-blocking so retry loops never delay map reveal.
+          if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MapPoiTap')) {
+            void (async () => {
+              try {
+                poiListenerHandle = await MapPoiTap.addListener('onPoiClick', (ev) => {
+                  if (disposed || ev.mapId !== mapInstanceId) return;
+                  const norm = normalizeWorldCoordinates(ev.latitude, ev.longitude);
+                  const lat = norm ? norm.lat : ev.latitude;
+                  const lng = norm ? norm.lng : ev.longitude;
+                  const name = (ev.name ?? '').trim();
+                  const placeId = (ev.placeId ?? '').trim() || undefined;
+                  if (name && onPoiClickRef.current) {
+                    onPoiClickRef.current({ name, placeId, lat, lng });
+                  } else if (onMapClickRef.current) {
+                    onMapClickRef.current(lat, lng);
+                  }
+                });
+                if (!disposed) {
+                  await MapPoiTap.attachPoiListener({ mapId: mapInstanceId });
+                }
+              } catch {
+                // Non-fatal: generic map click still works if native POI bridge is unavailable
+              }
+            })();
           }
 
-          if (transparencyMode === 'chapter') {
-            await waitForNativeMapLoaded(mapInstanceId, 450);
+          // Fire decorative overlays in parallel without blocking initial map reveal.
+          void Promise.all([
+            syncNativeCircle(map),
+            syncNativePins(map),
+            syncNativePickerMarker(map),
+          ]);
+
+          await Promise.all(setupTasks);
+          if (disposed) return;
+
+          // If chapter was still sliding while GoogleMap.create() ran in parallel, wait for slide end before revealing.
+          if (transparencyMode === 'chapter' && latestPropsRef.current.active !== false && getNativeMapChapterSliding()) {
+            await waitForNativeChapterSlideIdle(320, () => disposed);
+            if (disposed) return;
           }
-          if (!disposed && !effectiveChapterSlidingRef.current) {
-            setLiveMapReadyToReveal(true);
-            scheduleSnapshotCapture(220);
+
+          const nowActive = latestPropsRef.current.active !== false && !effectiveChapterSlidingRef.current;
+          if (nowActive) {
+            if (shouldHideInitially) {
+              await setNativeMapVisible(mapInstanceId, true);
+              if (disposed) return;
+              mountNativeGoogleMapSyncBounds(map, false);
+              if (!latestPropsRef.current.touchDisabled) {
+                void map.enableTouch().catch(() => {});
+              }
+            }
+            syncObstacleRectsNow();
+            const loaded = transparencyMode === 'chapter' ? await checkFirstTiles(map) : null;
+            if (!disposed && latestPropsRef.current.active !== false && !effectiveChapterSlidingRef.current) {
+              if (loaded === false) {
+                onFallbackToOsm();
+                return;
+              }
+              setLiveMapReadyToReveal(true);
+              scheduleSnapshotCapture(1800, true);
+            }
           }
         } catch {
           if (!disposed) {
@@ -696,16 +1022,22 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         }
       };
 
-      rafId = window.requestAnimationFrame(() => {
-        if (!disposed) {
-          void mountNativeGoogleMap();
-        }
-      });
+      const startRect = hostEl.getBoundingClientRect();
+      if (startRect.width >= 20 && startRect.height >= 20) {
+        void mountNativeGoogleMap();
+      } else {
+        rafId = window.requestAnimationFrame(() => {
+          if (!disposed) {
+            void mountNativeGoogleMap();
+          }
+        });
+      }
 
       return () => {
         disposed = true;
         setLiveMapReadyToReveal(false);
-        window.cancelAnimationFrame(rafId);
+        if (rafId) window.cancelAnimationFrame(rafId);
+        if (obstacleRafId) window.cancelAnimationFrame(obstacleRafId);
         if (snapshotTimerRef.current !== null) {
           window.clearTimeout(snapshotTimerRef.current);
           snapshotTimerRef.current = null;
@@ -717,6 +1049,10 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         if (hostResizeObserver) {
           hostResizeObserver.disconnect();
           hostResizeObserver = null;
+        }
+        if (obstacleMutationObserver) {
+          obstacleMutationObserver.disconnect();
+          obstacleMutationObserver = null;
         }
         if (poiListenerHandle) {
           void poiListenerHandle.remove().catch(() => {});
@@ -730,6 +1066,8 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         nativeMarkerToPinIdRef.current.clear();
         nativePickerMarkerIdsRef.current = [];
         nativeCircleIdsRef.current = [];
+        lastSyncedBoundsRef.current = null;
+        lastObstacleSignatureRef.current = '';
         const mapToDestroy = createdMap ?? nativeMapRef.current;
         if (nativeMapRef.current === mapToDestroy) {
           nativeMapRef.current = null;
@@ -744,10 +1082,15 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         }
       };
     }, [
-      isActive,
+      shouldKeepNativeMapMounted,
       mapInstanceId,
       transparencyMode,
       transparencyOwnerId,
+      applyConstraintsForProps,
+      checkFirstTiles,
+      moveCameraSnappy,
+      mountNativeGoogleMapSyncBounds,
+      syncObstacleRectsNow,
       syncNativeCircle,
       syncNativePins,
       syncNativePickerMarker,
@@ -755,12 +1098,22 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       onFallbackToOsm,
     ]);
 
-    // Keep WebView snapshot opaque above the native MapView while sliding chapters,
-    // hiding the fixed-position native MapView only after the snapshot paints.
+    // Warm chapter reuse: pause & hide MapView cleanly when switching away to another tab,
+    // and resume & reveal instantaneously (<30ms) when returning to the Map tab.
     useEffect(() => {
-      if (transparencyMode !== 'chapter' || !isActive) return;
-
+      if (transparencyMode !== 'chapter') return;
       const map = nativeMapRef.current;
+
+      if (!isActive) {
+        setLiveMapReadyToReveal(false);
+        releaseNativeMapTransparency(transparencyOwnerId);
+        if (map) {
+          void map.disableTouch().catch(() => {});
+          void setNativeMapVisible(mapInstanceId, false);
+        }
+        return;
+      }
+
       if (!map) return;
 
       let cancelled = false;
@@ -772,17 +1125,32 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           void map.disableTouch().catch(() => {});
           void setNativeMapVisible(mapInstanceId, false);
         } else {
-          void setNativeMapVisible(mapInstanceId, true);
-          const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-          if (!latestPropsRef.current.touchDisabled && !hidden) {
-            void map.enableTouch().catch(() => {});
-          }
-          innerRaf = window.requestAnimationFrame(() => {
-            if (!cancelled) {
-              setLiveMapReadyToReveal(true);
-              scheduleSnapshotCapture(200);
+          void (async () => {
+            if (getNativeMapChapterSliding()) {
+              await waitForNativeChapterSlideIdle(320, () => cancelled);
             }
-          });
+            if (cancelled || latestPropsRef.current.active === false) return;
+            await setNativeMapVisible(mapInstanceId, true);
+            if (cancelled) return;
+            mountNativeGoogleMapSyncBounds(map, false);
+            syncObstacleRectsNow();
+            const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+            if (!latestPropsRef.current.touchDisabled && !hidden) {
+              void map.enableTouch().catch(() => {});
+            }
+            const loaded = await checkFirstTiles(map);
+            if (cancelled || effectiveChapterSlidingRef.current) return;
+            if (loaded === false) {
+              onFallbackToOsm();
+              return;
+            }
+            innerRaf = window.requestAnimationFrame(() => {
+              if (!cancelled) {
+                setLiveMapReadyToReveal(true);
+                scheduleSnapshotCapture(1800);
+              }
+            });
+          })();
         }
       });
 
@@ -793,7 +1161,18 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           window.cancelAnimationFrame(innerRaf);
         }
       };
-    }, [transparencyMode, isActive, effectiveChapterSliding, mapInstanceId, scheduleSnapshotCapture]);
+    }, [
+      transparencyMode,
+      transparencyOwnerId,
+      isActive,
+      effectiveChapterSliding,
+      checkFirstTiles,
+      onFallbackToOsm,
+      mapInstanceId,
+      mountNativeGoogleMapSyncBounds,
+      syncObstacleRectsNow,
+      scheduleSnapshotCapture,
+    ]);
 
     // Toggle native map touch handling cleanly when web overlays/sheets open, sliding, or app hides, without resizing the map.
     useEffect(() => {
@@ -807,6 +1186,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         } else {
           void map.enableTouch().catch(() => {});
         }
+        syncObstacleRectsNow();
       };
       syncTouch();
       if (typeof document === 'undefined') return;
@@ -814,13 +1194,17 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       return () => {
         document.removeEventListener('visibilitychange', syncTouch);
       };
-    }, [isActive, props.touchDisabled, effectiveChapterSliding]);
+    }, [isActive, props.touchDisabled, effectiveChapterSliding, syncObstacleRectsNow]);
 
     // Smooth camera + radius ring update on campus/radius change without tearing down native map.
     useEffect(() => {
       if (!isActive) return;
       const map = nativeMapRef.current;
       if (!map) return;
+      const cameraKey = `${centerLat}:${centerLng}:${props.radiusMeters}:${props.freeZoom ? '1' : '0'}`;
+      if (lastAppliedCameraKeyRef.current === cameraKey) return;
+      lastAppliedCameraKeyRef.current = cameraKey;
+
       const host = nativeHostRef.current;
       const fitZoom = computeCampusFitZoom(
         centerLat,
@@ -834,34 +1218,11 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         : fitZoom;
       nativeCameraZoomRef.current = nextZoom;
       nativeCameraCenterRef.current = [centerLat, centerLng];
-      programmaticMoveRef.current = true;
-      void map.setCamera({
-        coordinate: { lat: centerLat, lng: centerLng },
-        zoom: nextZoom,
-        animate: true,
-      });
+      moveCameraSnappy(map, { lat: centerLat, lng: centerLng, zoom: nextZoom, durationMs: 220 });
       void syncNativeCircle(map).then(() => {
-        scheduleSnapshotCapture(280);
+        scheduleSnapshotCapture(1800, true);
       });
-      if (!props.freeZoom && props.radiusMeters > 0) {
-        const elasticBounds = computeRadiusBoundingBox(
-          [centerLat, centerLng],
-          Math.max(50, Math.round(props.radiusMeters * 1.2))
-        );
-        void applyNativeMapCameraConstraints({
-          mapId: mapInstanceId,
-          bounds: elasticBounds,
-          minZoom: Math.max(11, fitZoom - 0.35),
-          maxZoom: 20,
-          edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
-        });
-      } else {
-        void applyNativeMapCameraConstraints({
-          mapId: mapInstanceId,
-          clear: true,
-          edgeSwipeInsetDp: transparencyMode === 'chapter' ? 44 : 0,
-        });
-      }
+      void applyConstraintsForProps([centerLat, centerLng], props.radiusMeters, Boolean(props.freeZoom), fitZoom);
     }, [
       isActive,
       centerLat,
@@ -869,30 +1230,26 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       props.radiusMeters,
       props.freeZoom,
       props.initialZoom,
-      mapInstanceId,
-      transparencyMode,
+      applyConstraintsForProps,
+      moveCameraSnappy,
       syncNativeCircle,
       scheduleSnapshotCapture,
     ]);
 
-    // Sync friend avatar markers on native Google Map.
+    // Sync friend avatar markers on native Google Map without triggering per-selection GPU snapshot stalls.
     useEffect(() => {
       if (!isActive) return;
       const map = nativeMapRef.current;
       if (!map) return;
-      void syncNativePins(map).then(() => {
-        scheduleSnapshotCapture(240);
-      });
-    }, [isActive, props.locationSharing, props.pins, props.activePinId, syncNativePins, scheduleSnapshotCapture]);
+      void syncNativePins(map);
+    }, [isActive, props.pins, props.activePinId, syncNativePins]);
 
-    // Sync picker spot marker on native Google Map.
+    // Sync picker spot marker on native Google Map without triggering per-tap GPU snapshot stalls.
     useEffect(() => {
       if (!isActive) return;
       const map = nativeMapRef.current;
       if (!map) return;
-      void syncNativePickerMarker(map).then(() => {
-        scheduleSnapshotCapture(240);
-      });
+      void syncNativePickerMarker(map);
     }, [
       isActive,
       pickerLat,
@@ -900,7 +1257,6 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       props.pickerLabel,
       props.hidePickerMarker,
       syncNativePickerMarker,
-      scheduleSnapshotCapture,
     ]);
 
     const showSnapshotCover =
@@ -910,6 +1266,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
 
     return (
       <div
+        ref={nativeSlotRef}
         data-map-provider="google-native"
         data-native-map-slot="true"
         data-no-chat-drawer-swipe="true"
@@ -918,21 +1275,26 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         className="kn-native-google-map-slot relative w-full h-full z-0"
         style={{
           touchAction: 'none',
-          backgroundColor: showSnapshotCover ? '#EEF2F6' : 'transparent',
+          backgroundColor: transparencyMode === 'chapter' && !liveMapReadyToReveal
+            ? 'var(--kn-surface-subtle)'
+            : 'transparent',
           pointerEvents: props.touchDisabled || effectiveChapterSliding ? 'none' : 'auto',
         }}
       >
         <div ref={nativeHostRef} className="w-full h-full" style={{ background: 'transparent' }} />
-        {transparencyMode === 'chapter' && snapshotUrl && (
+        {transparencyMode === 'chapter' && isActive && !liveMapReadyToReveal && !showSnapshotCover && (
+          <div role="status" className="absolute inset-0 grid place-items-center text-[13px] text-[var(--kn-text-secondary)]">
+            地図を読み込み中…
+          </div>
+        )}
+        {showSnapshotCover && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={snapshotUrl}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className={`pointer-events-none select-none absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
-              showSnapshotCover ? 'opacity-100' : 'opacity-0'
-            }`}
+            className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover"
           />
         )}
       </div>

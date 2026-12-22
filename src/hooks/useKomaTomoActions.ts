@@ -1,5 +1,6 @@
 'use client';
 
+import { chatMapPinId, isChatMapPin } from '@/lib/chatMapPins';
 import { useCallback, useEffect, useRef } from 'react';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { shouldPreserveQaDemoData } from '@/data/seedCore';
@@ -215,7 +216,10 @@ export function useKomaTomoActions(
       const yearNum = Number(curYear.match(/^(\d)/)?.[1] ?? '2');
       void syncKomaPhotosToStorage(activeUid, next.photos).then(async (uploadedPhotos) => {
         curSetMyPhotos(uploadedPhotos);
-        if (!UUID_RE.test(activeUid)) return;
+        if (!UUID_RE.test(activeUid)) {
+          curShowToast('プロフィールを保存しました');
+          return;
+        }
         const res = await upsertLiveKomaProfile({
           userId: activeUid,
           universityId: activeUniId,
@@ -237,10 +241,8 @@ export function useKomaTomoActions(
           })(),
           qa: next.qa,
         });
-        if (!res.ok) {
-          curShowToast('プロフィールを保存できませんでした');
-        }
-      });
+        curShowToast(res.ok ? 'プロフィールを保存しました' : 'プロフィールを保存できませんでした');
+      }).catch(() => curShowToast('プロフィールを保存できませんでした'));
     },
     []
   );
@@ -415,63 +417,58 @@ export function useKomaTomoActions(
   );
 
   const handlePromoteKomaToMap = useCallback((kthId: string) => {
-    const {
-      komaThreads: curKomaThreads,
-      komaProfiles: curKomaProfiles,
-      selectedCampus: curSelectedCampus,
-      setKomaProfiles: curSetKomaProfiles,
-      setDmThreads: curSetDmThreads,
-      setCampusData: curSetCampusData,
-    } = latestRef.current;
-
-    const kth = curKomaThreads.find((t) => t.id === kthId);
-    const prof = kth ? curKomaProfiles.find((p) => p.id === kth.profileId) : null;
-    if (!prof) return;
-    if (prof.promotedToMap) {
+    const { komaThreads, selectedCampus, campusData, setDmThreads, setCampusData, showToast } =
+      latestRef.current;
+    const thread = komaThreads.find((candidate) => candidate.id === kthId);
+    const campus = campusData[selectedCampus];
+    if (!thread || !campus) {
+      showToast('マップに追加できませんでした。キャンパスを確認してください');
       return;
     }
-    const newDmId = `dm_promoted_${prof.id}`;
-    curSetKomaProfiles((prev) => prev.map((p) => (p.id === prof.id ? { ...p, promotedToMap: true } : p)));
-    curSetDmThreads((prev) =>
-      prev.some((t) => t.id === newDmId)
-        ? prev
-        : [
-            {
-              id: newDmId,
-              category: '友だち',
-              name: prof.name,
-              sub: prof.sub,
-              doodleIdx: prof.doodleIdx,
-              unread: true,
-              time: 'たった今',
-              messages: [{ from: 'them', text: '追加ありがとう！アプリを開いているときにキャンパス周辺で合流しよう〜', time: 'たった今' }],
-            },
-            ...prev,
-          ]
-    );
-    curSetCampusData((prev) => {
-      const cur = prev[curSelectedCampus];
-      if (!cur || cur.pins.some((p) => p.threadId === newDmId)) return prev;
+
+    const pinId = chatMapPinId(thread.profileId);
+    if (campus.pins.some((pin) => pin.id === pinId)) return;
+
+    const dmId = `dm_promoted_${thread.profileId}`;
+    setDmThreads((prev) => prev.some((dm) => dm.id === dmId) ? prev : [{
+      id: dmId,
+      category: '友だち',
+      profileId: thread.profileId,
+      name: thread.name,
+      sub: thread.sub,
+      avatarUrl: thread.avatarUrl,
+      doodleIdx: thread.doodleIdx,
+      unread: false,
+      time: '',
+      messages: [],
+    }, ...prev]);
+    setCampusData((prev) => {
+      const currentCampus = prev[selectedCampus];
+      if (!currentCampus || currentCampus.pins.some((pin) => pin.id === pinId)) return prev;
+
+      // Keep saved chat shortcuts near campus without using a peer's location.
+      const position = currentCampus.pins.filter(isChatMapPin).length;
+      const angle = position * 2.4 + Math.PI / 4;
+      const offset = Math.min(0.001, 0.0006 + position * 0.00005);
       return {
         ...prev,
-        [curSelectedCampus]: {
-          ...cur,
-          pins: [
-            ...cur.pins,
-            {
-              id: `mp_promoted_${prof.id}`,
-              threadId: newDmId,
-              name: prof.name,
-              sub: prof.sub,
-              doodleIdx: prof.doodleIdx,
-              lat: cur.center[0] + 0.0014,
-              lng: cur.center[1] + 0.0016,
-              zoneLabel: 'キャンパス外周 1km圏内',
-            },
-          ],
+        [selectedCampus]: {
+          ...currentCampus,
+          pins: [...currentCampus.pins, {
+            id: pinId,
+            threadId: dmId,
+            name: thread.name,
+            sub: thread.sub,
+            avatarUrl: thread.avatarUrl,
+            doodleIdx: thread.doodleIdx,
+            lat: currentCampus.center[0] + Math.sin(angle) * offset,
+            lng: currentCampus.center[1] + Math.cos(angle) * offset,
+            zoneLabel: 'チャットから追加した目印',
+          }],
         },
       };
     });
+    showToast('マップに目印を追加しました');
   }, []);
 
   return {

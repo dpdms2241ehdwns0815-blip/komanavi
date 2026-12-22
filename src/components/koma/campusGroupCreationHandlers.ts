@@ -90,7 +90,7 @@ export function createCampusGroupCreationHandlers({
 }: CampusGroupCreationContext) {
   const handleNextCreateStep = () => {
     setFormError(null);
-    if (!newCoverImageUrl) {
+    if (!newCoverImageUrl || newCoverImageUrl === GROUP_DEFAULT_COVER) {
       setFormError('グループの代表画像を設定してください。');
       return;
     }
@@ -114,7 +114,7 @@ export function createCampusGroupCreationHandlers({
 
   const handleCreateGroup = () => {
     setFormError(null);
-    if (!newCoverImageUrl) {
+    if (!newCoverImageUrl || newCoverImageUrl === GROUP_DEFAULT_COVER) {
       setFormError('グループの代表画像を設定してください。');
       return;
     }
@@ -174,7 +174,7 @@ export function createCampusGroupCreationHandlers({
       setNewCircleBadgeEnabled(false);
       setNewCircleBadgeLabel('新歓中');
       setNewCircleBadgeTone('neutral');
-      setNewCoverImageUrl(GROUP_DEFAULT_COVER);
+      setNewCoverImageUrl(null);
       setDetailRoomId(groupId);
     };
     if (remoteUserId) {
@@ -193,7 +193,7 @@ export function createCampusGroupCreationHandlers({
       };
       if (isRemoteHttpCover) {
         payload.cover_image_url = newCoverImageUrl;
-      } else if (newCoverImageUrl) {
+      } else if (newCoverImageUrl && newCoverImageUrl !== GROUP_DEFAULT_COVER) {
         initialExtras.coverImageUrlOverride = newCoverImageUrl;
       }
       const createdTitle = newTitle.trim();

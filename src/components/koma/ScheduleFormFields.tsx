@@ -52,7 +52,7 @@ export function ScheduleFormFields({
   onChangeMaxParticipants,
   location,
   onChangeLocation,
-  locationPlaceholder = '場所を入力（例: 中央図書館 2F ラウンジ）',
+  locationPlaceholder = '場所',
 }: ScheduleFormFieldsProps) {
   const calendar = calendarRange(dateMonth, dateDay);
   const isPresetTime = TIME_PRESETS.slice(0, -1).includes(timeLabel as (typeof TIME_PRESETS)[number]);

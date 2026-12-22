@@ -265,7 +265,7 @@ export function AdminNotificationSection({
                         setNoticeTitle(tpl.title);
                         setNoticeBody(tpl.body);
                       }}
-                      className="kn-press min-h-[36px] px-3 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
+                      className="kn-press px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
                     >
                       {tpl.label}
                     </button>
@@ -332,7 +332,7 @@ export function AdminNotificationSection({
                     type="text"
                     value={noticeCourseTitle}
                     onChange={(e) => setNoticeCourseTitle(e.target.value)}
-                    placeholder="対象講義名（例: 憲法Ⅰ）"
+                    placeholder="対象講義名"
                     required={noticeCategory === 'cancel_notice'}
                     className="kn-input w-full px-3 py-2 rounded-xl text-xs"
                   />
@@ -343,7 +343,7 @@ export function AdminNotificationSection({
                     type="text"
                     value={noticeTitle}
                     onChange={(e) => setNoticeTitle(e.target.value)}
-                    placeholder="タイトル（例: JR嵯峨野線 列車遅延）"
+                    placeholder="タイトル"
                     required
                     className="kn-input w-full px-3 py-2 rounded-xl text-xs"
                   />
@@ -369,7 +369,7 @@ export function AdminNotificationSection({
                 <button
                   type="submit"
                   disabled={publishingNotice}
-                  className="kn-btn-primary kn-press min-h-[40px] px-5 text-[13px] whitespace-nowrap disabled:opacity-50"
+                  className="kn-btn-primary kn-press px-5 py-2.5 text-[13px] whitespace-nowrap disabled:opacity-50"
                 >
                   {publishingNotice ? '配信中...' : 'お知らせを配信する'}
                 </button>
@@ -395,7 +395,7 @@ export function AdminNotificationSection({
                           <button
                             type="button"
                             onClick={() => void handleDeleteHomeNotice(n.id)}
-                            className="kn-press min-h-[36px] px-2.5 -my-1.5 -mr-1.5 rounded-lg text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface)] font-bold whitespace-nowrap shrink-0"
+                            className="kn-press text-[var(--kn-status-danger)] font-bold hover:underline whitespace-nowrap shrink-0"
                           >
                             削除
                           </button>
@@ -425,7 +425,7 @@ export function AdminNotificationSection({
                           <button
                             type="button"
                             onClick={() => void handleDeleteCancelNotice(c.id)}
-                            className="kn-press min-h-[36px] px-2.5 -my-1.5 -mr-1.5 rounded-lg text-[var(--kn-status-danger)] hover:bg-[var(--kn-surface)] font-bold whitespace-nowrap shrink-0"
+                            className="kn-press text-[var(--kn-status-danger)] font-bold hover:underline whitespace-nowrap shrink-0"
                           >
                             削除
                           </button>

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { GROUP_DEFAULT_COVER } from './campusGroupCreationHandlers';
 import {
   buildDefaultCampusGroups,
   isDemoCampusGroupId,
@@ -307,7 +306,7 @@ export function useCampusGroupDataLifecycle({
       }
     };
     void refresh();
-    const timer = window.setInterval(refresh, activeRoomId ? 9_000 : 35_000);
+    const timer = window.setInterval(refresh, 35_000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       cancelled = true;
@@ -338,7 +337,6 @@ export function useCampusGroupDataLifecycle({
       setDetailRoomId(null);
       setManagerRoomId(null);
       setCreateStep(1);
-      setNewCoverImageUrl((prev) => prev || GROUP_DEFAULT_COVER);
       setCreateOpen(true);
       onConsumedCreate?.();
     }

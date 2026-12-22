@@ -37,7 +37,6 @@ interface MyPageProfileHeaderProps {
   onOpenAvatar: () => void;
   onOpenQr: () => void;
   onPhotoFile: (event: ChangeEvent<HTMLInputElement>) => void;
-  photoUploadError: string | null;
 }
 
 export function MyPageProfileHeader({ userProfile, onEditProfile, ...actions }: MyPageProfileHeaderProps) {
@@ -65,7 +64,6 @@ export function MyPageProfileHeader({ userProfile, onEditProfile, ...actions }: 
       onOpenAvatar={actions.onOpenAvatar}
       onOpenQr={actions.onOpenQr}
       onPhotoFile={actions.onPhotoFile}
-      photoUploadError={actions.photoUploadError}
       editForm={
         <MyPageProfileEditForm
           uni={userProfile.uni}

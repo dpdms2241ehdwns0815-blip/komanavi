@@ -18,7 +18,17 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const MAX_FINGERPRINT_CACHE = 60;
+const FINGERPRINT_LOAD_TIMEOUT_MS = 5_000;
 const FINGERPRINT_CACHE = new Map<string, ImageFingerprint>();
+
+function setFingerprintCache(key: string, fp: ImageFingerprint): void {
+  if (FINGERPRINT_CACHE.size >= MAX_FINGERPRINT_CACHE && !FINGERPRINT_CACHE.has(key)) {
+    const oldest = FINGERPRINT_CACHE.keys().next().value;
+    if (oldest !== undefined) FINGERPRINT_CACHE.delete(oldest);
+  }
+  FINGERPRINT_CACHE.set(key, fp);
+}
 
 async function computeImageFingerprint(imageUrl: string): Promise<ImageFingerprint | null> {
   if (typeof window === 'undefined' || !imageUrl) return null;
@@ -32,7 +42,18 @@ async function computeImageFingerprint(imageUrl: string): Promise<ImageFingerpri
   if (!isSupported) return null;
 
   return new Promise((resolve) => {
+    let settled = false;
     const img = new Image();
+    const finish = (fp: ImageFingerprint | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(fp);
+    };
+    const timer = setTimeout(() => finish(null), FINGERPRINT_LOAD_TIMEOUT_MS);
+
     if (/^https?:\/\//i.test(imageUrl)) {
       img.crossOrigin = 'anonymous';
     }
@@ -46,11 +67,13 @@ async function computeImageFingerprint(imageUrl: string): Promise<ImageFingerpri
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(null);
+          finish(null);
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
         const { data } = ctx.getImageData(0, 0, w, h);
+        canvas.width = 0;
+        canvas.height = 0;
         const lum: number[] = [];
         for (let i = 0; i < data.length; i += 4) {
           lum.push(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
@@ -86,6 +109,8 @@ async function computeImageFingerprint(imageUrl: string): Promise<ImageFingerpri
             rgb16[j + 2] = d16[i + 2];
           }
         }
+        c16.width = 0;
+        c16.height = 0;
 
         const fp: ImageFingerprint = {
           aHash,
@@ -93,13 +118,13 @@ async function computeImageFingerprint(imageUrl: string): Promise<ImageFingerpri
           rgb16,
           aspect: img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1,
         };
-        FINGERPRINT_CACHE.set(imageUrl, fp);
-        resolve(fp);
+        setFingerprintCache(imageUrl, fp);
+        finish(fp);
       } catch {
-        resolve(null);
+        finish(null);
       }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => finish(null);
     img.src = imageUrl;
   });
 }

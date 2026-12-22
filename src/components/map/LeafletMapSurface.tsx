@@ -4,6 +4,7 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef 
 import { DOODLE_LIST } from '@/data/constants';
 import { normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { clampCoordinateToRadius, computeRadiusBoundingBox } from '@/lib/geo';
+import { computeAllowedPanRadiusMeters, computeCampusFitZoom } from '@/lib/nativeGoogleMaps';
 import type { MapRadiusMeters } from '@/types/komanavi';
 
 interface LeafletMapPinItem {
@@ -17,7 +18,6 @@ interface LeafletMapPinItem {
 interface LeafletMapSurfaceProps {
   center: [number, number];
   radiusMeters: MapRadiusMeters | 0;
-  locationSharing: boolean;
   pins: LeafletMapPinItem[];
   activePinId: string | null;
   pickerPin?: [number, number] | null;
@@ -70,8 +70,7 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
       const pinsLayer = pinsLayerRef.current;
       if (!L || !pinsLayer) return;
       pinsLayer.clearLayers();
-      const { locationSharing, pins, activePinId } = latestPropsRef.current;
-      if (!locationSharing) return;
+      const { pins, activePinId } = latestPropsRef.current;
 
       for (const pin of pins) {
         const isSel = pin.id === activePinId;
@@ -174,7 +173,6 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
     useEffect(() => {
       if (!containerRef.current) return;
       let disposed = false;
-      let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
       let resizeObserver: ResizeObserver | null = null;
 
       const mountLeaflet = async () => {
@@ -194,14 +192,11 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
           let fitZoom = 16;
           let campusBounds: import('leaflet').LatLngBounds | undefined;
           if (!isFreeZoom) {
-            const minSide = Math.max(220, Math.min(viewW || 390, viewH || 520));
-            const targetDiameterPx = minSide * 0.76;
-            const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
-            const fitZoomRaw = Math.log2(
-              (metersAtZoom0 * targetDiameterPx) / Math.max(100, props.radiusMeters * 2)
+            fitZoom = computeCampusFitZoom(centerLat, props.radiusMeters, viewW, viewH);
+            const bbox = computeRadiusBoundingBox(
+              [centerLat, centerLng],
+              Math.max(40, Math.round(props.radiusMeters * 0.92))
             );
-            fitZoom = Math.min(18.5, Math.max(11, Math.round(fitZoomRaw * 20) / 20));
-            const bbox = computeRadiusBoundingBox([centerLat, centerLng], Math.max(50, props.radiusMeters) * 1.2);
             campusBounds = L.latLngBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
           }
 
@@ -216,25 +211,33 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
             zoom: startZoom,
             minZoom: minAllowedZoom,
             maxZoom: 19,
+            preferCanvas: true,
             zoomSnap: 0.05,
             zoomDelta: 0.5,
             maxBounds: isFreeZoom ? undefined : campusBounds,
             maxBoundsViscosity: isFreeZoom ? 0 : 1.0,
             worldCopyJump: isFreeZoom,
             scrollWheelZoom: true,
+            wheelDebounceTime: 20,
+            wheelPxPerZoomLevel: 90,
             touchZoom: true,
             bounceAtZoomLimits: !isFreeZoom,
             dragging: true,
             inertia: true,
+            inertiaDeceleration: 2400,
+            inertiaMaxSpeed: 1800,
             doubleClickZoom: true,
             zoomControl: false,
             attributionControl: true,
           });
           leafletMapRef.current = map;
 
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap',
             maxZoom: 19,
+            keepBuffer: 2,
+            updateWhenIdle: true,
+            updateWhenZooming: false,
           }).addTo(map);
 
           const circleLayer = L.layerGroup().addTo(map);
@@ -273,10 +276,21 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
                 return;
               }
               if (props.radiusMeters > 0) {
+                const allowedPanMeters = computeAllowedPanRadiusMeters(
+                  props.radiusMeters,
+                  map.getZoom(),
+                  minAllowedZoom
+                );
+                if (allowedPanMeters <= 1) {
+                  if (map.getCenter().distanceTo(centerLatLng) > 3) {
+                    map.panTo(centerLatLng, { animate: true, duration: 0.2, easeLinearity: 0.25 });
+                  }
+                  return;
+                }
                 const c = map.getCenter();
-                const clamped = clampCoordinateToRadius([centerLat, centerLng], [c.lat, c.lng], props.radiusMeters);
+                const clamped = clampCoordinateToRadius([centerLat, centerLng], [c.lat, c.lng], allowedPanMeters);
                 if (clamped.clamped) {
-                  map.panTo([clamped.lat, clamped.lng], { animate: true, duration: 0.22, easeLinearity: 0.25 });
+                  map.panTo([clamped.lat, clamped.lng], { animate: true, duration: 0.19, easeLinearity: 0.25 });
                 }
               }
             };
@@ -327,16 +341,10 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
           syncPinsLayer();
           syncPickerLayer();
 
-          map.setView(startCenter, startZoom);
-          invalidateTimer = setTimeout(() => {
-            if (!disposed && leafletMapRef.current === map) {
-              map.invalidateSize({ animate: false });
-            }
-          }, 120);
           if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
             resizeObserver = new ResizeObserver(() => {
-              if (!disposed && leafletMapRef.current === map) {
-                map.invalidateSize({ animate: false });
+              if (!disposed && leafletMapRef.current === map && containerRef.current?.clientWidth && containerRef.current.clientHeight) {
+                map.invalidateSize({ animate: false, debounceMoveend: true });
               }
             });
             resizeObserver.observe(containerRef.current);
@@ -350,7 +358,6 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
 
       return () => {
         disposed = true;
-        if (invalidateTimer) clearTimeout(invalidateTimer);
         if (resizeObserver) {
           resizeObserver.disconnect();
           resizeObserver = null;
@@ -368,7 +375,7 @@ const LeafletMapSurface = forwardRef<LeafletMapSurfaceHandle, LeafletMapSurfaceP
 
     useEffect(() => {
       syncPinsLayer();
-    }, [props.locationSharing, props.pins, props.activePinId, syncPinsLayer]);
+    }, [props.pins, props.activePinId, syncPinsLayer]);
 
     const pickerLat = props.pickerPin?.[0];
     const pickerLng = props.pickerPin?.[1];

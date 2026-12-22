@@ -14,7 +14,7 @@ export default function TermsPage() {
       <div className="max-w-2xl mx-auto space-y-4">
         <header className="kn-section-card p-5 sm:p-6 space-y-2">
           <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--kn-text-secondary)]">
-            <Link href="/" className="min-h-[36px] inline-flex items-center font-bold text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
+            <Link href="/" className="font-bold text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
               ← コマナビへ戻る
             </Link>
             <span className="font-num tabular-nums text-[var(--kn-text-muted)] shrink-0">{LEGAL_DOCUMENTS.terms.updatedAt}</span>
@@ -44,10 +44,10 @@ export default function TermsPage() {
 
         <footer className="kn-section-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--kn-text-secondary)]">
           <div className="flex flex-wrap items-center gap-4 font-semibold">
-            <Link href="/privacy" className="min-h-[36px] inline-flex items-center text-[var(--kn-text-primary)] hover:text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
+            <Link href="/privacy" className="text-[var(--kn-text-primary)] hover:text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
               プライバシーポリシー
             </Link>
-            <Link href="/delete-account" className="min-h-[36px] inline-flex items-center text-[var(--kn-text-primary)] hover:text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
+            <Link href="/delete-account" className="text-[var(--kn-text-primary)] hover:text-[var(--kn-link)] hover:underline whitespace-nowrap kn-press">
               アカウント削除案内
             </Link>
           </div>

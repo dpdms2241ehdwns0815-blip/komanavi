@@ -131,7 +131,7 @@ export function TimetableMainGrid({
                         style={{ gridColumn: dayIdx + 2, gridRow: rowIdx + 1 }}
                         onClick={() => onEmptySlotClick(dayIdx, per.num, isEmptyTutorialSlot)}
                         aria-label={`${dayLabel}曜${per.num}限に講義追加`}
-                        className={`min-h-[44px] min-w-[44px] border-l border-[#F2F4F6] ${
+                        className={`border-l border-[#F2F4F6] ${
                           rowIdx > 0 ? 'border-t' : ''
                         } flex items-center justify-center transition-colors duration-150 ${
                           isHoverTarget
@@ -177,7 +177,7 @@ export function TimetableMainGrid({
                       onPointerDown={(e) => onCoursePointerDown(e, c)}
                       onContextMenu={(e) => e.preventDefault()}
                       onClick={() => onCourseClick(c)}
-                      className={`min-h-[44px] min-w-[44px] border-l border-[#F2F4F6] ${
+                      className={`border-l border-[#F2F4F6] ${
                         rowIdx > 0 ? 'border-t' : ''
                       } p-[2px] cursor-pointer relative select-none transition-transform duration-150 ${
                         isPressingThis ? 'scale-[0.95]' : ''

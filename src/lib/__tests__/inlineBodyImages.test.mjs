@@ -13,11 +13,19 @@ import {
   parseInlineBodySegments,
   remapInlineBodyMarkers,
   removeInlineImageBlock,
+  reorderComposerBlocks,
   serializeComposerBlocks,
   stripInlineImageMarkers,
 } from '../inlineBodyImages.ts';
 import { validateCampusFeedPostDraft } from '../campusFeed.ts';
 import { extractExternalMediaUrls } from '../boardMedia.ts';
+import {
+  deleteSavedBoardDraft,
+  formatDraftSavedAtLabel,
+  listSavedBoardDrafts,
+  MAX_SAVED_BOARD_DRAFTS,
+  saveBoardDraft,
+} from '../boardDraftStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,6 +107,17 @@ test('moveInlineImageBlock, removeInlineImageBlock, and remapInlineBodyMarkers p
   // Direct remap utility when removing first key from thumbnail bar
   const remapped = remapInlineBodyMarkers(initial, ['a', 'b'], ['b']);
   assert.equal(remapped, '上の文\n真ん中\n[[img:1]]\n下の文');
+
+  // General drag-reorder (text <-> image swapping in both directions, matching drag handle UX)
+  const photoFirstBlocks = parseComposerBlocks('[[img:1]]\nㅇㅇ', ['a']);
+  const textIdx = photoFirstBlocks.findIndex((b) => b.kind === 'text' && b.value === 'ㅇㅇ');
+  const imgIdx = photoFirstBlocks.findIndex((b) => b.kind === 'image' && b.imageKey === 'a');
+  assert.ok(textIdx > imgIdx);
+  const textMovedAbove = reorderComposerBlocks(photoFirstBlocks, textIdx, imgIdx);
+  assert.equal(serializeComposerBlocks(textMovedAbove, ['a']), 'ㅇㅇ\n[[img:1]]');
+
+  const imgMovedBackAbove = reorderComposerBlocks(textMovedAbove, 1, 0);
+  assert.equal(serializeComposerBlocks(imgMovedBackAbove, ['a']), '[[img:1]]\nㅇㅇ');
 });
 
 test('Feed validation and URL extraction handle inline markers cleanly', () => {
@@ -147,4 +166,123 @@ test('HomeBoardChapter and CampusInstagramFeed integrate InlineBodyComposer and 
     assert.equal(src.includes('backdrop-' + 'blur'), false);
     assert.equal(/var\(--kn-[^)]+\)\//.test(src), false);
   }
+});
+
+test('boardDraftStore persists multiple drafts per scope, updates in place, caps at 10, and deletes cleanly', () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, v),
+  };
+
+  // Blank drafts are ignored
+  const emptyRes = saveBoardDraft({
+    scope: 'u1.ritsumei',
+    board: '何でも板',
+    title: '   ',
+    body: '',
+    anon: true,
+    nowMs: 1000,
+    storage,
+  });
+  assert.equal(emptyRes.saved, null);
+  assert.equal(emptyRes.drafts.length, 0);
+
+  // Save and update existing draft in place
+  const first = saveBoardDraft({
+    scope: 'u1.ritsumei',
+    board: '新入生板',
+    title: '履修相談',
+    body: '1限のおすすめ教えて',
+    anon: true,
+    nowMs: 2000,
+    storage,
+  });
+  assert.ok(first.saved);
+  assert.equal(first.drafts.length, 1);
+
+  const updated = saveBoardDraft({
+    scope: 'u1.ritsumei',
+    draftId: first.saved.id,
+    board: '新入生板',
+    title: '履修相談（更新）',
+    body: '1限と2限のおすすめ教えて',
+    anon: false,
+    nowMs: 3000,
+    storage,
+  });
+  assert.equal(updated.drafts.length, 1);
+  assert.equal(updated.drafts[0].title, '履修相談（更新）');
+  assert.equal(updated.drafts[0].anon, false);
+
+  // Cap at MAX_SAVED_BOARD_DRAFTS (10)
+  for (let i = 0; i < MAX_SAVED_BOARD_DRAFTS + 3; i += 1) {
+    saveBoardDraft({
+      scope: 'u1.ritsumei',
+      board: '何でも板',
+      title: `下書き ${i}`,
+      body: '本文',
+      anon: true,
+      nowMs: 10_000 + i * 1000,
+      storage,
+    });
+  }
+  const listed = listSavedBoardDrafts('u1.ritsumei', storage);
+  assert.equal(listed.length, MAX_SAVED_BOARD_DRAFTS);
+  assert.equal(listed[0].title, `下書き ${MAX_SAVED_BOARD_DRAFTS + 2}`);
+
+  // Delete removes only the target draft
+  const afterDel = deleteSavedBoardDraft('u1.ritsumei', listed[0].id, storage);
+  assert.equal(afterDel.length, MAX_SAVED_BOARD_DRAFTS - 1);
+
+  // Relative timestamp formatter
+  assert.equal(formatDraftSavedAtLabel(10_000, 30_000), 'たった今');
+  assert.equal(formatDraftSavedAtLabel(10_000, 10_000 + 5 * 60_000), '5分前');
+});
+
+test('Regression guards: cross-board draft pre-write, NaN price guard, WebView compat, bus eviction & logout cleanup', () => {
+  const composerHook = fs.readFileSync(
+    path.join(repoRoot, 'src/components/home/useHomeBoardComposer.ts'),
+    'utf8'
+  );
+  assert.ok(composerHook.includes("if (draft.board !== composeBoard)"));
+  assert.ok(composerHook.includes("targetDraftKey + '.title'"));
+  assert.ok(composerHook.includes('stripInlineImageMarkers(composeBody)'));
+  assert.ok(composerHook.includes('setComposeBody((prev) => stripInlineImageMarkers(prev))'));
+
+  const boardOverlay = fs.readFileSync(
+    path.join(repoRoot, 'src/components/board/BoardPostCreateOverlay.tsx'),
+    'utf8'
+  );
+  assert.ok(boardOverlay.includes('Number.isFinite(parsedDisplayPrice)'));
+
+  const inlineUtil = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/inlineBodyImages.ts'),
+    'utf8'
+  );
+  assert.equal(inlineUtil.includes('.findLast('), false, 'Avoid ES2023 findLast for older Android WebViews');
+
+  const chatLayout = fs.readFileSync(
+    path.join(repoRoot, 'src/components/RichChatThreadLayout.tsx'),
+    'utf8'
+  );
+  assert.equal(chatLayout.includes('backdrop-blur'), false, 'RichChatThreadLayout must not use backdrop-blur');
+
+  const busReminders = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/busDepartureReminders.ts'),
+    'utf8'
+  );
+  assert.ok(busReminders.includes('export async function clearAllBusDepartureReminders'));
+  assert.ok(busReminders.includes('const evicted = next.slice(0, next.length - MAX_DAILY_BUS_FOLLOWS)'));
+
+  const authProfile = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/komanavi/authProfileService.ts'),
+    'utf8'
+  );
+  const sessionCleanup = fs.readFileSync(
+    path.join(repoRoot, 'src/lib/sessionCleanup.ts'),
+    'utf8'
+  );
+  assert.ok(authProfile.includes("k.startsWith('kn.boardDrafts.v1:')"));
+  assert.ok(sessionCleanup.includes('clearAllBusDepartureReminders()'));
 });

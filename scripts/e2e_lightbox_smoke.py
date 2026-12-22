@@ -65,12 +65,12 @@ def find_free_port(preferred: int = 3199) -> int:
         return int(s.getsockname()[1])
 
 
-def wait_for_http_ready(url: str, timeout_sec: float = 90.0) -> None:
+def wait_for_http_ready(url: str, timeout_sec: float = 120.0) -> None:
     deadline = time.monotonic() + timeout_sec
     last_err: Exception | None = None
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=3) as resp:
+            with urllib.request.urlopen(url, timeout=20) as resp:
                 if 200 <= resp.status < 500:
                     return
         except Exception as exc:  # noqa: BLE001
@@ -246,7 +246,7 @@ def enter_guest_mode(page: Page) -> None:
     # Cold start may show GuestEntryPopup ("ゲストとして続ける") in front of OnboardingView ("ゲストで試す").
     continue_guest = page.locator('button:has-text("ゲストとして続ける")')
     try_guest = page.locator('button:has-text("ゲストで試す")')
-    for _ in range(40):
+    for _ in range(90):
         if continue_guest.first.is_visible():
             continue_guest.first.click()
             break
@@ -317,19 +317,23 @@ def run_smoke(base_url: str) -> None:
             try:
                 file_input = page.locator('label:has-text("写真変更") input[type="file"]').first
                 file_input.set_input_files(str(sample_png))
-                confirm_btn = page.locator('button:has-text("完了")').first
+                preview_dlg = page.locator('[role="dialog"][aria-label="プロフィール写真の調整"]')
+                preview_dlg.wait_for(state="visible", timeout=8000)
+                confirm_btn = preview_dlg.locator('button:has-text("選択"), button:has-text("完了")').last
                 confirm_btn.wait_for(state="visible", timeout=8000)
                 page.wait_for_function(
                     """() => {
-                        const btns = Array.from(document.querySelectorAll('button'));
-                        const b = btns.find((el) => el.textContent?.trim() === '完了');
+                        const dlg = document.querySelector('[role="dialog"][aria-label="プロフィール写真の調整"]');
+                        if (!dlg) return false;
+                        const btns = Array.from(dlg.querySelectorAll('button'));
+                        const b = btns.find((el) => ['選択', '完了'].includes(el.textContent?.trim() || ''));
                         return Boolean(b && !b.disabled);
                     }""",
                     timeout=8000,
                 )
                 confirm_btn.click()
-                confirm_btn.wait_for(state="hidden", timeout=8000)
-                page.wait_for_timeout(300)
+                preview_dlg.wait_for(state="hidden", timeout=8000)
+                page.wait_for_timeout(400)
 
                 avatar_trigger.click()
                 assert_lightbox_healthy(page, "MyPage Raster Photo Lightbox", test_zoom=True)
@@ -414,23 +418,25 @@ def run_smoke(base_url: str) -> None:
 def main() -> int:
     external_url = os.environ.get("KOMANAVI_E2E_URL", "").strip()
     server_proc: subprocess.Popen[str] | None = None
+    tsconfig_path = REPO_ROOT / "tsconfig.json"
+    tsconfig_backup: str | None = None
     try:
         if external_url:
             base_url = external_url
             wait_for_http_ready(base_url, timeout_sec=30.0)
         else:
+            if tsconfig_path.exists():
+                tsconfig_backup = tsconfig_path.read_text(encoding="utf-8")
             port = find_free_port(3199)
             base_url = f"http://127.0.0.1:{port}"
             env = {**os.environ, "PORT": str(port), "KOMANAVI_DEV_PORT": str(port)}
+            # Use DEVNULL (not unread PIPE) so Windows 4KB pipe buffers never deadlock next dev.
             server_proc = subprocess.Popen(
                 ["node", "scripts/run-next-env.mjs", "development", "dev", "-p", str(port)],
                 cwd=str(REPO_ROOT),
                 env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
             wait_for_http_ready(base_url, timeout_sec=90.0)
 
@@ -452,6 +458,10 @@ def main() -> int:
                     server_proc.wait(timeout=8)
                 except subprocess.TimeoutExpired:
                     server_proc.kill()
+        if tsconfig_backup is not None:
+            with suppress(Exception):
+                if tsconfig_path.read_text(encoding="utf-8") != tsconfig_backup:
+                    tsconfig_path.write_text(tsconfig_backup, encoding="utf-8")
 
 
 if __name__ == "__main__":

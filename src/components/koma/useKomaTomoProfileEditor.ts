@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { KOMA_QA_PROMPTS, KONOMI_CARD_CATALOG } from '@/data/constants';
+import { prepareEditedImageDataUrl } from '@/lib/media/mediaProcessing';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { logSafeError } from '@/lib/safeLogger';
 import { isDuplicateKomaPhoto } from '@/lib/komaPhotoDedup';
 import { readCachedJson, writeCachedJson } from '@/lib/localJsonCache';
 import { KOMA_QA_LEGACY_KEY, getScopedKomaQaStorageKey } from '@/components/koma/komaShared';
@@ -44,6 +46,9 @@ const VOICE_INTRO_ERRORS: Record<VoiceIntroError, string> = {
 
 
 const OFFICIAL_CARD_SET = new Set<string>(KONOMI_CARD_CATALOG);
+const VOICE_BUCKET = 'koma-voice-intros';
+const VOICE_OBJECT = 'profile-intro';
+type VoiceIntro = { url: string; duration: number };
 
 export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActive: boolean) {
   const [gatePhotos, setGatePhotos] = useState<KomaPhotoItem[]>(() => props.myPhotos.filter((p) => Boolean(p.customUrl)));
@@ -126,17 +131,25 @@ export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActi
     props.myQaAnswers,
     props.myName,
   ]);
-  const [voiceIntro, setVoiceIntro] = useState<{ url: string; duration: number } | null>(null);
+  const [savedVoiceIntro, setSavedVoiceIntro] = useState<VoiceIntro | null>(null);
+  const [draftVoiceIntro, setDraftVoiceIntro] = useState<(VoiceIntro & { blob: Blob }) | null>();
+  const voiceIntro = myEditOpen && draftVoiceIntro !== undefined ? draftVoiceIntro : savedVoiceIntro;
+  const [voiceSaving, setVoiceSaving] = useState(false);
+  const voiceSavingRef = React.useRef(false);
+  const voiceRevisionRef = React.useRef(0);
+  const currentUserRef = React.useRef(props.userId);
+  currentUserRef.current = props.userId;
   const [voiceCapture, setVoiceCapture] = useState<VoiceIntroState>({ phase: 'idle', elapsedSeconds: 0 });
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [playingVoiceProfId, setPlayingVoiceProfId] = useState<string | null>(null);
   const voicePlayerRef = React.useRef<{ profileId: string; audio: HTMLAudioElement } | null>(null);
   const [voiceRecorder] = useState(() => createVoiceIntroRecorder({
     onState: setVoiceCapture,
-    onClip: (blob, duration) => setVoiceIntro({ url: URL.createObjectURL(blob), duration }),
+    onClip: (blob, duration) => setDraftVoiceIntro({ blob, url: URL.createObjectURL(blob), duration }),
     onError: (error) => setVoiceError(VOICE_INTRO_ERRORS[error]),
   }));
-  const voiceIntroUrl = voiceIntro?.url;
+  const savedVoiceUrl = savedVoiceIntro?.url;
+  const draftVoiceUrl = draftVoiceIntro?.url;
 
   const stopVoicePlayback = React.useCallback((notify = true) => {
     const player = voicePlayerRef.current;
@@ -146,11 +159,16 @@ export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActi
   }, []);
 
   useEffect(() => {
-    if (voiceIntroUrl) return () => URL.revokeObjectURL(voiceIntroUrl);
-  }, [voiceIntroUrl]);
+    if (savedVoiceUrl) return () => URL.revokeObjectURL(savedVoiceUrl);
+  }, [savedVoiceUrl]);
 
   useEffect(() => {
-    setVoiceIntro(null);
+    if (draftVoiceUrl) return () => URL.revokeObjectURL(draftVoiceUrl);
+  }, [draftVoiceUrl]);
+
+  useEffect(() => {
+    setSavedVoiceIntro(null);
+    setDraftVoiceIntro(undefined);
     setVoiceError(null);
     setVoiceCapture({ phase: 'idle', elapsedSeconds: 0 });
     setPlayingVoiceProfId(null);
@@ -171,15 +189,79 @@ export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActi
     };
   }, [props.userId, voiceRecorder, stopVoicePlayback]);
 
+  useEffect(() => {
+    const userId = props.userId;
+    if (!FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures || !supabase || !userId) return;
+    const bucket = supabase.storage.from(VOICE_BUCKET);
+    const key = `${userId}/${VOICE_OBJECT}`;
+    const revision = voiceRevisionRef.current;
+    let cancelled = false;
+    void (async () => {
+      const { data: info, error } = await bucket.info(key);
+      if (error || !info) return;
+      const { data: blob, error: downloadError } = await bucket.download(key);
+      if (cancelled || voiceRevisionRef.current !== revision || downloadError || !blob?.size) return;
+      const duration = Number(info.metadata?.duration);
+      setSavedVoiceIntro({
+        url: URL.createObjectURL(blob),
+        duration: Number.isFinite(duration) && duration > 0 ? Math.min(duration, VOICE_INTRO_LIMIT_SECONDS) : 0,
+      });
+    })().catch((error) => logSafeError('voice_intro_load_failed', error));
+    return () => { cancelled = true; };
+  }, [props.userId]);
+
+  const saveVoiceIntro = async () => {
+    if (draftVoiceIntro === undefined) return true;
+    if (voiceSavingRef.current) return false;
+    const userId = props.userId;
+    if (!supabase || !userId) {
+      setVoiceError('接続を確認して、もう一度保存してください。');
+      return false;
+    }
+    voiceSavingRef.current = true;
+    setVoiceSaving(true);
+    setVoiceError(null);
+    const bucket = supabase.storage.from(VOICE_BUCKET);
+    const key = `${userId}/${VOICE_OBJECT}`;
+    try {
+      const contentType = draftVoiceIntro?.blob.type.split(';')[0];
+      const result = draftVoiceIntro
+        ? await bucket.upload(key, new Blob([draftVoiceIntro.blob], { type: contentType }), {
+            upsert: true,
+            cacheControl: '0',
+            contentType,
+            metadata: { duration: draftVoiceIntro.duration },
+          })
+        : await bucket.remove([key]);
+      if (currentUserRef.current !== userId) return false;
+      if (result.error) throw result.error;
+      voiceRevisionRef.current += 1;
+      setSavedVoiceIntro(draftVoiceIntro ? {
+        url: URL.createObjectURL(draftVoiceIntro.blob),
+        duration: draftVoiceIntro.duration,
+      } : null);
+      return true;
+    } catch (error) {
+      logSafeError('voice_intro_save_failed', error);
+      if (currentUserRef.current === userId) setVoiceError('音声を保存できませんでした。もう一度試してください。');
+      return false;
+    } finally {
+      voiceSavingRef.current = false;
+      setVoiceSaving(false);
+    }
+  };
+
   const closeMyEdit = () => {
+    if (voiceSavingRef.current) return;
     voiceRecorder.cancel();
     if (voicePlayerRef.current?.profileId === 'self') stopVoicePlayback();
     setVoiceError(null);
+    setDraftVoiceIntro(undefined);
     setMyEditOpen(false);
   };
 
   const toggleKomaVoiceRecord = () => {
-    if (!FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures) return;
+    if (!FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures || voiceSavingRef.current) return;
     if (voiceCapture.phase === 'requesting') voiceRecorder.cancel();
     else if (voiceCapture.phase === 'recording') voiceRecorder.stop();
     else if (voiceCapture.phase === 'idle') {
@@ -235,7 +317,7 @@ export function useKomaTomoProfileEditor(props: ProfileEditorProps, komaTourActi
     wizardStep, setWizardStep,
     wizardError, setWizardError,
     prefRegion, setPrefRegion,
-    voiceIntro, setVoiceIntro,
+    voiceIntro, clearVoiceIntro: () => setDraftVoiceIntro(null), saveVoiceIntro, voiceSaving,
     voiceCapture, setVoiceCapture,
     voiceError, setVoiceError,
     playingVoiceProfId,
@@ -272,6 +354,7 @@ export function useKomaTomoProfileEditorActions(
     setWizardStep,
     setWizardError,
     closeMyEdit,
+    saveVoiceIntro,
   } = editor;
   const {
     imagePreviewTask,
@@ -291,7 +374,11 @@ export function useKomaTomoProfileEditorActions(
       file,
       async (edited) => {
         const targetFile = edited[0] ?? file;
-        const dataUrl = await compressImageFileToDataUrl(targetFile, 1280);
+        const dataUrl = await prepareEditedImageDataUrl(targetFile, {
+          purpose: 'board',
+          maxDirectBytes: 450_000,
+          fallback: () => compressImageFileToDataUrl(targetFile, 1280),
+        });
         if (!dataUrl) {
           props.onToast?.('画像を読み込めませんでした。別の写真をお試しください');
           return;
@@ -348,7 +435,11 @@ export function useKomaTomoProfileEditorActions(
             blockedDuplicate = true;
             continue;
           }
-          const dataUrl = await compressImageFileToDataUrl(file, 1280);
+          const dataUrl = await prepareEditedImageDataUrl(file, {
+            purpose: 'board',
+            maxDirectBytes: 450_000,
+            fallback: () => compressImageFileToDataUrl(file, 1280),
+          });
           if (!dataUrl) {
             failedCount += 1;
             continue;
@@ -460,7 +551,7 @@ export function useKomaTomoProfileEditorActions(
     onPhotoGateComplete();
   };
 
-  const handleSaveMyCard = () => {
+  const handleSaveMyCard = async () => {
     const cleanNick = draftNickname.trim().slice(0, 24);
     if (!cleanNick) {
       props.onToast?.('ニックネームを入力してください');
@@ -473,6 +564,7 @@ export function useKomaTomoProfileEditorActions(
     const finalPhotos: KomaPhotoItem[] =
       validPhotos.length > 0 ? validPhotos : [{ scene: 'campus_coffee', caption: 'キャンパスアバター' }];
     const cleanQa = draftQa.slice(0, 5);
+    if (!(await saveVoiceIntro())) return;
     writeCachedJson(qaStorageKey, cleanQa);
     void saveQaToSupabase(cleanQa);
     props.onUpdateMyKomaProfile({

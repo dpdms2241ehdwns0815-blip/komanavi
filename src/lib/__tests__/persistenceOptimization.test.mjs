@@ -108,7 +108,7 @@ test('font bundle removal and debounced flush contracts are wired cleanly', () =
   assert.match(workspaceSyncSrc, /flushPendingPersistedState/);
   assert.match(workspaceSyncSrc, /addEventListener\('pagehide'/);
   assert.match(workspaceSyncSrc, /addEventListener\('visibilitychange'/);
-  assert.match(workspaceSyncSrc, /window\.setTimeout\(\(\) => \{\s*flushPendingPersistedState\(\);\s*\}, 1500\)/);
+  assert.match(workspaceSyncSrc, /persistTimerRef\.current = window\.setTimeout\(\(\) => \{[\s\S]*?reqIdle\([\s\S]*?flushPendingPersistedState\(\);[\s\S]*?2500[\s\S]*?\} else \{\s*flushPendingPersistedState\(\);\s*\}\s*\}, 1500\)/);
 });
 
 test('localJsonCache serves repeated reads from memory, flushes debounced writes, and invalidates by prefix', () => {

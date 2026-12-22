@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { showAppToast } from '@/lib/appToast';
 import { useGalleryPreview } from '@/hooks/useGalleryPreview';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -98,29 +99,12 @@ export function useChatDraftComposer({
 
   const tgStagedPhotosRef = useRef(tgStagedPhotos);
   tgStagedPhotosRef.current = tgStagedPhotos;
-  const onToastProp = props.onToast;
-  const [inlineToast, setInlineToast] = useState<string | null>(null);
-  const inlineToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notifyChatToast = useCallback(
-    (msg: string) => {
-      if (onToastProp) {
-        onToastProp(msg);
-        return;
-      }
-      setInlineToast(msg);
-      if (inlineToastTimerRef.current) clearTimeout(inlineToastTimerRef.current);
-      inlineToastTimerRef.current = setTimeout(() => {
-        if (mountedRef.current) setInlineToast(null);
-      }, 3600);
-    },
-    [onToastProp]
-  );
+  const notifyChatToast = props.onToast ?? showAppToast;
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (inlineToastTimerRef.current) clearTimeout(inlineToastTimerRef.current);
       if (recordTimerRef.current) {
         clearInterval(recordTimerRef.current);
         recordTimerRef.current = null;
@@ -172,6 +156,11 @@ export function useChatDraftComposer({
     cameraReady: tgCameraReady,
     deviceGalleryPhotos,
     loadingGallery,
+    loadingMoreGallery,
+    hasMoreGallery,
+    totalGalleryCount,
+    partialGalleryAccess,
+    loadMoreGalleryPhotos,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
     pauseCameraPreview,
@@ -804,8 +793,9 @@ export function useChatDraftComposer({
     groupStagedPhotos, setGroupStagedPhotos, photoUploadError, setPhotoUploadError, tgStagedUploadError,
     setTgStagedUploadError, uploading, setUploading, recording, recordSec, audioElRef, tgAttachTab,
     setTgAttachTab, tgStagedPhotos, setTgStagedPhotos, localUploadingPhotos, tgCaption, setTgCaption,
-    tgNativeCamInputRef, inlineToast, tgCameraVideoRef, bindVideo, tgCameraReady, deviceGalleryPhotos,
-    loadingGallery, galleryPermissionRequired, requestGalleryAccess, tgAttachSheet, handleToggleTgDevicePhoto,
+    tgNativeCamInputRef, tgCameraVideoRef, bindVideo, tgCameraReady, deviceGalleryPhotos,
+    loadingGallery, loadingMoreGallery, hasMoreGallery, totalGalleryCount, partialGalleryAccess, loadMoreGalleryPhotos,
+    galleryPermissionRequired, requestGalleryAccess, tgAttachSheet, handleToggleTgDevicePhoto,
     handleCaptureTgCameraFrame, handlePickPhoto, handleSendPendingPhoto, handlePickTgPhotos,
     handleSendTgPhotos, handlePickFile, startVoiceRecording, stopVoiceRecording,
     closeImagePreview, confirmImagePreview, imagePreviewTask, openImagePreview,

@@ -85,11 +85,15 @@ export function RichChatThreadLayout({
         if (e.touches.length !== 1) { cancelDrawerSwipe(); return; }
         if (drawerOpen || viewerOpen || mapPickerOpen || Boolean(viewingMeetupPin)) return;
         const tEl = e.target as HTMLElement | null;
-        if (tEl?.closest('input, textarea, select, [data-no-chat-drawer-swipe]')) return;
         const t = e.touches[0];
-        if (t) {
-          chatSwipeRef.current = { x: t.clientX, y: t.clientY, dx: 0, t0: Date.now(), active: true, dragging: false };
+        if (!t) return;
+        if (
+          tEl?.closest('input, textarea, select, [data-no-chat-drawer-swipe]') ||
+          (t.clientX < window.innerWidth - 30 && tEl?.closest('[data-reply-bubble]'))
+        ) {
+          return;
         }
+        chatSwipeRef.current = { x: t.clientX, y: t.clientY, dx: 0, t0: Date.now(), active: true, dragging: false };
       }}
       onTouchMove={(e) => {
         const sw = chatSwipeRef.current;
@@ -164,7 +168,7 @@ export function RichChatThreadLayout({
       }
       className="relative w-full h-full min-h-0 flex flex-col overflow-hidden kn-chat-grid-bg"
     >
-      <header className="kn-chat-header sticky top-0 z-20 flex w-full shrink-0 items-center justify-between gap-1 border-b border-[var(--kn-border-subtle)] px-2 pb-1 pt-[calc(var(--sat)+0.25rem)] backdrop-blur-md sm:gap-2 sm:px-3.5">
+      <header className="kn-chat-header sticky top-0 z-20 flex w-full shrink-0 items-center justify-between gap-1 border-b border-[var(--kn-border-subtle)] px-2 pb-1 pt-[calc(var(--sat)+0.25rem)] sm:gap-2 sm:px-3.5">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"

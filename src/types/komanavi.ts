@@ -221,6 +221,7 @@ export interface NoticeItem {
 export interface PostComment {
   id: string;
   author: string;
+  authorId?: string;
   authorRankBadge?: string;
   text: string;
   time: string;
@@ -245,6 +246,98 @@ export interface BoardPostImage {
   thumbKey?: string;
 }
 
+export type OfficialBadgeLabel = '公式ガイド' | '学校紹介' | '運営お知らせ';
+
+export type PostGuideCtaKind = 'course_search' | 'compose_board' | 'open_board' | 'external_url';
+
+export interface PostGuideCta {
+  id: string;
+  label: string;
+  kind: PostGuideCtaKind;
+  targetBoard?: string;
+  searchQuery?: string;
+  url?: string;
+  primary?: boolean;
+}
+
+export interface PostGuideMetric {
+  label: string;
+  value: string;
+  sub?: string;
+}
+
+export interface PostGuideSubsection {
+  id: string;
+  heading: string;
+  paragraphs: string[];
+  highlights?: string[];
+  bullets?: Array<{ title: string; detail: string; highlight?: boolean }>;
+  photo?: PostGuideImageAsset | null;
+}
+
+export interface PostGuideSection {
+  id: string;
+  heading: string;
+  paragraphs?: string[];
+  highlights?: string[];
+  photo?: PostGuideImageAsset | null;
+  subsections?: PostGuideSubsection[];
+  summaryTable?: Array<{ label: string; value: string }>;
+  bullets?: Array<{ title: string; detail: string; highlight?: boolean }>;
+  timelineSteps?: Array<{ step: string; title: string; detail: string }>;
+  checklist?: { title: string; items: string[] };
+  chips?: string[];
+  links?: Array<{ label: string; description?: string; url: string; badge?: string }>;
+  callout?: { tone?: 'info' | 'tip' | 'accent'; title: string; body: string };
+}
+
+export interface PostGuideSpeechItem {
+  role: 'student' | 'guide';
+  speaker: string;
+  avatarUrl: string;
+  text: string;
+}
+
+export interface PostGuideFaqItem {
+  q: string;
+  a: string;
+}
+
+export interface PostGuideImageAsset {
+  url: string;
+  thumbUrl?: string;
+  width?: number;
+  height?: number;
+  alt: string;
+  caption?: string;
+  credit?: string;
+  sourceUrl?: string;
+  fit?: 'contain';
+}
+
+export interface PostGuideRichContent {
+  universityName: string;
+  universityShortName: string;
+  heroImage?: PostGuideImageAsset | null;
+  secondaryImage?: PostGuideImageAsset | null;
+  categoryLabel: string;
+  subtitle: string;
+  updatedLabel?: string;
+  readingTimeLabel?: string;
+  leadParagraphs?: string[];
+  speechPair?: PostGuideSpeechItem[];
+  pointBox?: {
+    title: string;
+    items: string[];
+  };
+  sections: PostGuideSection[];
+  faqs?: PostGuideFaqItem[];
+  closing?: {
+    heading: string;
+    paragraphs: string[];
+  };
+}
+
 export interface PostItem {
   id: string;
   board: string;
@@ -252,6 +345,14 @@ export interface PostItem {
   authorId?: string | null;
   authorRankBadge?: string;
   isObOg?: boolean;
+  isOfficial?: boolean;
+  officialBadge?: OfficialBadgeLabel;
+  hotPinned?: boolean;
+  hotPinUntil?: string | null;
+  hotPromotedAt?: string;
+  isAutoGuide?: boolean;
+  guideCtas?: PostGuideCta[];
+  guideRich?: PostGuideRichContent;
   anon: boolean;
   isMine?: boolean;
   myAnonIndex?: number;
@@ -265,10 +366,13 @@ export interface PostItem {
   likes: number;
   liked: boolean;
   views?: number;
+  effectiveViews?: number;
+  bookmarks?: number;
   reports: number;
   reportedByMe: boolean;
   blinded: boolean;
   hidden: boolean;
+  deleted?: boolean;
   fleaStatus?: '募集中' | '取引中' | '取引完了' | '手渡し完了';
   courseTag?: string;
   fleaSpot?: string;
@@ -515,6 +619,7 @@ export interface KomaProfile {
 
 export interface KomaMessage {
   id: string;
+  clientMessageId?: string;
   from: 'me' | 'them' | 'system';
   type: 'text' | 'onetime';
   text?: string;

@@ -78,10 +78,16 @@ export async function syncRemoteShuttleSchedules(options?: {
   if (inFlightSync && !options?.force) return inFlightSync;
 
   const task = (async () => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer =
+      controller && typeof setTimeout === 'function'
+        ? setTimeout(() => controller.abort(), 10_000)
+        : undefined;
     try {
       const targetUrl = resolveCatalogUrl(baseUrl, SHUTTLE_CATALOG_RELATIVE_PATH);
       const res = await fetch(targetUrl, {
         cache: 'no-cache',
+        ...(controller ? { signal: controller.signal } : {}),
       });
       if (!res.ok) return appliedCount;
       const data = (await res.json()) as ShuttleRemoteCatalogV1;
@@ -94,6 +100,7 @@ export async function syncRemoteShuttleSchedules(options?: {
     } catch {
       return appliedCount;
     } finally {
+      if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
       inFlightSync = null;
     }
   })();

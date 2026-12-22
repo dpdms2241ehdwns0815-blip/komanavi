@@ -1,3 +1,4 @@
+import { showAppToast as showToast } from '@/lib/appToast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeGradeForUni } from '@/data/constants';
 import { useAppShellPreferences } from '@/hooks/useAppShellPreferences';
@@ -317,14 +318,6 @@ export function usePageWorkspaceState() {
   const [remoteSynced, setRemoteSynced] = useState(false);
   const [remoteSyncInFlight, setRemoteSyncInFlight] = useState(false);
 
-  const [notice, setNotice] = useState('');
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast = useCallback((message: string) => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(''), 3100);
-  }, []);
-  useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
 
   const sessionUserIdRef = useRef(sessionUserId);
   sessionUserIdRef.current = sessionUserId;
@@ -687,7 +680,7 @@ export function usePageWorkspaceState() {
     lastSyncedProfileUidRef, lastSyncedRemotePrefsJsonRef, legalCenterState, locationBusy, locationEnabled,
     mapRadiusMeters, markDmThreadRead, markKomaThreadRead, migrationConflict, msgResetToAllSignal,
     msgToggleFilterSignal, myKonomiCards, myNote, myNoteExpiresAt, myNoteRemaining, myPhotos,
-    myPrivateCustomCards, myQaAnswers, mySpecs, nickname, notice, officialAccountVerified,
+    myPrivateCustomCards, myQaAnswers, mySpecs, nickname, officialAccountVerified,
     officialAccountVerifiedRef, onboarded, openAcJpUpgradeModal, peerDriftPts,
     pendingBoardPostId, pendingDmCreationRef, pendingGroupInviteId, pendingGroupOpenMode,
     pendingHomeNoticeTarget, pendingKomaCreationRef, pendingMiniSlug, pendingProfileFieldLockRef,

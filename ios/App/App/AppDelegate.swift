@@ -21,6 +21,7 @@ final class KomaNaviBridgeViewController: CAPBridgeViewController, WKScriptMessa
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(CalendarSyncPlugin())
         bridge?.registerPluginInstance(AppPermissionsPlugin())
+        bridge?.registerPluginInstance(VoiceIntroRecorderPlugin())
         bridge?.registerPluginInstance(FileSaverPlugin())
         bridge?.registerPluginInstance(NativeMapBoundsPlugin())
         bridge?.registerPluginInstance(MapPoiTapPlugin())

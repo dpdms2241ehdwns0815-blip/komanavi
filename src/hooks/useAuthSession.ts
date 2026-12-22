@@ -213,6 +213,7 @@ export interface UseAuthSessionParams {
 export function useAuthSession(params: UseAuthSessionParams) {
   const latestRef = useRef(params);
   latestRef.current = params;
+  const onboardingPhotoUploadSeqRef = useRef(0);
 
   const openAuthFromGuest = useCallback(
     (opts?: {
@@ -421,29 +422,34 @@ export function useAuthSession(params: UseAuthSessionParams) {
   }, []);
 
   const handleOnboardingUploadPhoto = useCallback((url: string) => {
+    const uploadSeq = ++onboardingPhotoUploadSeqRef.current;
     const p = latestRef.current;
     const previousPhotoUrl = p.customPhotoUrl;
     p.setCustomPhotoUrl(url);
-    if (p.sessionUserId) {
-      void uploadImageToBucket('avatars', p.sessionUserId, url, 'profile').then((publicUrl) => {
-        const cur = latestRef.current;
-        if (!publicUrl) {
-          cur.setCustomPhotoUrl(previousPhotoUrl);
-          return cur.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真の同期に失敗しました');
-        }
-        cur.setCustomPhotoUrl(publicUrl);
-        void saveRemoteIdentityProfile({
-          nickname: cur.nickname,
-          avatarType: 'photo',
-          customPhotoUrl: publicUrl,
-          doodleIdx: cur.doodleIdx,
-        })
-          .then((result) => {
-            if (!result.ok) latestRef.current.showToast(result.error || 'プロフィール写真を同期できませんでした');
-          })
-          .catch(() => latestRef.current.showToast('プロフィール写真を同期できませんでした'));
-      });
+    if (!p.sessionUserId) {
+      p.showToast('プロフィール写真を適用しました');
+      return;
     }
+    void uploadImageToBucket('avatars', p.sessionUserId, url, 'profile').then((publicUrl) => {
+      if (onboardingPhotoUploadSeqRef.current !== uploadSeq) return;
+      const cur = latestRef.current;
+      if (!publicUrl) {
+        cur.setCustomPhotoUrl(previousPhotoUrl);
+        return cur.showToast(consumeLastMediaBlockMessage() || 'プロフィール写真の同期に失敗しました');
+      }
+      cur.setCustomPhotoUrl(publicUrl);
+      void saveRemoteIdentityProfile({
+        nickname: cur.nickname,
+        avatarType: 'photo',
+        customPhotoUrl: publicUrl,
+        doodleIdx: cur.doodleIdx,
+      })
+        .then((result) => {
+          if (onboardingPhotoUploadSeqRef.current !== uploadSeq) return;
+          latestRef.current.showToast(result.ok ? 'プロフィール写真を適用しました' : result.error || 'プロフィール写真を同期できませんでした');
+        })
+        .catch(() => latestRef.current.showToast('プロフィール写真を同期できませんでした'));
+    });
   }, []);
 
   const handleOnboardingComplete = useCallback(() => {

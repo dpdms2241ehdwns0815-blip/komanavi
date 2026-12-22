@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
+import { showAppToast } from '@/lib/appToast';
 import {
   getExpandableSheetFrameClass,
   getExpandableSheetOverlayClass,
@@ -11,8 +12,8 @@ import {
 import { SheetGrabberBar } from '@/components/ModalPortal';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
-import { processImageForUpload } from '@/lib/media/imageProcessor';
-import { blobToDataUrl, clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
+import { prepareEditedImageDataUrl } from '@/lib/media/mediaProcessing';
+import { clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
 import { prepareBrowserRenderableImageFile } from '@/lib/media/imageFileSupport';
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
@@ -364,10 +365,8 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   const { focusSection, onClearFocusSection } = props;
   const clearFocusSectionRef = useRef(onClearFocusSection);
   clearFocusSectionRef.current = onClearFocusSection;
-  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [byokDraft, setByokDraft] = useState(props.byokGeminiKey);
   useEffect(() => setByokDraft(props.byokGeminiKey), [props.byokGeminiKey]);
-  const [byokSavedMsg, setByokSavedMsg] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrCameraOn, setQrCameraOn] = useState(false);
@@ -534,7 +533,7 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     openImagePreview,
     closeImagePreview,
     confirmImagePreview,
-  } = useImageUploadPreview((msg) => setPhotoUploadError(msg));
+  } = useImageUploadPreview((msg) => showAppToast(msg, 'error'));
 
   useSystemBarOverride(
     true,
@@ -610,19 +609,20 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
     const pickedFile = e.target.files?.[0];
     e.target.value = '';
     if (!pickedFile) return;
-    setPhotoUploadError(null);
     void openImagePreview(
       pickedFile,
       async (edited) => {
         const file = edited[0] ?? pickedFile;
-        const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
-          .then((res) => blobToDataUrl(res.blob))
-          .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+        const avatarDataUrl = await prepareEditedImageDataUrl(file, {
+          purpose: 'avatar',
+          maxDirectBytes: 122_880,
+          fallback: () => compressImageFileToDataUrl(file, 800),
+        });
         if (avatarDataUrl) {
           props.onUploadPhoto(avatarDataUrl);
           return;
         }
-        setPhotoUploadError('画像の読み込みに失敗しました。別の画像をお試しください');
+        showAppToast('画像の読み込みに失敗しました。別の画像をお試しください', 'error');
       },
       {
         title: 'プロフィール写真の調整',
@@ -676,7 +676,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
             setShowQrModal(true);
           }}
           onPhotoFile={handlePhotoFile}
-          photoUploadError={photoUploadError}
         />
 
         {/* AI API Integration Card */}
@@ -728,14 +727,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               value={byokDraft}
               onChange={(e) => {
                 setByokDraft(e.target.value);
-                if (byokSavedMsg) setByokSavedMsg(null);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   const next = byokDraft.trim();
                   props.onSaveByokGeminiKey(next);
-                  setByokSavedMsg(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
+                  showAppToast(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
                 }
               }}
               placeholder={(props.byokAiProvider ?? 'gemini') === 'openai' ? 'sk-... OpenAI APIキー' : 'AIza... / AQ.... Gemini APIキー'}
@@ -746,18 +744,13 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
               onClick={() => {
                 const next = byokDraft.trim();
                 props.onSaveByokGeminiKey(next);
-                setByokSavedMsg(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
+                showAppToast(next ? 'APIキーを保存しました' : 'APIキーを削除しました');
               }}
               className="min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-bold shrink-0 smooth-tap"
             >
               保存
             </button>
           </div>
-          {byokSavedMsg && (
-            <div className="text-[11px] font-semibold text-[#03B26C]">
-              {byokSavedMsg}
-            </div>
-          )}
         </div>
 
         <MyPageDoodlePicker

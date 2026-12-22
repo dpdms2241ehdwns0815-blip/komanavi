@@ -1,14 +1,48 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import {
+
+const mockSupabase = `data:text/javascript,${encodeURIComponent(`
+  export const isSupabaseConfigured = true;
+  export let calls = [];
+  export let reply;
+  export function reset(newReply) {
+    calls = [];
+    reply = newReply;
+  }
+  export const supabase = {
+    rpc(name, params) {
+      return { abortSignal(signal) {
+        calls.push({ name, params, signal });
+        return reply(signal);
+      } };
+    },
+  };
+`)}`;
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '@/lib/supabase') return nextResolve(mockSupabase, context);
+    if (specifier === '@/lib/requestTimeout') {
+      return nextResolve(new URL('../requestTimeout.ts', import.meta.url).href, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+test.after(() => hooks.deregister());
+
+const {
   aggregateTransitDelayReports,
   buildOfficialYahooTransitUrl,
   checkTransitReportCooldown,
+  fetchTransitDelaySummaries,
   normalizeTransitLineKey,
-} from '../transitDelayReport.ts';
+  retainTransitDelaySummaries,
+} = await import('../transitDelayReport.ts');
+const rpc = await import(mockSupabase);
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -73,6 +107,71 @@ test('checkTransitReportCooldown enforces 15-minute cooldown per user and line',
     allowed: true,
     remainingMinutes: 0,
   });
+});
+
+test('a missing summary RPC reports failure and retry can recover with an empty result', async () => {
+  rpc.reset(async () => rpc.calls.length === 1
+    ? { data: null, error: { code: 'PGRST202' } }
+    : { data: [], error: null });
+
+  assert.deepEqual(await fetchTransitDelaySummaries('ritsumei'), { status: 'error', summaries: {} });
+  assert.deepEqual(await fetchTransitDelaySummaries('ritsumei'), { status: 'ready', summaries: {} });
+  assert.equal(rpc.calls.length, 2);
+  assert.equal(rpc.calls[1].name, 'get_transit_delay_summary');
+  assert.deepEqual(rpc.calls[1].params, { p_university_id: 'ritsumei', p_window_minutes: 60 });
+});
+
+test('failed refresh preserves recent summaries and drops expired badges', async () => {
+  const nowMs = Date.UTC(2026, 11, 14);
+  const key = normalizeTransitLineKey('JR京都線');
+  const row = {
+    line_key: 'JR京都線',
+    line_name: 'JR京都線',
+    delayed_count: 2,
+    latest_status: 'delayed',
+    latest_reported_at: new Date(nowMs - 4 * 60_000).toISOString(),
+  };
+  rpc.reset(async () => rpc.calls.length === 1
+    ? { data: [row], error: null }
+    : Promise.reject(new TypeError('Failed to fetch')));
+  const first = await fetchTransitDelaySummaries('ritsumei', { nowMs });
+  assert.equal(first.status, 'ready');
+  assert.equal(first.summaries[key].badgeLabel, '遅延報告 2件 · 4分前');
+  const failure = await fetchTransitDelaySummaries('ritsumei', { nowMs });
+  assert.equal(failure.status, 'error');
+  const retryAt = nowMs + 2 * 60_000;
+  const retained = retainTransitDelaySummaries(first.summaries, failure.summaries, retryAt);
+  assert.equal(retained[key].badgeLabel, '遅延報告 2件 · 6分前');
+  assert.deepEqual(retainTransitDelaySummaries(retained, {}, nowMs + 60 * 60_000), {});
+});
+
+test('offline summary uses local reports without a request and retries online', async (t) => {
+  const nowMs = Date.UTC(2026, 11, 14);
+  const key = normalizeTransitLineKey('JR京都線');
+  let online = false;
+  t.mock.getter(globalThis, 'navigator', () => ({ onLine: online }));
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem: (storageKey) => storageKey === 'komanavi_transit_delay_reports_v1_ritsumei'
+      ? JSON.stringify([{ lineKey: key, lineName: 'JR京都線', status: 'delayed', createdAtMs: nowMs }])
+      : null } },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  rpc.reset(async () => ({ data: [], error: null }));
+
+  const offline = await fetchTransitDelaySummaries('ritsumei', { nowMs });
+  assert.equal(offline.status, 'offline');
+  assert.equal(offline.summaries[key].delayedCount, 1);
+  assert.equal(rpc.calls.length, 0);
+  online = true;
+  const recovered = await fetchTransitDelaySummaries('ritsumei', { nowMs });
+  assert.equal(recovered.status, 'ready');
+  assert.deepEqual(recovered.summaries, offline.summaries);
+  assert.equal(rpc.calls.length, 1);
 });
 
 test('sync-transit-notices covers 07:00-21:30 JST commute window and migration defines RLS + 15-min cooldown', () => {

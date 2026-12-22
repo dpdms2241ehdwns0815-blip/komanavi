@@ -18,7 +18,14 @@ import { fetchPublicUsersByIds } from '@/lib/komanavi/authProfileService';
 import type { RemoteUserAppPrefs } from '@/lib/komanavi/authProfileService';
 import { getUniversityId, getUniversityNameById, isMissingColumnPostgrestError } from '@/lib/komanavi/shared';
 import { listRemoteChatInvitations, acceptRemoteChatInvitation } from '@/lib/komanavi/dmChatService';
-import { DM_MESSAGE_SELECT, mapRemoteDmMessageRow } from '@/lib/komanavi/dmMessageRow';
+import {
+  DM_MESSAGE_BASE_SELECT,
+  getDmMessageSelect,
+  hasDmClientMessageIdColumn,
+  mapRemoteDmMessageRow,
+  markDmClientMessageIdColumnMissing,
+  type RemoteDmMessageRow,
+} from '@/lib/komanavi/dmMessageRow';
 import { BASE_USER_PROFILE_SELECT, EXTENDED_USER_PROFILE_SELECT, VALID_KOMA_PURPOSE_BADGES } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 import type { RemoteMyKomaProfile, RemoteUserRow, RemoteWorkspaceSnapshot } from '@/lib/komanavi/workspaceAndRealtimeTypes';
 
@@ -122,16 +129,20 @@ function sanitizeStringArray(value: unknown): string[] {
 
 export async function fetchRemoteWorkspace(
   userId: string,
-  fallbackUni: UniversityName
+  fallbackUni: UniversityName,
+  overrideUni?: UniversityName | null
 ): Promise<RemoteWorkspaceSnapshot | null> {
   if (!isSupabaseConfigured || !supabase) return null;
 
   let userRow: RemoteUserRow | null = null;
-  const extendedUserRes = await supabase
-    .from('users')
-    .select(EXTENDED_USER_PROFILE_SELECT)
-    .eq('id', userId)
-    .maybeSingle();
+  const [extendedUserRes, pendingInvitations] = await Promise.all([
+    supabase
+      .from('users')
+      .select(EXTENDED_USER_PROFILE_SELECT)
+      .eq('id', userId)
+      .maybeSingle(),
+    listRemoteChatInvitations(),
+  ]);
   if (!extendedUserRes.error) {
     userRow = (extendedUserRes.data as RemoteUserRow | null) ?? null;
   } else if (isMissingColumnPostgrestError(extendedUserRes.error)) {
@@ -143,10 +154,9 @@ export async function fetchRemoteWorkspace(
     userRow = (baseUserRes.data as RemoteUserRow | null) ?? null;
   }
 
-  const uniId = userRow?.university_id ?? getUniversityId(fallbackUni);
-  const resolvedUni = getUniversityNameById(uniId);
+  const uniId = overrideUni ? getUniversityId(overrideUni) : (userRow?.university_id ?? getUniversityId(fallbackUni));
+  const resolvedUni = overrideUni ?? getUniversityNameById(uniId);
 
-  const pendingInvitations = await listRemoteChatInvitations();
   if (pendingInvitations.length > 0) {
     await Promise.all(
       pendingInvitations.map((inv) => acceptRemoteChatInvitation(inv.room_id))
@@ -178,7 +188,7 @@ export async function fetchRemoteWorkspace(
       .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at, metadata')
       .eq('university_id', uniId)
       .order('published_at', { ascending: false })
-      .limit(20),
+      .limit(40),
     supabase.rpc('get_masked_board_posts', {
       p_university_id: uniId,
       p_board_id: null,
@@ -260,7 +270,7 @@ export async function fetchRemoteWorkspace(
             .select('id, category, is_important, title, body, published_at, course_id, course_title, source_url, campus_code, expires_at')
             .eq('university_id', uniId)
             .order('published_at', { ascending: false })
-            .limit(20)
+            .limit(40)
         ).data ?? []
       : noticesRes.data ?? [];
 
@@ -294,57 +304,6 @@ export async function fetchRemoteWorkspace(
     !postsRes.error && postsRes.data ? (postsRes.data as MaskedPostRowInput[]) : [];
   const postIds = rawPosts.map((p) => p.id);
 
-  let rawComments: MaskedCommentRowInput[] = [];
-  if (postIds.length > 0) {
-    const rpcCommentsRes = await supabase.rpc('get_masked_post_comments', { p_post_ids: postIds });
-    rawComments = !rpcCommentsRes.error
-      ? ((rpcCommentsRes.data ?? []) as MaskedCommentRowInput[])
-      : [];
-  }
-
-  // Strictly exclude `is_anonymous = true` rows from any `users` table lookup
-  const authorIds = collectNonAnonymousAuthorIds([...rawPosts, ...rawComments]);
-
-  const authorMap = new Map<string, AuthorProfileLookup>();
-  if (authorIds.length > 0) {
-    const authorsData = await fetchPublicUsersByIds(authorIds);
-    for (const a of authorsData) {
-      authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points ?? 0 });
-    }
-  }
-
-  const likedPostSet = new Set((likesRes.data ?? []).map((l) => l.post_id));
-  const reportedPostSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
-  const commentsByPost = new Map<string, PostItem['comments']>();
-
-  for (const c of rawComments) {
-    const list = commentsByPost.get(c.post_id) ?? [];
-    list.push(
-      mapMaskedCommentRow({
-        row: c,
-        currentUserId: userId,
-        authorMap,
-        formatTime: formatRelativeJa,
-        includeRankInAnonAuthor: true,
-      })
-    );
-    commentsByPost.set(c.post_id, list);
-  }
-
-  const posts: PostItem[] = rawPosts.map((p) =>
-    mapMaskedPostRow({
-      row: p,
-      boardName: boardNameById.get(p.board_id) ?? '何でも板',
-      currentUserId: userId,
-      authorMap,
-      liked: likedPostSet.has(p.id),
-      reportedByMe: reportedPostSet.has(p.id),
-      comments: commentsByPost.get(p.id) ?? [],
-      formatTime: formatRelativeJa,
-      includeRankInAnonAuthor: true,
-    })
-  );
-
   const syllabusCourses: SyllabusCourseEntry[] =
     IS_DEMO_SEED_ENABLED && resolvedUni === '立命館大学' ? RITSUMEI_SYLLABUS : [];
 
@@ -359,58 +318,7 @@ export async function fetchRemoteWorkspace(
       planIdToCode.set(pl.id, code);
     }
   }
-
   const remotePlanUuidList = Object.values(planIds).filter((v): v is string => Boolean(v));
-  if (remotePlanUuidList.length > 0) {
-    const primaryRes = await supabase
-      .from('timetable_items')
-      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences, course_status, category, pass_fail, color_locked')
-      .in('plan_id', remotePlanUuidList);
-
-    const itemsData =
-      primaryRes.error && !primaryRes.data
-        ? (
-            await supabase
-              .from('timetable_items')
-              .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, absences')
-              .in('plan_id', remotePlanUuidList)
-          ).data
-        : primaryRes.data;
-
-    for (const item of (itemsData ?? []) as Array<Record<string, unknown>>) {
-      const code = planIdToCode.get(String(item.plan_id ?? ''));
-      if (!code) continue;
-      const rawStatus = String(item.course_status ?? 'normal');
-      const status: TimetableCourse['status'] =
-        rawStatus === 'cancelled' || rawStatus === 'makeup' ? rawStatus : 'normal';
-      const rawCat = typeof item.category === 'string' ? item.category : '';
-      const validCat = (['教養', '外国語', '専門必修', '専門選択', '自由'] as const).includes(rawCat as CourseCategory)
-        ? (rawCat as CourseCategory)
-        : undefined;
-      plans[code].push({
-        id: String(item.id),
-        day: Number(item.day_of_week ?? 0),
-        period: Number(item.period ?? 1),
-        name: String(item.custom_title ?? ''),
-        room: String(item.custom_room ?? '未定'),
-        prof: String(item.custom_prof ?? '担当教員'),
-        credits: Number(item.credits) || 2,
-        colorIdx: Number(item.color_idx ?? 0),
-        ...(typeof item.color_locked === 'boolean' ? { colorLocked: item.color_locked } : {}),
-        grade: (item.target_grade as GradeLabel) ?? 'A+',
-        ...(item.actual_grade ? { actualGrade: item.actual_grade as GradeLabel } : {}),
-        ...(validCat ? { category: validCat } : {}),
-        ...(typeof item.pass_fail === 'boolean' ? { passFail: item.pass_fail } : {}),
-        absences: Number(item.absences ?? 0),
-        status,
-        examInfo: '期末試験・レポート',
-        reviews: [],
-      });
-    }
-    plans.A = collapseConsecutiveTimetableCourses(plans.A);
-    plans.B = collapseConsecutiveTimetableCourses(plans.B);
-    plans.C = collapseConsecutiveTimetableCourses(plans.C);
-  }
 
   let resolvedRoomsData = (roomsRes.data ?? []) as Array<{
     id: string;
@@ -469,8 +377,30 @@ export async function fetchRemoteWorkspace(
     last_read_at?: string | null;
     history_cleared_at?: string | null;
   };
+  const fetchPostCommentsRows = async (): Promise<MaskedCommentRowInput[]> => {
+    if (!supabase || postIds.length === 0) return [];
+    const rpcCommentsRes = await supabase.rpc('get_masked_post_comments', { p_post_ids: postIds });
+    return !rpcCommentsRes.error ? ((rpcCommentsRes.data ?? []) as MaskedCommentRowInput[]) : [];
+  };
+  const fetchTimetableItemsRows = async (): Promise<Array<Record<string, unknown>>> => {
+    if (!supabase || remotePlanUuidList.length === 0) return [];
+    const primaryRes = await supabase
+      .from('timetable_items')
+      .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, actual_grade, absences, course_status, category, pass_fail, color_locked')
+      .in('plan_id', remotePlanUuidList);
+    const itemsData =
+      primaryRes.error && !primaryRes.data
+        ? (
+            await supabase
+              .from('timetable_items')
+              .select('id, plan_id, day_of_week, period, custom_title, custom_room, custom_prof, credits, color_idx, target_grade, absences')
+              .in('plan_id', remotePlanUuidList)
+          ).data
+        : primaryRes.data;
+    return (itemsData ?? []) as Array<Record<string, unknown>>;
+  };
   const fetchRoomMembersRows = async (): Promise<{ data: RoomMemberSelectRow[] }> => {
-    if (!supabase) return { data: [] };
+    if (!supabase || roomIds.length === 0) return { data: [] };
     const res = await supabase
       .from('chat_members')
       .select('room_id, user_id, role, last_read_at, history_cleared_at')
@@ -484,35 +414,77 @@ export async function fetchRemoteWorkspace(
     }
     return { data: (res.data ?? []) as RoomMemberSelectRow[] };
   };
-  const [msgsRes, roomMembersRes, peerStatesRes] =
-    roomIds.length > 0
-      ? await Promise.all([
-          supabase
-            .from('messages')
-            .select(DM_MESSAGE_SELECT)
-            .in('room_id', roomIds)
-            .order('created_at', { ascending: false })
-            .limit(1000)
-            .then((res) => ({
-              ...res,
-              data: Array.isArray(res.data) ? [...res.data].reverse() : res.data,
-            })),
-          fetchRoomMembersRows(),
-          supabase
-            .rpc('get_my_dm_room_peer_states', { p_room_ids: roomIds })
-            .then((res) => (res.error ? { data: null } : res)),
-        ])
-      : [
-          { data: [] as { id: string; room_id: string; sender_id: string; body: string | null; created_at: string }[] },
-          { data: [] as RoomMemberSelectRow[] },
-          { data: null as DmPeerStateRow[] | null },
-        ];
-  const peerStateByRoom = new Map<string, DmPeerStateRow>(
-    Array.isArray(peerStatesRes?.data)
-      ? (peerStatesRes.data as DmPeerStateRow[]).map((row) => [row.room_id, row])
-      : []
-  );
+  const fetchRoomMessagesRows = async (): Promise<{ data: Array<RemoteDmMessageRow & { room_id: string }> }> => {
+    if (!supabase || roomIds.length === 0) return { data: [] };
+    const run = (selectCols: string) =>
+      supabase!
+        .from('messages')
+        .select(selectCols)
+        .in('room_id', roomIds)
+        .order('created_at', { ascending: false })
+        .limit(400);
+    let res = await run(getDmMessageSelect());
+    if (res.error && hasDmClientMessageIdColumn() && isMissingColumnPostgrestError(res.error)) {
+      markDmClientMessageIdColumnMissing();
+      res = await run(DM_MESSAGE_BASE_SELECT);
+    }
+    const rawRows = Array.isArray(res.data)
+      ? ([...res.data].reverse() as unknown as Array<RemoteDmMessageRow & { room_id: string }>)
+      : [];
+    return { data: rawRows };
+  };
 
+  // Run comments, timetable items, chat messages, chat members, and peer states in ONE parallel round-trip
+  const [rawComments, timetableItemsData, msgsRes, roomMembersRes, peerStatesRes] = await Promise.all([
+    fetchPostCommentsRows(),
+    fetchTimetableItemsRows(),
+    fetchRoomMessagesRows(),
+    fetchRoomMembersRows(),
+    roomIds.length > 0
+      ? supabase
+          .rpc('get_my_dm_room_peer_states', { p_room_ids: roomIds })
+          .then((res) => (res.error ? { data: null } : res))
+      : Promise.resolve({ data: null as DmPeerStateRow[] | null }),
+  ]);
+
+  for (const item of timetableItemsData) {
+    const code = planIdToCode.get(String(item.plan_id ?? ''));
+    if (!code) continue;
+    const rawStatus = String(item.course_status ?? 'normal');
+    const status: TimetableCourse['status'] =
+      rawStatus === 'cancelled' || rawStatus === 'makeup' ? rawStatus : 'normal';
+    const rawCat = typeof item.category === 'string' ? item.category : '';
+    const validCat = (['教養', '外国語', '専門必修', '専門選択', '自由'] as const).includes(rawCat as CourseCategory)
+      ? (rawCat as CourseCategory)
+      : undefined;
+    plans[code].push({
+      id: String(item.id),
+      day: Number(item.day_of_week ?? 0),
+      period: Number(item.period ?? 1),
+      name: String(item.custom_title ?? ''),
+      room: String(item.custom_room ?? '未定'),
+      prof: String(item.custom_prof ?? '担当教員'),
+      credits: Number(item.credits) || 2,
+      colorIdx: Number(item.color_idx ?? 0),
+      ...(typeof item.color_locked === 'boolean' ? { colorLocked: item.color_locked } : {}),
+      grade: (item.target_grade as GradeLabel) ?? 'A+',
+      ...(item.actual_grade ? { actualGrade: item.actual_grade as GradeLabel } : {}),
+      ...(validCat ? { category: validCat } : {}),
+      ...(typeof item.pass_fail === 'boolean' ? { passFail: item.pass_fail } : {}),
+      absences: Number(item.absences ?? 0),
+      status,
+      examInfo: '期末試験・レポート',
+      reviews: [],
+    });
+  }
+  if (remotePlanUuidList.length > 0) {
+    plans.A = collapseConsecutiveTimetableCourses(plans.A);
+    plans.B = collapseConsecutiveTimetableCourses(plans.B);
+    plans.C = collapseConsecutiveTimetableCourses(plans.C);
+  }
+
+  // Strictly exclude `is_anonymous = true` rows from any `users` table lookup, and batch author + chat member profile lookups into ONE round-trip
+  const authorIds = collectNonAnonymousAuthorIds([...rawPosts, ...rawComments]);
   const memberUserIds = Array.from(
     new Set(
       (roomMembersRes.data ?? [])
@@ -521,9 +493,52 @@ export async function fetchRemoteWorkspace(
         .filter((id): id is string => Boolean(id && /^[0-9a-f-]{36}$/i.test(id)))
     )
   );
-  const memberProfiles =
-    memberUserIds.length > 0 ? await fetchPublicUsersByIds(memberUserIds) : [];
-  const memberProfileMap = new Map(memberProfiles.map((u) => [u.id, u]));
+  const combinedProfileIds = Array.from(new Set([...authorIds, ...memberUserIds]));
+  const combinedProfiles =
+    combinedProfileIds.length > 0 ? await fetchPublicUsersByIds(combinedProfileIds) : [];
+  const memberProfileMap = new Map(combinedProfiles.map((u) => [u.id, u]));
+  const authorMap = new Map<string, AuthorProfileLookup>();
+  for (const a of combinedProfiles) {
+    authorMap.set(a.id, { nickname: a.nickname, exp: a.exp_points ?? 0 });
+  }
+
+  const likedPostSet = new Set((likesRes.data ?? []).map((l) => l.post_id));
+  const reportedPostSet = new Set((reportsRes.data ?? []).map((r) => r.post_id));
+  const commentsByPost = new Map<string, PostItem['comments']>();
+
+  for (const c of rawComments) {
+    const list = commentsByPost.get(c.post_id) ?? [];
+    list.push(
+      mapMaskedCommentRow({
+        row: c,
+        currentUserId: userId,
+        authorMap,
+        formatTime: formatRelativeJa,
+        includeRankInAnonAuthor: true,
+      })
+    );
+    commentsByPost.set(c.post_id, list);
+  }
+
+  const posts: PostItem[] = rawPosts.map((p) =>
+    mapMaskedPostRow({
+      row: p,
+      boardName: boardNameById.get(p.board_id) ?? '何でも板',
+      currentUserId: userId,
+      authorMap,
+      liked: likedPostSet.has(p.id),
+      reportedByMe: reportedPostSet.has(p.id),
+      comments: commentsByPost.get(p.id) ?? [],
+      formatTime: formatRelativeJa,
+      includeRankInAnonAuthor: true,
+    })
+  );
+
+  const peerStateByRoom = new Map<string, DmPeerStateRow>(
+    Array.isArray(peerStatesRes?.data)
+      ? (peerStatesRes.data as DmPeerStateRow[]).map((row) => [row.room_id, row])
+      : []
+  );
 
   const membersByRoom = new Map<string, DmThreadMember[]>();
   const managersByRoom = new Map<string, string[]>();
@@ -576,7 +591,7 @@ export async function fetchRemoteWorkspace(
   const msgsByRoom = new Map<string, DmThread['messages']>();
   for (const m of msgsRes.data ?? []) {
     const myClearedAtMs = myClearedAtByRoom.get(m.room_id) ?? 0;
-    if (myClearedAtMs > 0) {
+    if (myClearedAtMs > 0 && m.created_at) {
       const msgTs = Date.parse(m.created_at);
       if (Number.isFinite(msgTs) && msgTs <= myClearedAtMs) {
         continue;

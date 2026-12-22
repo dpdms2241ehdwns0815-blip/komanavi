@@ -217,7 +217,12 @@ export async function uploadChatMediaFile(params: {
   let hybridError: string | undefined;
 
   if (isStaticRasterImage) {
-    if (typeof window !== 'undefined') {
+    const cleanPayloadMime = (payloadMime || '').split(';', 1)[0].trim().toLowerCase();
+    const alreadyBrowserSafe =
+      cleanPayloadMime === 'image/webp' ||
+      cleanPayloadMime === 'image/jpeg' ||
+      cleanPayloadMime === 'image/png';
+    if (typeof window !== 'undefined' && !alreadyBrowserSafe) {
       try {
         const { normalizeImageBlobForBrowser } = await import('@/lib/media/heicConverter');
         const normalized = await normalizeImageBlobForBrowser(payloadBlob, payloadName);
@@ -314,12 +319,32 @@ export async function uploadChatMediaFile(params: {
     params.onProgress?.(65);
     const safeName = payloadName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${params.threadId}/${params.userId}/${Date.now()}_${safeName}`;
-    const { error } = await supabase.storage
+    const uploadPromise = supabase.storage
       .from('chat-media')
       .upload(storagePath, payloadBlob, {
         contentType: payloadMime,
         upsert: false,
       });
+    const { error } =
+      typeof setTimeout === 'function'
+        ? await (() => {
+            let uploadTimer: ReturnType<typeof setTimeout> | undefined;
+            return Promise.race([
+              uploadPromise,
+              new Promise<{ error: { message: string } }>((resolve) => {
+                uploadTimer = setTimeout(
+                  () =>
+                    resolve({
+                      error: { message: 'アップロードがタイムアウトしました。通信環境を確認してください。' },
+                    }),
+                  15_000
+                );
+              }),
+            ]).finally(() => {
+              if (uploadTimer !== undefined && typeof clearTimeout === 'function') clearTimeout(uploadTimer);
+            });
+          })()
+        : await uploadPromise;
 
     if (error) {
       return {
@@ -369,9 +394,23 @@ export async function uploadChatMediaFile(params: {
         blob: payloadBlob,
       });
     }
-    const { data: signed } = await supabase.storage
+    const signedPromise = supabase.storage
       .from('chat-media')
       .createSignedUrl(storagePath, 3600);
+    const { data: signed } =
+      typeof setTimeout === 'function'
+        ? await (() => {
+            let signedTimer: ReturnType<typeof setTimeout> | undefined;
+            return Promise.race([
+              signedPromise,
+              new Promise<{ data: null }>((resolve) => {
+                signedTimer = setTimeout(() => resolve({ data: null }), 8_000);
+              }),
+            ]).finally(() => {
+              if (signedTimer !== undefined && typeof clearTimeout === 'function') clearTimeout(signedTimer);
+            });
+          })()
+        : await signedPromise;
     if (signed?.signedUrl) {
       rememberSupabaseSignedUrl(storagePath, signed.signedUrl);
     }
@@ -538,7 +577,7 @@ export async function getChatMediaSignedUrl(
   }
   if (pathOrUrl.startsWith(R2_CHAT_KEY_PREFIX) || pathOrUrl.startsWith('chat/')) {
     const proxied = await resolvePrivateChatMediaUrl(pathOrUrl, options);
-    if (proxied) return proxied;
+    return proxied ?? '';
   }
   const localBlob =
     supabaseLocalBlobCache.get(pathOrUrl) ??
@@ -564,7 +603,21 @@ export async function getChatMediaSignedUrl(
       let signedUrl = getCachedSupabaseSignedUrlSync(pathOrUrl);
       if (!signedUrl) {
         options?.onProgress?.(25);
-        const { data } = await client.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
+        const signedReq = client.storage.from('chat-media').createSignedUrl(pathOrUrl, 3600);
+        const { data } =
+          typeof setTimeout === 'function'
+            ? await (() => {
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                return Promise.race([
+                  signedReq,
+                  new Promise<{ data: null }>((resolve) => {
+                    timer = setTimeout(() => resolve({ data: null }), 8_000);
+                  }),
+                ]).finally(() => {
+                  if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
+                });
+              })()
+            : await signedReq;
         signedUrl = data?.signedUrl ?? null;
         if (signedUrl) {
           rememberSupabaseSignedUrl(pathOrUrl, signedUrl);
@@ -573,9 +626,17 @@ export async function getChatMediaSignedUrl(
       if (!signedUrl) return pathOrUrl;
 
       if (typeof fetch === 'function') {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const fetchTimer =
+          controller && typeof setTimeout === 'function'
+            ? setTimeout(() => controller.abort(), 12_000)
+            : undefined;
         try {
           options?.onProgress?.(45);
-          const resp = await fetch(signedUrl, { method: 'GET' });
+          const resp = await fetch(
+            signedUrl,
+            controller ? { method: 'GET', signal: controller.signal } : { method: 'GET' }
+          );
           if (resp.ok) {
             const ctype = (resp.headers?.get?.('content-type') || '').toLowerCase();
             if (!ctype || ctype.startsWith('image/') || ctype.includes('octet-stream')) {
@@ -599,6 +660,8 @@ export async function getChatMediaSignedUrl(
           }
         } catch {
           // Fall back cleanly to signed URL
+        } finally {
+          if (fetchTimer !== undefined && typeof clearTimeout === 'function') clearTimeout(fetchTimer);
         }
       }
       options?.onProgress?.(100);

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { VisualEditorHost } from '@/components/VisualEditorHost';
+import { AppToastHost } from '@/components/AppToastHost';
 
 export const metadata: Metadata = {
   title: 'コマナビ',
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ))}
       </head>
       <body className="select-none">
+        <AppToastHost />
         {children}
         {process.env.NODE_ENV === 'development' && <VisualEditorHost />}
       </body>

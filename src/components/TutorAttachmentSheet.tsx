@@ -133,6 +133,11 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
     cameraReady,
     deviceGalleryPhotos,
     loadingGallery,
+    loadingMoreGallery,
+    hasMoreGallery,
+    totalGalleryCount,
+    partialGalleryAccess,
+    loadMoreGalleryPhotos,
     permissionRequired: galleryPermissionRequired,
     requestGalleryAccess,
     pauseCameraPreview,
@@ -498,6 +503,11 @@ export const TutorAttachmentSheet: React.FC<TutorAttachmentSheetProps> = ({
                 stagedPhotos={stagedPhotos}
                 deviceGalleryPhotos={deviceGalleryPhotos}
                 loadingGallery={loadingGallery}
+                loadingMoreGallery={loadingMoreGallery}
+                hasMoreGallery={hasMoreGallery}
+                totalGalleryCount={totalGalleryCount}
+                partialGalleryAccess={partialGalleryAccess}
+                onLoadMoreGallery={() => void loadMoreGalleryPhotos()}
                 permissionRequired={galleryPermissionRequired}
                 cameraReady={cameraReady}
                 bindVideo={bindVideo}

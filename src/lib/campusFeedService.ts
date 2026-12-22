@@ -51,6 +51,11 @@ type FeedPostRow = {
   tags?: string[] | null;
   report_count?: number | null;
   like_count?: number | null;
+  bookmark_count?: number | null;
+  share_count?: number | null;
+  views?: number | null;
+  is_blinded?: boolean | null;
+  is_deleted?: boolean | null;
   liked_by_me?: boolean | null;
   bookmarked_by_me?: boolean | null;
   created_at: string;
@@ -148,6 +153,11 @@ export function mapRemoteFeedPost(row: FeedPostRow, universityName: string): Cam
     createdAt: formatFeedRelativeJa(row.created_at),
     createdAtIso: row.created_at,
     likeCount: typeof row.like_count === 'number' ? row.like_count : 0,
+    bookmarkCount: row.bookmark_count ?? undefined,
+    shareCount: row.share_count ?? undefined,
+    views: row.views ?? undefined,
+    blinded: Boolean(row.is_blinded),
+    deleted: Boolean(row.is_deleted),
     likedByMe: Boolean(row.liked_by_me),
     ...(typeof row.bookmarked_by_me === 'boolean' ? { bookmarked: row.bookmarked_by_me } : {}),
     reportCount: row.report_count ?? 0,
@@ -343,6 +353,7 @@ export async function uploadCampusFeedImage(
   options?: {
     label?: string;
     pathPrefix?: string;
+    onProgress?: (pct: number) => void;
   }
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   return uploadGroupCoverImage(file, userId, requireRemoteUrl, {
@@ -350,6 +361,7 @@ export async function uploadCampusFeedImage(
     purpose: 'board',
     mode: 'standard',
     pathPrefix: options?.pathPrefix ?? 'feed_photo',
+    onProgress: options?.onProgress,
   });
 }
 
@@ -559,7 +571,7 @@ export async function updateIcebreakerRequestStatus(
       void dispatchSocialPushEvent({
         eventType: 'koma_match',
         targetUserId: String(data.sender_id),
-        previewText: 'トークリクエストが承認されました！メッセージを送れます',
+        previewText: 'トークリクエストを承認しました',
       });
     }
     return true;

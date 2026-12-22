@@ -84,7 +84,7 @@ export function CircleBadgePicker({
                   type="button"
                   aria-pressed={tone === opt.tone}
                   onClick={() => onChangeTone(opt.tone)}
-                  className={`${opt.cls} min-h-[36px] min-w-[36px] kn-control px-3 py-1.5 text-[12px] font-semibold whitespace-nowrap aria-pressed:ring-1 aria-pressed:ring-current transition-colors kn-press smooth-tap`}
+                  className={`${opt.cls} rounded-lg px-2.5 py-1.5 text-[12px] font-semibold whitespace-nowrap aria-pressed:ring-1 aria-pressed:ring-current transition-colors kn-press smooth-tap`}
                 >
                   {opt.label}
                 </button>

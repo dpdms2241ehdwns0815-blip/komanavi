@@ -8,6 +8,7 @@ interface OverlayEntry {
   id: number;
   close: () => void;
   blockSwipe: boolean;
+  tag?: string;
 }
 
 let nextOverlayId = 1;
@@ -112,15 +113,25 @@ export function handleUnifiedBackPress(): boolean {
   return false;
 }
 
-export function closeAllOverlays(): void {
-  const snapshot = [...overlayStack].reverse();
-  snapshot.forEach((entry) => {
-    try {
-      entry.close();
-    } catch {
-      // Ignore close errors
-    }
-  });
+let closingAllDepth = 0;
+
+export function closeAllOverlays(options?: { excludeTags?: string[] }): void {
+  if (closingAllDepth > 0) return;
+  closingAllDepth += 1;
+  try {
+    const excluded = options?.excludeTags?.length ? new Set(options.excludeTags) : null;
+    const snapshot = [...overlayStack].reverse();
+    snapshot.forEach((entry) => {
+      if (excluded && entry.tag && excluded.has(entry.tag)) return;
+      try {
+        entry.close();
+      } catch {
+        // Ignore close errors
+      }
+    });
+  } finally {
+    closingAllDepth -= 1;
+  }
 }
 
 function ensureGlobalBackListeners(): void {
@@ -179,11 +190,12 @@ export function setRootBackFallback(handler: (() => boolean) | null): void {
 export function useOverlayLock(
   isOpen: boolean,
   onClose: () => void,
-  options?: { blockSwipe?: boolean }
+  options?: { blockSwipe?: boolean; tag?: string }
 ): void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const blockSwipe = options?.blockSwipe ?? true;
+  const tag = options?.tag;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -193,6 +205,7 @@ export function useOverlayLock(
       id,
       close: () => onCloseRef.current(),
       blockSwipe,
+      tag,
     };
     overlayStack.push(entry);
     scheduleWebHistorySentinelSync();
@@ -206,5 +219,5 @@ export function useOverlayLock(
       scheduleWebHistorySentinelSync();
       notifyListeners();
     };
-  }, [isOpen, blockSwipe]);
+  }, [isOpen, blockSwipe, tag]);
 }

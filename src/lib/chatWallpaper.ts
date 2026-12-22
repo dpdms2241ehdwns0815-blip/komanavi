@@ -1,6 +1,6 @@
 'use client';
 
-import { processImageForUpload } from '@/lib/media/imageProcessor';
+import { prepareEditedImageDataUrl } from '@/lib/media/mediaProcessing';
 
 export const CHAT_BACKGROUNDS = {
   grid: '方眼',
@@ -9,6 +9,8 @@ export const CHAT_BACKGROUNDS = {
   cream: 'クリーム',
   plain: '無地',
 } as const;
+
+export const DEFAULT_GROUP_CHAT_BACKGROUND = 'grid';
 
 export function backgroundName(value: string | null) {
   return value && Object.hasOwn(CHAT_BACKGROUNDS, value) ? CHAT_BACKGROUNDS[value as keyof typeof CHAT_BACKGROUNDS] : value ? '写真' : '方眼';
@@ -55,29 +57,45 @@ export function saveChatWallpaper(userScope: string, roomId: string, dataUrl: st
       window.localStorage.removeItem(key);
       return true;
     }
-    window.localStorage.setItem(key, dataUrl);
-    return true;
+    try {
+      window.localStorage.setItem(key, dataUrl);
+      return true;
+    } catch {
+      // Quota exceeded: evict other stored room wallpapers to make room for the active one
+      const otherKeys: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(`${WALLPAPER_PREFIX}_`) && k !== key) {
+          otherKeys.push(k);
+        }
+      }
+      for (const oldKey of otherKeys) {
+        window.localStorage.removeItem(oldKey);
+        try {
+          window.localStorage.setItem(key, dataUrl);
+          return true;
+        } catch {
+          // Keep evicting until space is available
+        }
+      }
+      return false;
+    }
   } catch {
     return false;
   }
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('壁紙画像の読み込みに失敗しました'));
-    reader.readAsDataURL(blob);
-  });
-}
+const WALLPAPER_FAST_PATH_MAX_BYTES = 180_000;
 
 /**
  * Optimizes an uploaded user wallpaper image into a lightweight Data URL so
  * per-room chat backgrounds load instantaneously and fit safely in localStorage.
  */
 export async function processChatWallpaperFile(file: File): Promise<string> {
-  const compressed = await processImageForUpload(file, 'chat', 'standard');
-  const dataUrl = await blobToDataUrl(compressed.blob);
+  const dataUrl = await prepareEditedImageDataUrl(file, {
+    purpose: 'avatar',
+    maxDirectBytes: WALLPAPER_FAST_PATH_MAX_BYTES,
+  });
   if (!dataUrl.startsWith('data:image/')) {
     throw new Error('画像ファイルを選択してください');
   }

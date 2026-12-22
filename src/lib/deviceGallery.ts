@@ -24,9 +24,13 @@ interface NativeGalleryRow {
 }
 
 interface DeviceGalleryPluginInterface {
-  getRecentPhotos(opts?: { limit?: number }): Promise<{
+  getRecentPhotos(opts?: { limit?: number; offset?: number }): Promise<{
     ok: boolean;
     permissionRequired?: boolean;
+    partialAccess?: boolean;
+    hasMore?: boolean;
+    totalCount?: number;
+    nextOffset?: number;
     photos?: NativeGalleryRow[];
   }>;
   readPhotoFile(opts: { uri: string }): Promise<{
@@ -163,6 +167,35 @@ interface CachedBlobRow {
   blob: Blob;
 }
 
+const MAX_CACHED_GALLERY_PER_SCOPE = 40;
+
+async function pruneCachedGalleryScope(scope: string): Promise<void> {
+  const db = await openGalleryDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_CACHED, 'readwrite');
+      const store = tx.objectStore(STORE_CACHED);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as CachedBlobRow[]) : [];
+        const scoped = rows
+          .filter((r) => r.scope === scope)
+          .sort((a, b) => (b.modifiedMs || 0) - (a.modifiedMs || 0));
+        if (scoped.length > MAX_CACHED_GALLERY_PER_SCOPE) {
+          for (const stale of scoped.slice(MAX_CACHED_GALLERY_PER_SCOPE)) {
+            store.delete(stale.id);
+          }
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export async function cacheDeviceGalleryFile(file: File, scope = 'local'): Promise<void> {
   if (!file || !file.type.startsWith('image/')) return;
   const id = `cache_${scope}_${file.name}_${file.size}_${file.lastModified}`;
@@ -175,6 +208,7 @@ export async function cacheDeviceGalleryFile(file: File, scope = 'local'): Promi
     modifiedMs: file.lastModified || Date.now(),
     blob: file,
   } satisfies CachedBlobRow);
+  await pruneCachedGalleryScope(scope);
 }
 
 async function readCachedGalleryPhotos(limit: number, scope: string): Promise<DeviceGalleryPhotoItem[]> {
@@ -212,24 +246,44 @@ async function readCachedGalleryPhotos(limit: number, scope: string): Promise<De
     });
 }
 
-async function readPcDirectoryPhotos(dir: DirectoryHandleLike, limit = 60): Promise<DeviceGalleryPhotoItem[]> {
-  if (!dir.entries) return [];
-  const files: File[] = [];
-  try {
-    for await (const [, handle] of dir.entries()) {
-      if (handle.kind === 'file' && IMAGE_EXT_RE.test(handle.name) && handle.getFile) {
-        const f = await handle.getFile().catch(() => null);
-        if (f && f.size > 0) files.push(f);
+let cachedPcDirSnapshot: { dirName: string; fetchedAt: number; files: File[] } | null = null;
+const PC_DIR_CACHE_TTL_MS = 30_000;
+
+async function readPcDirectoryPhotosPage(
+  dir: DirectoryHandleLike,
+  limit = 36,
+  offset = 0
+): Promise<{ photos: DeviceGalleryPhotoItem[]; hasMore: boolean; totalCount: number; nextOffset: number }> {
+  if (!dir.entries) return { photos: [], hasMore: false, totalCount: 0, nextOffset: offset };
+  let sortedFiles: File[];
+  if (
+    offset > 0 &&
+    cachedPcDirSnapshot &&
+    cachedPcDirSnapshot.dirName === dir.name &&
+    Date.now() - cachedPcDirSnapshot.fetchedAt < PC_DIR_CACHE_TTL_MS
+  ) {
+    sortedFiles = cachedPcDirSnapshot.files;
+  } else {
+    const files: File[] = [];
+    try {
+      for await (const [, handle] of dir.entries()) {
+        if (handle.kind === 'file' && IMAGE_EXT_RE.test(handle.name) && handle.getFile) {
+          const f = await handle.getFile().catch(() => null);
+          if (f && f.size > 0) files.push(f);
+        }
       }
-      if (files.length >= limit * 2) break;
+    } catch {
+      return { photos: [], hasMore: false, totalCount: 0, nextOffset: offset };
     }
-  } catch {
-    return [];
+    sortedFiles = files.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+    cachedPcDirSnapshot = { dirName: dir.name, fetchedAt: Date.now(), files: sortedFiles };
   }
-  return files
-    .sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0))
-    .slice(0, limit)
-    .map((file) => ({
+
+  const totalCount = sortedFiles.length;
+  const pageFiles = sortedFiles.slice(offset, offset + limit);
+  const nextOffset = Math.min(totalCount, offset + pageFiles.length);
+  return {
+    photos: pageFiles.map((file) => ({
       id: `pc_${file.name}_${file.size}_${file.lastModified}`,
       fileName: file.name,
       mimeType: file.type || 'image/jpeg',
@@ -238,15 +292,31 @@ async function readPcDirectoryPhotos(dir: DirectoryHandleLike, limit = 60): Prom
       previewUrl: URL.createObjectURL(file),
       source: 'pc_folder' as const,
       webFile: file,
-    }));
+    })),
+    hasMore: nextOffset < totalCount,
+    totalCount,
+    nextOffset,
+  };
 }
 
-export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Promise<{
+export interface DeviceGalleryPageResult {
   photos: DeviceGalleryPhotoItem[];
+  hasMore: boolean;
+  totalCount: number;
+  nextOffset: number;
+  partialAccess: boolean;
   hasFolderAccess: boolean;
   supportsPcPicker: boolean;
   permissionRequired: boolean;
-}> {
+}
+
+export async function loadDeviceGalleryPhotos(
+  limit = 36,
+  scope = 'local',
+  offset = 0
+): Promise<DeviceGalleryPageResult> {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(120, Math.floor(limit)));
   if (
     typeof window !== 'undefined' &&
     Capacitor.isNativePlatform() &&
@@ -254,10 +324,15 @@ export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Prom
     Capacitor.isPluginAvailable('DeviceGallery')
   ) {
     try {
-      const res = await DeviceGallery.getRecentPhotos({ limit });
-      if (res.permissionRequired || !res.photos?.length) {
+      const res = await DeviceGallery.getRecentPhotos({ limit: safeLimit, offset: safeOffset });
+      if (res.permissionRequired || (safeOffset === 0 && !res.photos?.length)) {
+        const fallbackCached = safeOffset === 0 ? await readCachedGalleryPhotos(safeLimit, scope) : [];
         return {
-          photos: await readCachedGalleryPhotos(limit, scope),
+          photos: fallbackCached,
+          hasMore: false,
+          totalCount: fallbackCached.length,
+          nextOffset: fallbackCached.length,
+          partialAccess: Boolean(res.partialAccess),
           hasFolderAccess: false,
           supportsPcPicker: false,
           permissionRequired: Boolean(res.permissionRequired),
@@ -273,8 +348,24 @@ export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Prom
         source: 'android_media',
         nativeUri: row.uri,
       }));
+      const nextOffset =
+        typeof res.nextOffset === 'number' && Number.isFinite(res.nextOffset)
+          ? res.nextOffset
+          : safeOffset + items.length;
+      const totalCount =
+        typeof res.totalCount === 'number' && Number.isFinite(res.totalCount)
+          ? res.totalCount
+          : nextOffset;
+      const hasMore =
+        typeof res.hasMore === 'boolean'
+          ? res.hasMore
+          : items.length >= safeLimit && nextOffset < totalCount;
       return {
         photos: items,
+        hasMore,
+        totalCount,
+        nextOffset,
+        partialAccess: Boolean(res.partialAccess),
         hasFolderAccess: !res.permissionRequired,
         supportsPcPicker: false,
         permissionRequired: Boolean(res.permissionRequired),
@@ -285,6 +376,9 @@ export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Prom
   }
 
   let folderPhotos: DeviceGalleryPhotoItem[] = [];
+  let folderHasMore = false;
+  let folderTotalCount = 0;
+  let folderNextOffset = safeOffset;
   let hasFolderAccess = false;
   const savedHandle = await idbGet<DirectoryHandleLike>(STORE_HANDLES, DIR_HANDLE_KEY);
   if (savedHandle) {
@@ -294,22 +388,52 @@ export async function loadDeviceGalleryPhotos(limit = 60, scope = 'local'): Prom
         : 'granted';
       if (perm === 'granted') {
         hasFolderAccess = true;
-        folderPhotos = await readPcDirectoryPhotos(savedHandle, limit);
+        const page = await readPcDirectoryPhotosPage(savedHandle, safeLimit, safeOffset);
+        folderPhotos = page.photos;
+        folderHasMore = page.hasMore;
+        folderTotalCount = page.totalCount;
+        folderNextOffset = page.nextOffset;
       }
     } catch {
       hasFolderAccess = false;
     }
   }
 
+  if (safeOffset > 0) {
+    return {
+      photos: folderPhotos,
+      hasMore: folderHasMore,
+      totalCount: folderTotalCount,
+      nextOffset: folderNextOffset,
+      partialAccess: false,
+      hasFolderAccess,
+      supportsPcPicker: supportsPcGalleryDirectoryPicker(),
+      permissionRequired: false,
+    };
+  }
+
   const cached = await readCachedGalleryPhotos(30, scope);
   const seenNames = new Set(folderPhotos.map((p) => `${p.fileName}:${p.size}`));
-  const merged = [
-    ...folderPhotos,
-    ...cached.filter((c) => !seenNames.has(`${c.fileName}:${c.size}`)),
-  ].slice(0, limit);
+  const uniqueCached: DeviceGalleryPhotoItem[] = [];
+  for (const item of cached) {
+    if (seenNames.has(`${item.fileName}:${item.size}`)) {
+      if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+    } else {
+      uniqueCached.push(item);
+    }
+  }
+  const combined = [...folderPhotos, ...uniqueCached];
+  const merged = combined.slice(0, safeLimit);
+  for (const dropped of combined.slice(safeLimit)) {
+    if (dropped.previewUrl.startsWith('blob:')) URL.revokeObjectURL(dropped.previewUrl);
+  }
 
   return {
     photos: merged,
+    hasMore: folderHasMore,
+    totalCount: Math.max(folderTotalCount, merged.length),
+    nextOffset: hasFolderAccess ? folderNextOffset : merged.length,
+    partialAccess: false,
     hasFolderAccess,
     supportsPcPicker: supportsPcGalleryDirectoryPicker(),
     permissionRequired: false,

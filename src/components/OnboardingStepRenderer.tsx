@@ -8,8 +8,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { DOODLE_LIST } from '@/data/constants';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seed';
-import { processImageForUpload } from '@/lib/media/imageProcessor';
-import { blobToDataUrl } from '@/lib/media/mediaUploadClient';
+import { prepareEditedImageDataUrl } from '@/lib/media/mediaProcessing';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
 import { UNIVERSAL_IMAGE_ACCEPT } from '@/lib/media/imageFileSupport';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
@@ -226,7 +225,7 @@ export function OnboardingStepRenderer({
                         props.onChangeYear(deriveGradeFromAdmissionYear(yr, selectedUniversity.name));
                       }
                     }}
-                    className="min-h-[36px] appearance-none bg-transparent pr-5 py-0.5 text-right font-num text-[14px] font-semibold text-[var(--kn-brand)] focus:outline-none"
+                    className="appearance-none bg-transparent pr-5 py-0.5 text-right font-num text-[14px] font-semibold text-[var(--kn-brand)] focus:outline-none"
                   >
                     <option value="" disabled hidden>
                       選択してください
@@ -404,7 +403,7 @@ export function OnboardingStepRenderer({
                     <button
                       type="button"
                       onClick={() => setProfileImageMode('photo')}
-                      className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
+                      className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                         profileImageMode === 'photo'
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -419,7 +418,7 @@ export function OnboardingStepRenderer({
                         setHasChosenBasicIcon(true);
                         props.onSelectDoodle(Math.floor(Math.random() * DOODLE_LIST.length));
                       }}
-                      className={`min-h-[36px] px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
+                      className={`px-3 py-1 kn-control text-[11px] font-bold transition-colors kn-press ${
                         profileImageMode === 'doodle'
                           ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                           : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
@@ -462,9 +461,11 @@ export function OnboardingStepRenderer({
                             pickedFile,
                             async (edited) => {
                               const file = edited[0] ?? pickedFile;
-                              const avatarDataUrl = await processImageForUpload(file, 'avatar', 'standard')
-                                .then((res) => blobToDataUrl(res.blob))
-                                .catch(() => compressImageFileToDataUrl(file, 800).catch(() => ''));
+                              const avatarDataUrl = await prepareEditedImageDataUrl(file, {
+                                purpose: 'avatar',
+                                maxDirectBytes: 122_880,
+                                fallback: () => compressImageFileToDataUrl(file, 800),
+                              });
                               if (avatarDataUrl) {
                                 props.onUploadPhoto(avatarDataUrl);
                               } else {
@@ -508,7 +509,7 @@ export function OnboardingStepRenderer({
                                 setHasChosenBasicIcon(true);
                                 props.onRollRandomDoodle();
                               }}
-                        className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press shrink-0"
+                        className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] kn-press shrink-0"
                       >
                         ランダム
                       </button>
@@ -619,7 +620,7 @@ export function OnboardingStepRenderer({
                       type="button"
                       disabled={otpSending || resendLeft > 0}
                       onClick={() => void handleSendSignupOtp()}
-                      className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-num text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press"
+                      className="px-3 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-num text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press"
                     >
                       {otpSending
                         ? '送信中...'
@@ -652,7 +653,7 @@ export function OnboardingStepRenderer({
                     <button
                       type="button"
                       onClick={() => void tryClipboardAutoPaste()}
-                      className="min-h-[36px] -my-2 px-1 text-[11px] font-semibold text-[var(--kn-link)] hover:underline inline-flex items-center gap-1 kn-press"
+                      className="text-[11px] font-semibold text-[var(--kn-link)] hover:underline inline-flex items-center gap-1 kn-press"
                     >
                       <AppIcon name="clipboard" className="w-3 h-3" />
                       <span>貼り付け</span>
@@ -680,7 +681,7 @@ export function OnboardingStepRenderer({
                       type="button"
                       disabled={otpVerifying || otpVerified || otp.length !== OTP_LENGTH}
                       onClick={() => void handleVerifySignupOtp()}
-                      className={`min-h-[36px] px-3.5 py-1.5 kn-control text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press ${
+                      className={`px-3.5 py-1.5 kn-control text-[12px] font-bold shrink-0 disabled:opacity-45 kn-press ${
                         otpVerified
                           ? 'crayon-green-badge'
                           : otp.length === OTP_LENGTH
@@ -753,7 +754,6 @@ export function OnboardingStepRenderer({
 
               <TurnstileWidget
                 action="auth_otp"
-                useLocalTestKey
                 resetSignal={turnstileResetSignal}
                 onToken={setTurnstileToken}
               />
@@ -772,7 +772,7 @@ export function OnboardingStepRenderer({
                           setCertImageName(null);
                           setCertError(null);
                         }}
-                        className="min-h-[36px] -my-2 px-1 text-[11px] font-semibold text-[var(--kn-status-danger)] hover:underline kn-press"
+                        className="text-[11px] font-semibold text-[var(--kn-status-danger)] hover:underline kn-press"
                       >
                         削除
                       </button>
@@ -816,7 +816,11 @@ export function OnboardingStepRenderer({
                           async (edited) => {
                             const finalFile = edited[0] ?? pickedFile;
                             try {
-                              const dataUrl = await compressImageFileToDataUrl(finalFile, 1920);
+                              const dataUrl = await prepareEditedImageDataUrl(finalFile, {
+                                purpose: 'board',
+                                maxDirectBytes: 1_200_000,
+                                fallback: () => compressImageFileToDataUrl(finalFile, 1920),
+                              });
                               if (!dataUrl) throw new Error('EMPTY_CERT_DATA');
                               const mimeMatch = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
                               setCertImageDataUrl(dataUrl);
@@ -858,19 +862,19 @@ export function OnboardingStepRenderer({
                       : '私は18歳以上であり、利用規約およびプライバシーポリシーに同意します'}
                   </span>
                 </label>
-                <div className="px-4 py-1.5 flex items-center justify-between gap-2 text-[12px]">
+                <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-[12px]">
                   <div className="flex items-center gap-3 font-medium text-[var(--kn-text-secondary)]">
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('terms')}
-                      className="min-h-[36px] inline-flex items-center hover:text-[var(--kn-text-primary)] kn-press"
+                      className="hover:text-[var(--kn-text-primary)] kn-press"
                     >
                       利用規約
                     </button>
                     <button
                       type="button"
                       onClick={() => setLegalModalTab('privacy')}
-                      className="min-h-[36px] inline-flex items-center hover:text-[var(--kn-text-primary)] kn-press"
+                      className="hover:text-[var(--kn-text-primary)] kn-press"
                     >
                       プライバシーポリシー
                     </button>
@@ -878,7 +882,7 @@ export function OnboardingStepRenderer({
                   <button
                     type="button"
                     onClick={() => setPermModalOpen(true)}
-                    className="min-h-[36px] inline-flex items-center font-semibold text-[var(--kn-link)] hover:underline kn-press"
+                    className="font-semibold text-[var(--kn-link)] hover:underline kn-press"
                   >
                     端末権限設定 ›
                   </button>

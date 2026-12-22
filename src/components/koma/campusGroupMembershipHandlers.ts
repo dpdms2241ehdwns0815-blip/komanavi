@@ -29,6 +29,7 @@ interface CampusGroupMembershipContext {
   ) => void;
   persistLocalOnly: (rooms: CampusGroupRoom[]) => void;
   isClubManager: (room: CampusGroupRoom | null) => boolean;
+  isMasterUser?: boolean;
   isRemoteGroupUuid: (groupId: string) => boolean;
   performRemoteAction: (
     action: Parameters<typeof updateCampusGroup>[0],
@@ -57,6 +58,7 @@ export function createCampusGroupMembershipHandlers({
   updateClubExtras,
   persistLocalOnly,
   isClubManager,
+  isMasterUser = false,
   isRemoteGroupUuid,
   performRemoteAction,
   openRoomChat,
@@ -212,18 +214,18 @@ export function createCampusGroupMembershipHandlers({
       openRoomChat(room);
       return;
     }
-    if (room.recruitmentClosed) {
+    if (!isMasterUser && room.recruitmentClosed) {
       onToast?.('現在新規メンバーの募集を停止しています');
       return;
     }
     const unlimited = Boolean(room.isUnlimited || room.maxMembers === 0);
-    if (!unlimited && room.memberNames.length >= room.maxMembers) {
+    if (!isMasterUser && !unlimited && room.memberNames.length >= room.maxMembers) {
       onToast?.('このグループは定員に達しています');
       return;
     }
 
     const nick = myName.trim() || 'あなた';
-    if (room.joinApprovalRequired && !isClubManager(room)) {
+    if (!isMasterUser && room.joinApprovalRequired && !isClubManager(room)) {
       const alreadyPending = (room.pendingRequests ?? []).some(
         (req) => (remoteUserId && req.userId === remoteUserId) || req.name === nick
       );

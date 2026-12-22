@@ -9,7 +9,16 @@ interface NativeMapBoundsPluginInterface {
     east?: number;
     minZoom?: number;
     maxZoom?: number;
+    centerLat?: number;
+    centerLng?: number;
+    radiusMeters?: number;
+    fitZoom?: number;
     edgeSwipeInsetDp?: number;
+    clear?: boolean;
+  }): Promise<void>;
+  setObstacleRects(options: {
+    mapId: string;
+    rects?: Array<{ left: number; top: number; right: number; bottom: number }>;
     clear?: boolean;
   }): Promise<void>;
   setMapVisible(options: { mapId: string; visible: boolean }): Promise<void>;
@@ -26,15 +35,63 @@ interface NativeMapBoundsPluginInterface {
     zoom?: number;
     durationMs?: number;
   }): Promise<{ animated?: boolean }>;
+  zoomBySnappy(options: {
+    mapId: string;
+    delta: number;
+    minZoom?: number;
+    maxZoom?: number;
+    recenterLat?: number;
+    recenterLng?: number;
+    durationMs?: number;
+  }): Promise<{ animated?: boolean; zoom?: number }>;
 }
 
 const NativeMapBounds = registerPlugin<NativeMapBoundsPluginInterface>('NativeMapBounds');
+
+/**
+ * Computes a tight campus-framing zoom level so the campus radius circle fills ~88%
+ * of the map's shorter side without excessive city-wide margins.
+ */
+export function computeCampusFitZoom(
+  centerLat: number,
+  radiusMeters: number,
+  viewW: number,
+  viewH: number
+): number {
+  const minSide = Math.max(220, Math.min(viewW || 390, viewH || 520));
+  const targetDiameterPx = minSide * 0.88;
+  const metersAtZoom0 = 156543.03392 * Math.max(0.25, Math.cos((centerLat * Math.PI) / 180));
+  const fitZoomRaw = Math.log2((metersAtZoom0 * targetDiameterPx) / Math.max(100, radiusMeters * 2));
+  return Math.min(18.5, Math.max(12, Math.round(fitZoomRaw * 20) / 20));
+}
+
+/**
+ * Computes the zoom-aware resting pan radius around campus center.
+ * At overview zoom (`fitZoom`), panning springs back to center (0m); as the user zooms in,
+ * the allowed pan radius opens smoothly up to 82% of `radiusMeters` so the campus perimeter
+ * always stays framed cleanly on screen.
+ */
+export function computeAllowedPanRadiusMeters(
+  radiusMeters: number,
+  currentZoom: number,
+  fitZoom: number
+): number {
+  if (!Number.isFinite(radiusMeters) || radiusMeters <= 0) return 0;
+  const deltaZoom = currentZoom - fitZoom;
+  if (!Number.isFinite(deltaZoom) || deltaZoom <= 0.08) return 0;
+  const zoomFactor = 1 - Math.pow(2, -deltaZoom);
+  return Math.round(radiusMeters * Math.min(0.82, Math.max(0, zoomFactor * 0.92)));
+}
 
 export async function applyNativeMapCameraConstraints(options: {
   mapId: string;
   bounds?: { south: number; west: number; north: number; east: number } | null;
   minZoom?: number;
   maxZoom?: number;
+  centerLat?: number;
+  centerLng?: number;
+  radiusMeters?: number;
+  fitZoom?: number;
   edgeSwipeInsetDp?: number;
   clear?: boolean;
 }): Promise<void> {
@@ -48,11 +105,46 @@ export async function applyNativeMapCameraConstraints(options: {
       east: options.bounds?.east,
       minZoom: options.minZoom,
       maxZoom: options.maxZoom,
+      centerLat: options.centerLat,
+      centerLng: options.centerLng,
+      radiusMeters: options.radiusMeters,
+      fitZoom: options.fitZoom,
       edgeSwipeInsetDp: options.edgeSwipeInsetDp,
       clear: options.clear,
     });
   } catch {
     // Graceful fallback to JS camera idle clamping on iOS / older APK builds
+  }
+}
+
+export interface NativeMapObstacleRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export async function setNativeMapObstacleRects(
+  mapId: string,
+  rects: readonly NativeMapObstacleRect[] | null
+): Promise<void> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return;
+  try {
+    if (rects === null) {
+      await NativeMapBounds.setObstacleRects({ mapId, clear: true });
+    } else {
+      await NativeMapBounds.setObstacleRects({
+        mapId,
+        rects: rects.map((r) => ({
+          left: Math.round(r.left),
+          top: Math.round(r.top),
+          right: Math.round(r.right),
+          bottom: Math.round(r.bottom),
+        })),
+      });
+    }
+  } catch {
+    // Graceful fallback to JS hit-test on iOS / older APK builds
   }
 }
 
@@ -83,12 +175,13 @@ export async function captureNativeMapSnapshot(
   }
 }
 
-export async function waitForNativeMapLoaded(mapId: string, timeoutMs = 450): Promise<void> {
-  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return;
+export async function waitForNativeMapLoaded(mapId: string, timeoutMs = 240): Promise<boolean | null> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return null;
   try {
-    await NativeMapBounds.waitForMapLoaded({ mapId, timeoutMs });
+    const result = await NativeMapBounds.waitForMapLoaded({ mapId, timeoutMs });
+    return result.loaded ?? null;
   } catch {
-    // Fallback settle delay handled cleanly on unsupported platforms
+    return null;
   }
 }
 
@@ -106,11 +199,42 @@ export async function animateNativeMapCameraSnappy(options: {
       lat: options.lat,
       lng: options.lng,
       zoom: options.zoom,
-      durationMs: options.durationMs ?? 220,
+      durationMs: options.durationMs ?? 190,
     });
     return Boolean(res?.animated);
   } catch {
     return false;
+  }
+}
+
+export async function zoomNativeMapBySnappy(options: {
+  mapId: string;
+  delta: number;
+  minZoom?: number;
+  maxZoom?: number;
+  recenterLat?: number;
+  recenterLng?: number;
+  durationMs?: number;
+}): Promise<{ animated: boolean; zoom?: number }> {
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !options.mapId) {
+    return { animated: false };
+  }
+  try {
+    const res = await NativeMapBounds.zoomBySnappy({
+      mapId: options.mapId,
+      delta: options.delta,
+      minZoom: options.minZoom,
+      maxZoom: options.maxZoom,
+      recenterLat: options.recenterLat,
+      recenterLng: options.recenterLng,
+      durationMs: options.durationMs ?? 170,
+    });
+    return {
+      animated: Boolean(res?.animated),
+      zoom: typeof res?.zoom === 'number' && Number.isFinite(res.zoom) ? res.zoom : undefined,
+    };
+  } catch {
+    return { animated: false };
   }
 }
 
@@ -162,6 +286,14 @@ export function setNativeMapChapterSliding(sliding: boolean): void {
   const next = Boolean(sliding);
   if (nativeMapChapterSliding === next) return;
   nativeMapChapterSliding = next;
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (next) {
+      root.setAttribute('data-native-map-sliding', 'true');
+    } else {
+      root.removeAttribute('data-native-map-sliding');
+    }
+  }
   for (const listener of chapterSlideListeners) {
     try {
       listener(next);
@@ -345,6 +477,73 @@ export interface ViewportRectLike {
   height: number;
 }
 
+export interface NormalizedMapRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Computes the settled on-screen rect for a chapter map even while the horizontal
+ * chapter track is translated off-screen (pre-warm or mid-slide), so `GoogleMap.create()`
+ * can run in parallel instead of waiting 240-360ms for the slide transition to finish.
+ */
+export function computeNormalizedChapterMapRect(
+  rect: ViewportRectLike | null | undefined,
+  viewportWidth: number,
+  viewportHeight: number
+): NormalizedMapRect | null {
+  if (!rect || !Number.isFinite(viewportWidth) || viewportWidth <= 0 || !Number.isFinite(viewportHeight) || viewportHeight <= 0) {
+    return null;
+  }
+  const width = Math.round(rect.width);
+  const height = Math.round(rect.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 20 || height < 20) {
+    return null;
+  }
+  const top = Math.round(rect.top);
+  if (!Number.isFinite(top) || top < -4 || top >= viewportHeight) {
+    return null;
+  }
+  const onScreen = isRectSettledOnScreen(rect, viewportWidth, viewportHeight);
+  if (onScreen) {
+    return {
+      left: Math.round(rect.left),
+      top,
+      width,
+      height,
+    };
+  }
+  // Full-width chapter slide sits at horizontal offset k * viewportWidth; wrap left back into [0, viewportWidth).
+  const rawMod = ((rect.left % viewportWidth) + viewportWidth) % viewportWidth;
+  const wrappedLeft = rawMod > viewportWidth - 4 || rawMod < 4 ? 0 : Math.round(rawMod);
+  return {
+    left: wrappedLeft,
+    top,
+    width: Math.min(width, Math.round(viewportWidth)),
+    height,
+  };
+}
+
+/**
+ * Returns true only when bounds moved or resized beyond `tolerancePx`.
+ * Prevents redundant `map.updateMapBounds()` calls which trigger `requestLayout()` on Android.
+ */
+export function hasRectChangedSignificantly(
+  prev: NormalizedMapRect | null | undefined,
+  next: NormalizedMapRect | null | undefined,
+  tolerancePx = 2
+): boolean {
+  if (!prev || !next) return true;
+  return (
+    Math.abs(prev.left - next.left) > tolerancePx ||
+    Math.abs(prev.top - next.top) > tolerancePx ||
+    Math.abs(prev.width - next.width) > tolerancePx ||
+    Math.abs(prev.height - next.height) > tolerancePx
+  );
+}
+
 /**
  * Returns true when an element's bounding rect has non-trivial size and lies within the
  * current viewport. Prevents @capacitor/google-maps from mounting an off-screen native
@@ -394,13 +593,20 @@ export function waitForStableOnScreenBounds(
     return Promise.resolve(element ? element.getBoundingClientRect() : null);
   }
 
-  const maxWaitMs = options?.maxWaitMs ?? 650;
-  const requiredStableFrames = Math.max(1, options?.stableFrames ?? 2);
+  const maxWaitMs = options?.maxWaitMs ?? 280;
+  const requiredStableFrames = Math.max(1, options?.stableFrames ?? 1);
   const isCancelled = options?.isCancelled ?? (() => false);
   const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
+  const initialRect = element.getBoundingClientRect();
+  const initialW = window.innerWidth || document.documentElement.clientWidth || 0;
+  const initialH = window.innerHeight || document.documentElement.clientHeight || 0;
+  if (requiredStableFrames <= 1 && isRectSettledOnScreen(initialRect, initialW, initialH)) {
+    return Promise.resolve(initialRect);
+  }
+
   return new Promise<DOMRect | null>((resolve) => {
-    let prevRect: DOMRect | null = null;
+    let prevRect: DOMRect | null = initialRect;
     let stableCount = 0;
 
     const tick = () => {
@@ -446,8 +652,44 @@ export function waitForStableOnScreenBounds(
 // Reference-counted DOM transparency controller so WebView background becomes transparent
 // ONLY while a native Google Map surface is actively mounted, and restores immediately on exit.
 const activeTransparencyOwners = new Map<string, NativeMapTransparencyMode>();
+const modalActiveListeners = new Set<(active: boolean) => void>();
+let lastNotifiedModalActive = false;
+
+function hasActiveModalTransparencyOwner(): boolean {
+  for (const mode of activeTransparencyOwners.values()) {
+    if (mode === 'modal') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function notifyModalActiveListeners(nextActive: boolean): void {
+  if (lastNotifiedModalActive === nextActive) return;
+  lastNotifiedModalActive = nextActive;
+  modalActiveListeners.forEach((listener) => {
+    try {
+      listener(nextActive);
+    } catch {
+      // Never block transparency sync
+    }
+  });
+}
+
+export function isNativeMapModalActive(): boolean {
+  return hasActiveModalTransparencyOwner();
+}
+
+export function subscribeNativeMapModalActive(listener: (active: boolean) => void): () => void {
+  modalActiveListeners.add(listener);
+  return () => {
+    modalActiveListeners.delete(listener);
+  };
+}
 
 function syncTransparencyDomState(): void {
+  const hasModal = hasActiveModalTransparencyOwner();
+  notifyModalActiveListeners(hasModal);
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const body = document.body;
@@ -458,13 +700,6 @@ function syncTransparencyDomState(): void {
     return;
   }
 
-  let hasModal = false;
-  for (const mode of activeTransparencyOwners.values()) {
-    if (mode === 'modal') {
-      hasModal = true;
-      break;
-    }
-  }
   const effectiveMode: NativeMapTransparencyMode = hasModal ? 'modal' : 'chapter';
   root.classList.add('kn-native-map-active');
   body?.classList.add('kn-native-map-active');

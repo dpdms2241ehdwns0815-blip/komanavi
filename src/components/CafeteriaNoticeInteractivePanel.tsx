@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { showAppToast } from '@/lib/appToast';
 import { AppIcon } from '@/components/AppIcon';
 import { getCampusConvenienceSource } from '@/data/campusConvenienceSources';
 import { getUniversityMeta } from '@/data/universities';
@@ -62,11 +63,11 @@ const CROWD_OPTIONS: ReadonlyArray<{
   },
 ];
 
-const KCAL_LIMIT_OPTIONS: ReadonlyArray<{ label: string; value: number | null }> = [
-  { label: 'すべて', value: null },
-  { label: '〜500kcal', value: 500 },
-  { label: '〜700kcal', value: 700 },
-  { label: '〜900kcal', value: 900 },
+const KCAL_LIMIT_OPTIONS: ReadonlyArray<{ label: string; shortLabel: string; value: number | null }> = [
+  { label: 'すべて', shortLabel: 'すべて', value: null },
+  { label: '〜500kcal', shortLabel: '〜500', value: 500 },
+  { label: '〜700kcal', shortLabel: '〜700', value: 700 },
+  { label: '〜900kcal', shortLabel: '〜900', value: 900 },
 ];
 
 function formatCrowdMinutesAgo(iso: string): string {
@@ -161,9 +162,8 @@ export function CafeteriaNoticeInteractivePanel({
 
   const [crowdMap, setCrowdMap] = useState<Record<string, CafeteriaCrowdSummaryRow>>({});
   const [crowdSubmitting, setCrowdSubmitting] = useState(false);
-  const [crowdFeedback, setCrowdFeedback] = useState<string | null>(null);
-  const [showAllergyFilter, setShowAllergyFilter] = useState(
-    () => cafeteriaPrefs.excludedAllergens.length > 0
+  const [showFilterPanel, setShowFilterPanel] = useState(
+    () => cafeteriaPrefs.excludedAllergens.length > 0 || cafeteriaPrefs.maxKcal !== null
   );
   const [favInput, setFavInput] = useState('');
 
@@ -288,7 +288,6 @@ export function CafeteriaNoticeInteractivePanel({
       return;
     }
     setCrowdSubmitting(true);
-    setCrowdFeedback(null);
     const res = await submitCafeteriaCrowdReport({
       uniOrId: uniMeta.id,
       userId,
@@ -305,160 +304,170 @@ export function CafeteriaNoticeInteractivePanel({
         );
         return;
       }
-      setCrowdFeedback(res.error || '報告できませんでした');
+      (onToast ?? showAppToast)(res.error || '報告できませんでした');
       return;
     }
     const label = CROWD_OPTIONS.find((o) => o.level === level)?.label ?? '';
-    setCrowdFeedback(`${label}で報告しました`);
-    onToast?.(`${activeHall.name}を「${label}」で報告しました`);
+    (onToast ?? showAppToast)(`${activeHall.name}を「${label}」で報告しました`);
     await loadCrowd();
   };
 
   const activeCrowdMeta = activeCrowd
     ? CROWD_OPTIONS.find((o) => o.level === activeCrowd.latestLevel)
     : undefined;
+  const activeFilterCount =
+    (cafeteriaPrefs.maxKcal !== null ? 1 : 0) + (cafeteriaPrefs.excludedAllergens.length > 0 ? 1 : 0);
 
   return (
-    <div className="divide-y divide-[var(--kn-border-subtle)]">
-      {/* 1. Campus & Dining Hall Selector (for multi-hall co-op systems) */}
-      {(halls.length > 1 || campusTabs.length > 0) && (
-        <section className="pb-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
-              キャンパス・食堂
-            </span>
-            {cafeteriaPrefs.hallIds.length > 0 && (
-              <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-brand)]">
-                通知ON · {cafeteriaPrefs.hallIds.length}店舗
-              </span>
-            )}
-          </div>
-
-          {campusTabs.length > 1 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {(['ALL', ...campusTabs] as const).map((campus) => {
-                const active = selectedCampusFilter === campus;
-                return (
-                  <button
-                    key={campus}
-                    type="button"
-                    onClick={() => setSelectedCampusFilter(campus)}
-                    className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 transition-colors kn-press ${
-                      active
-                        ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                        : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
-                    }`}
-                  >
-                    {campus === 'ALL' ? 'すべて' : campus}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {visibleHalls.map((hall) => {
-              const selected = activeHall?.hallId === hall.hallId;
-              const pinned = cafeteriaPrefs.hallIds.includes(hall.hallId);
+    <div className="space-y-5">
+      {/* 1. Campus Underline Tabs + Minimal Hall Switcher + Editorial Hall Header */}
+      <section aria-label="キャンパス・食堂" className="space-y-3.5">
+        {campusTabs.length > 1 && (
+          <div className="-mx-4 px-4 flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-[var(--kn-border-subtle)]">
+            {(['ALL', ...campusTabs] as const).map((campus) => {
+              const active = selectedCampusFilter === campus;
               return (
                 <button
-                  key={hall.hallId}
+                  key={campus}
                   type="button"
-                  onClick={() => setActiveHallId(hall.hallId)}
-                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold shrink-0 inline-flex items-center gap-1.5 transition-colors kn-press ${
-                    selected
-                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
+                  onClick={() => setSelectedCampusFilter(campus)}
+                  className={`relative shrink-0 pb-2.5 text-[13px] whitespace-nowrap transition-colors kn-press ${
+                    active
+                      ? 'font-extrabold text-[var(--kn-text-primary)]'
+                      : 'font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-secondary)]'
                   }`}
                 >
-                  {pinned && (
+                  {campus === 'ALL' ? 'すべて' : campus}
+                  {active && (
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        selected ? 'bg-[var(--kn-badge-blue-bg)]' : 'bg-[var(--kn-brand)]'
-                      }`}
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--kn-text-primary)]"
                     />
-                  )}
-                  <span className="truncate max-w-[175px]">{hall.name}</span>
-                  {hall.campus && selectedCampusFilter === 'ALL' && (
-                    <span
-                      className={`text-[11px] ${
-                        selected ? 'text-[var(--kn-surface)] opacity-75' : 'text-[var(--kn-text-muted)]'
-                      }`}
-                    >
-                      {hall.campus}
-                    </span>
                   )}
                 </button>
               );
             })}
           </div>
+        )}
 
-          {activeHall && (
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] truncate">
-                  {activeHall.name}
-                </div>
-                {activeHall.hours && (
-                  <div className="text-[11px] text-[var(--kn-text-secondary)] mt-0.5 leading-snug">
-                    {activeHall.hours}
-                  </div>
-                )}
-              </div>
-              {onChangeCafeteriaPrefs && (
-                <button
-                  type="button"
-                  onClick={() => toggleHallPinned(activeHall.hallId)}
-                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors kn-press ${
-                    isHallPinned
-                      ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  <AppIcon
-                    name={isHallPinned ? 'bell' : 'bellOutline'}
-                    className="w-3.5 h-3.5"
-                  />
-                  <span>{isHallPinned ? '通知中' : '通知する'}</span>
-                </button>
-              )}
+        {visibleHalls.length > 1 && (
+          <div className="relative -mx-4">
+            <div
+              role="tablist"
+              aria-label="食堂を選択"
+              className="px-4 py-0.5 flex items-center gap-2 overflow-x-auto no-scrollbar"
+            >
+              {visibleHalls.map((hall) => {
+                const selected = activeHall?.hallId === hall.hallId;
+                const pinned = cafeteriaPrefs.hallIds.includes(hall.hallId);
+                return (
+                  <button
+                    key={hall.hallId}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={(e) => {
+                      setActiveHallId(hall.hallId);
+                      e.currentTarget.scrollIntoView?.({
+                        behavior: 'smooth',
+                        inline: 'center',
+                        block: 'nearest',
+                      });
+                    }}
+                    className={`h-8 px-3.5 rounded-full text-[12.5px] tracking-[-0.015em] shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors kn-press ${
+                      selected
+                        ? 'bg-[#191F28] text-white font-bold shadow-[0_2px_6px_rgba(25,31,40,0.14)]'
+                        : 'bg-[#F2F4F6] text-[#4E5968] font-semibold hover:bg-[#E7EBEF] hover:text-[#191F28]'
+                    }`}
+                  >
+                    <span className="truncate max-w-[168px]">{hall.name}</span>
+                    {hall.campus && selectedCampusFilter === 'ALL' && (
+                      <span className={`text-[11px] ${selected ? 'opacity-65' : 'text-[#8B95A1]'}`}>
+                        {hall.campus}
+                      </span>
+                    )}
+                    {pinned && (
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          selected ? 'bg-[#60A5FA]' : 'bg-[#3182F6]'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+              <span aria-hidden="true" className="w-4 shrink-0" />
             </div>
-          )}
-        </section>
-      )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--kn-surface)] to-transparent"
+            />
+          </div>
+        )}
 
-      {/* 2. Real-time Crowdsourced Congestion (Works across ALL universities) */}
-      <section className={`${halls.length > 1 || campusTabs.length > 0 ? 'py-4' : 'pb-4'} space-y-2.5`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex items-baseline gap-1.5">
-            <span className="text-[13px] font-bold text-[var(--kn-text-primary)] shrink-0">
-              みんなの混雑状況
-            </span>
-            {halls.length > 1 && activeHall && (
-              <span className="text-[11px] text-[var(--kn-text-secondary)] truncate">
+        {activeHall && (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-[17px] font-extrabold text-[var(--kn-text-primary)] leading-snug tracking-[-0.02em] truncate">
                 {activeHall.name}
-              </span>
+              </h3>
+              {activeHall.hours ? (
+                <p className="font-num tabular-nums text-[12px] text-[var(--kn-text-muted)] mt-0.5 leading-snug">
+                  {activeHall.hours}
+                </p>
+              ) : cafeteriaPrefs.hallIds.length > 0 ? (
+                <p className="font-num tabular-nums text-[11.5px] text-[var(--kn-text-muted)] mt-0.5">
+                  通知設定中 · {cafeteriaPrefs.hallIds.length}店舗
+                </p>
+              ) : null}
+            </div>
+            {onChangeCafeteriaPrefs && (
+              <button
+                type="button"
+                onClick={() => toggleHallPinned(activeHall.hallId)}
+                className={`h-8 px-2.5 rounded-lg text-[12px] font-bold shrink-0 inline-flex items-center gap-1 whitespace-nowrap transition-colors kn-press ${
+                  isHallPinned
+                    ? 'bg-[#E8F3FF] text-[#1B64DA]'
+                    : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)]'
+                }`}
+              >
+                <AppIcon
+                  name={isHallPinned ? 'bell' : 'bellOutline'}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
+                <span>{isHallPinned ? '通知中' : '通知'}</span>
+              </button>
             )}
           </div>
+        )}
+      </section>
+
+      {/* 2. Calm Congestion Card */}
+      <section className="kn-transit-blue-card rounded-[20px] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12.5px] font-bold text-[var(--kn-text-primary)]">
+            みんなの混雑状況
+          </span>
           {activeCrowd && activeCrowdMeta ? (
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-bold shrink-0">
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: activeCrowdMeta.dotColor }}
               />
               <span className={activeCrowdMeta.textColor}>{activeCrowdMeta.label}</span>
-              <span className="font-num tabular-nums text-[var(--kn-text-secondary)] font-normal">
+              <span className="font-num tabular-nums text-[#8B95A1] font-medium text-[11px]">
                 {activeCrowd.totalCount}件 · {formatCrowdMinutesAgo(activeCrowd.latestReportedAt)}
               </span>
             </span>
           ) : (
-            <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">
-              報告なし
+            <span className="text-[11px] font-medium text-[#8B95A1]">
+              タップで報告
             </span>
           )}
         </div>
 
-        <div className="p-1 rounded-[var(--kn-radius-sm)] bg-[var(--kn-surface-subtle)] grid grid-cols-3 gap-1">
+        <div className="p-1 rounded-[13px] bg-[#3182F6]/10 grid grid-cols-3 gap-1">
           {CROWD_OPTIONS.map((opt) => {
             const count = activeCrowd
               ? opt.level === 'quiet'
@@ -474,10 +483,10 @@ export function CafeteriaNoticeInteractivePanel({
                 type="button"
                 disabled={crowdSubmitting}
                 onClick={() => void handleCrowdTap(opt.level)}
-                className={`min-h-[40px] py-2 px-2 rounded-[10px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors kn-press ${
+                className={`py-2 px-2 rounded-[10px] text-[12.5px] inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 transition-colors kn-press ${
                   isSelected
-                    ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
-                    : 'text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                    ? 'bg-white text-[#191F28] font-bold shadow-[0_1px_4px_rgba(25,31,40,0.08)]'
+                    : 'text-[#6B7684] font-semibold hover:text-[#191F28]'
                 }`}
               >
                 <span
@@ -489,7 +498,7 @@ export function CafeteriaNoticeInteractivePanel({
                 />
                 <span>{opt.label}</span>
                 {count > 0 && (
-                  <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
+                  <span className="font-num tabular-nums text-[11px] text-[#8B95A1] font-medium">
                     {count}
                   </span>
                 )}
@@ -498,98 +507,144 @@ export function CafeteriaNoticeInteractivePanel({
           })}
         </div>
 
-        {crowdFeedback && (
-          <div className="text-[11px] text-[var(--kn-text-secondary)]">{crowdFeedback}</div>
-        )}
       </section>
 
-      {/* 3. Calorie & Allergy Filter + Today's Menu List (where structured menus exist) */}
-      {hasStructuredMenus && activeHall && (
-        <section className="py-4 space-y-3">
+      {/* 3. Today's Menu List + Collapsible Filter Drawer (Zero Pill Clutter) */}
+      {activeHall && activeHall.items.length > 0 && (
+        <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+              <span className="text-[15px] font-extrabold text-[var(--kn-text-primary)] tracking-[-0.015em]">
                 本日のメニュー
               </span>
-              <span className="font-num tabular-nums text-[11px] text-[var(--kn-text-muted)]">
+              <span className="font-num tabular-nums text-[12px] font-medium text-[var(--kn-text-muted)]">
                 {filteredMenuResult.visible.length}品
               </span>
             </div>
             <button
               type="button"
-              onClick={() => setShowAllergyFilter((v) => !v)}
-              className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-semibold font-num tabular-nums transition-colors kn-press ${
-                cafeteriaPrefs.excludedAllergens.length > 0
-                  ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
-                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
+              aria-expanded={showFilterPanel}
+              onClick={() => setShowFilterPanel((v) => !v)}
+              className={`h-8 px-2.5 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors kn-press ${
+                activeFilterCount > 0 || showFilterPanel
+                  ? 'bg-[#E8F3FF] text-[#1B64DA] font-bold'
+                  : 'text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)]'
               }`}
             >
-              アレルゲン除外
-              {cafeteriaPrefs.excludedAllergens.length > 0
-                ? ` · ${cafeteriaPrefs.excludedAllergens.length}`
-                : ''}
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                className="w-3.5 h-3.5 shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M3 5.5h14M6 10h8M8.5 14.5h3" />
+              </svg>
+              <span>絞り込み</span>
+              {activeFilterCount > 0 && (
+                <span className="font-num tabular-nums text-[11px]">({activeFilterCount})</span>
+              )}
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {KCAL_LIMIT_OPTIONS.map((opt) => {
-              const active = cafeteriaPrefs.maxKcal === opt.value;
-              return (
-                <button
-                  key={String(opt.value)}
-                  type="button"
-                  onClick={() => updatePrefs({ maxKcal: opt.value })}
-                  className={`min-h-[36px] px-3 py-1.5 kn-control text-[12px] font-semibold font-num tabular-nums shrink-0 transition-colors kn-press ${
-                    active
-                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          {!showFilterPanel && activeFilterCount > 0 && (
+            <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--kn-text-secondary)]">
+              <span className="truncate font-num tabular-nums">
+                {[
+                  cafeteriaPrefs.maxKcal !== null ? `〜${cafeteriaPrefs.maxKcal}kcal` : null,
+                  cafeteriaPrefs.excludedAllergens.length > 0
+                    ? `アレルゲン除外: ${cafeteriaPrefs.excludedAllergens.join('・')}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' / ')}
+              </span>
+              <button
+                type="button"
+                onClick={() => updatePrefs({ maxKcal: null, excludedAllergens: [] })}
+                className="text-[11.5px] font-semibold text-[var(--kn-link)] shrink-0 kn-press"
+              >
+                解除
+              </button>
+            </div>
+          )}
 
-          {showAllergyFilter && (
-            <div className="pt-1 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)]">
-                  除外する食材を選択（店舗表示もご確認ください）
-                </span>
-                {cafeteriaPrefs.excludedAllergens.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => updatePrefs({ excludedAllergens: [] })}
-                    className="min-h-[36px] px-2 text-[12px] font-semibold text-[var(--kn-link)] kn-press shrink-0"
-                  >
-                    解除
-                  </button>
-                )}
+          {showFilterPanel && (
+            <div className="rounded-[16px] bg-[#F2F4F6] p-3.5 space-y-3.5">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11.5px] font-bold text-[#4E5968]">カロリー上限</span>
+                  {cafeteriaPrefs.maxKcal !== null && (
+                    <span className="font-num tabular-nums text-[11px] font-semibold text-[#1B64DA]">
+                      〜{cafeteriaPrefs.maxKcal}kcal
+                    </span>
+                  )}
+                </div>
+                <div className="p-0.5 rounded-[11px] bg-[#E8ECEF] grid grid-cols-4 gap-0.5">
+                  {KCAL_LIMIT_OPTIONS.map((opt) => {
+                    const active = cafeteriaPrefs.maxKcal === opt.value;
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        onClick={() => updatePrefs({ maxKcal: opt.value })}
+                        className={`h-8 rounded-[9px] font-num tabular-nums text-[11.5px] whitespace-nowrap transition-colors kn-press ${
+                          active
+                            ? 'bg-white text-[#191F28] font-bold shadow-[0_1px_3px_rgba(25,31,40,0.08)]'
+                            : 'text-[#6B7684] font-semibold hover:text-[#191F28]'
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {availableAllergens.map((allergen) => {
-                  const excluded = cafeteriaPrefs.excludedAllergens.includes(allergen);
-                  return (
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] font-bold text-[#4E5968]">
+                    アレルゲン除外
+                  </span>
+                  {cafeteriaPrefs.excludedAllergens.length > 0 && (
                     <button
-                      key={allergen}
                       type="button"
-                      onClick={() => {
-                        const next = excluded
-                          ? cafeteriaPrefs.excludedAllergens.filter((a) => a !== allergen)
-                          : [...cafeteriaPrefs.excludedAllergens, allergen];
-                        updatePrefs({ excludedAllergens: next });
-                      }}
-                      className={`min-h-[36px] px-3 py-1.5 kn-control text-[11px] font-semibold transition-colors kn-press ${
-                        excluded
-                          ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
-                          : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:bg-[var(--kn-surface-hover)]'
-                      }`}
+                      onClick={() => updatePrefs({ excludedAllergens: [] })}
+                      className="text-[11px] font-semibold text-[var(--kn-link)] kn-press shrink-0"
                     >
-                      {excluded ? `${allergen} 除外` : allergen}
+                      すべて解除
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {availableAllergens.map((allergen) => {
+                    const excluded = cafeteriaPrefs.excludedAllergens.includes(allergen);
+                    return (
+                      <button
+                        key={allergen}
+                        type="button"
+                        onClick={() => {
+                          const next = excluded
+                            ? cafeteriaPrefs.excludedAllergens.filter((a) => a !== allergen)
+                            : [...cafeteriaPrefs.excludedAllergens, allergen];
+                          updatePrefs({ excludedAllergens: next });
+                        }}
+                        className={`h-8 px-2 rounded-[10px] text-[12px] truncate transition-colors kn-press ${
+                          excluded
+                            ? 'bg-[#191F28] text-white font-bold'
+                            : 'bg-white text-[#4E5968] font-semibold hover:text-[#191F28]'
+                        }`}
+                      >
+                        {allergen}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10.5px] text-[#8B95A1]">
+                  ※正確なアレルゲン表示は店舗でもご確認ください
+                </p>
               </div>
             </div>
           )}
@@ -601,11 +656,11 @@ export function CafeteriaNoticeInteractivePanel({
           )}
 
           {filteredMenuResult.visible.length === 0 ? (
-            <div className="py-6 text-center text-[12px] text-[var(--kn-text-secondary)]">
+            <div className="py-8 text-center text-[12.5px] text-[var(--kn-text-muted)]">
               条件に一致するメニューがありません
             </div>
           ) : (
-            <div className="divide-y divide-[var(--kn-border-subtle)]">
+            <div className="divide-y divide-[var(--kn-border-subtle)] border-t border-b border-[var(--kn-border-subtle)]">
               {filteredMenuResult.visible.map((item) => {
                 const normName = normalizeCafeteriaKeyword(item.name);
                 const isFav = cafeteriaPrefs.favoriteKeywords.some(
@@ -613,50 +668,55 @@ export function CafeteriaNoticeInteractivePanel({
                     normalizeCafeteriaKeyword(kw) === normName ||
                     normName.includes(normalizeCafeteriaKeyword(kw))
                 );
+                const subParts = [
+                  typeof item.kcal === 'number' ? `${item.kcal}kcal` : null,
+                  Array.isArray(item.allergens) && item.allergens.length > 0
+                    ? `${item.allergens.slice(0, 4).join('・')}${
+                        item.allergens.length > 4 ? ` 他${item.allergens.length - 4}` : ''
+                      }`
+                    : null,
+                ].filter(Boolean);
+
                 return (
                   <div
                     key={`${activeHall.hallId}_${item.id || item.name}`}
-                    className="py-2.5 flex items-center justify-between gap-3"
+                    className="py-3 flex items-center justify-between gap-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-semibold text-[var(--kn-text-primary)] leading-snug">
+                      <div className="text-[14px] font-bold text-[var(--kn-text-primary)] leading-snug">
                         {item.name}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--kn-text-secondary)]">
-                        {item.price && (
-                          <span className="font-num tabular-nums font-semibold text-[var(--kn-text-primary)]">
-                            {item.price}
-                          </span>
-                        )}
-                        {typeof item.kcal === 'number' && (
-                          <span className="font-num tabular-nums">{item.kcal}kcal</span>
-                        )}
-                        {Array.isArray(item.allergens) && item.allergens.length > 0 && (
-                          <span className="truncate text-[var(--kn-text-muted)]">
-                            {item.allergens.slice(0, 5).join('・')}
-                            {item.allergens.length > 5 ? ` 他${item.allergens.length - 5}` : ''}
-                          </span>
-                        )}
-                      </div>
+                      {subParts.length > 0 && (
+                        <div className="mt-0.5 font-num tabular-nums text-[11.5px] text-[var(--kn-text-muted)] truncate">
+                          {subParts.join(' · ')}
+                        </div>
+                      )}
                     </div>
-                    {onChangeCafeteriaPrefs && (
-                      <button
-                        type="button"
-                        aria-label={`${item.name}をお気に入り通知に${isFav ? '解除' : '追加'}`}
-                        onClick={() => toggleFavoriteDishKeyword(item.name)}
-                        className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center shrink-0 transition-colors kn-press ${
-                          isFav
-                            ? 'text-[var(--kn-status-danger)]'
-                            : 'text-[var(--kn-text-muted)] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-primary)]'
-                        }`}
-                      >
-                        <AppIcon
-                          name={isFav ? 'heartFilled' : 'heart'}
-                          active={isFav}
-                          className="w-[18px] h-[18px]"
-                        />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {item.price && (
+                        <span className="font-num tabular-nums text-[14px] font-extrabold text-[var(--kn-text-primary)] whitespace-nowrap">
+                          {item.price}
+                        </span>
+                      )}
+                      {onChangeCafeteriaPrefs && (
+                        <button
+                          type="button"
+                          aria-label={`${item.name}をお気に入り通知に${isFav ? '解除' : '追加'}`}
+                          onClick={() => toggleFavoriteDishKeyword(item.name)}
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors kn-press ${
+                            isFav
+                              ? 'text-[var(--kn-status-danger)]'
+                              : 'text-[#C2C8D0] hover:bg-[var(--kn-surface-subtle)] hover:text-[var(--kn-text-secondary)]'
+                          }`}
+                        >
+                          <AppIcon
+                            name={isFav ? 'heartFilled' : 'heart'}
+                            active={isFav}
+                            className="w-[17px] h-[17px]"
+                          />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -665,15 +725,45 @@ export function CafeteriaNoticeInteractivePanel({
         </section>
       )}
 
-      {/* 4. Favorite Menu Notifications */}
-      {onChangeCafeteriaPrefs && (
-        <section className="pt-4 space-y-2.5">
+      {activeHall && activeHall.items.length === 0 && (
+        <section className="rounded-[var(--kn-radius-card)] bg-[var(--kn-surface-subtle)] p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+              メニュー案内
+            </span>
+            {activeHall.campus && (
+              <span className="text-[12px] font-semibold text-[var(--kn-text-muted)]">
+                {activeHall.campus}
+              </span>
+            )}
+          </div>
+          <p className="text-[13px] text-[var(--kn-text-secondary)] leading-[1.6]">
+            {hasStructuredMenus
+              ? 'この店舗のメニュー一覧は現在未掲載です。他の食堂タブまたは公式ページをご確認ください。'
+              : '日替わりメニューや最新の営業時間は公式ページで確認できます。'}
+          </p>
+          {(activeHall.sourceUrl || notice.sourceUrl) && (
+            <a
+              href={activeHall.sourceUrl || notice.sourceUrl || undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center h-10 px-4 rounded-[var(--kn-radius-md)] bg-[var(--kn-surface)] text-[var(--kn-brand)] text-[13px] font-bold border border-[var(--kn-border-subtle)] kn-press"
+            >
+              公式ページでメニューを見る ↗
+            </a>
+          )}
+        </section>
+      )}
+
+      {/* 4. Favorite Menu Notifications */}
+      {onChangeCafeteriaPrefs && (
+        <section className="pt-1 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[14px] font-extrabold text-[var(--kn-text-primary)] tracking-[-0.015em]">
               お気に入りメニュー通知
             </span>
             {favoriteMatchesToday.length > 0 && (
-              <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-status-danger)]">
+              <span className="font-num tabular-nums text-[11.5px] font-bold text-[var(--kn-status-danger)]">
                 本日 {favoriteMatchesToday.length}件提供中
               </span>
             )}
@@ -686,10 +776,10 @@ export function CafeteriaNoticeInteractivePanel({
                   key={kw}
                   type="button"
                   onClick={() => toggleFavoriteDishKeyword(kw)}
-                  className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors kn-press"
+                  className="h-7 px-2.5 rounded-lg bg-[#F2F4F6] hover:bg-[#E7EBEF] text-[#333D4B] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors kn-press"
                 >
                   <span>{kw}</span>
-                  <AppIcon name="close" className="w-3 h-3 text-[var(--kn-text-muted)]" />
+                  <AppIcon name="close" className="w-3 h-3 text-[#8B95A1]" />
                 </button>
               ))}
             </div>
@@ -708,8 +798,8 @@ export function CafeteriaNoticeInteractivePanel({
                 toggleFavoriteDishKeyword(clean);
                 setFavInput('');
               }}
-              placeholder="キーワード（例: 唐揚げ・カレー）"
-              className="kn-input min-h-[40px] flex-1 min-w-0 px-3.5 py-2 text-[14px]"
+              placeholder="キーワード"
+              className="min-h-[40px] flex-1 min-w-0 rounded-xl bg-[#F2F4F6] px-3.5 py-2 text-[13.5px] text-[var(--kn-text-primary)] placeholder:text-[#8B95A1] outline-none focus:ring-2 focus:ring-[#3182F6]/30"
             />
             <button
               type="button"
@@ -719,7 +809,7 @@ export function CafeteriaNoticeInteractivePanel({
                 toggleFavoriteDishKeyword(clean);
                 setFavInput('');
               }}
-              className="min-h-[40px] px-4 py-2 rounded-[var(--kn-radius-sm)] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[13px] font-bold shrink-0 transition-colors kn-press"
+              className="h-[40px] px-4 rounded-xl bg-[#191F28] hover:bg-[#333D4B] text-white text-[12.5px] font-bold shrink-0 transition-colors kn-press"
             >
               追加
             </button>

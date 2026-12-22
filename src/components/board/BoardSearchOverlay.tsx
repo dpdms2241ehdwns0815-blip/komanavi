@@ -280,7 +280,7 @@ export function BoardSearchOverlay({ values }: { values: BoardSearchOverlayValue
                 <EmptyStateCard
                   borderless
                   emoji="📝"
-                  title={bq ? `「${boardSearch}」に一致する投稿がありません` : 'まだ投稿がありません'}
+                  title={bq ? `「${boardSearch}」に一致する投稿がありません` : boardSort === 'popular' ? '人気の投稿はまだありません' : 'まだ投稿がありません'}
                   action={
                     <div className="flex items-center justify-center gap-2">
                       {bq && (

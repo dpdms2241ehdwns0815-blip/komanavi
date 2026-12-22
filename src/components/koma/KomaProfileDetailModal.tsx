@@ -605,7 +605,7 @@ export function KomaProfileDetailModal({
                   }`}
                 >
                   {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
-                  <span className="truncate">{isMessagingApproved ? 'ひとこと添えて申請' : '事務局承認待ち'}</span>
+                  <span className="truncate">{isMessagingApproved ? 'トーク申請' : '事務局承認待ち'}</span>
                 </button>
               )}
             </div>

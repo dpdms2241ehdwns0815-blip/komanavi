@@ -28,6 +28,7 @@ import {
 } from '@/lib/liveLocationAndPush';
 import { invalidateCachedStoragePrefix } from '@/lib/localJsonCache';
 import { clearPrivateChatMediaUrlCache } from '@/lib/media/mediaUploadClient';
+import { logSafeError } from '@/lib/safeLogger';
 import { clearTimetableWidgetSnapshot, scheduleFirstPeriodReminder } from '@/lib/native';
 import { clearRecentChatFiles } from '@/lib/recentChatFiles';
 import { runAccountExitCleanup } from '@/lib/sessionCleanup';
@@ -581,6 +582,8 @@ export function useAccountCleanup({
     setBoardDirectory(INITIAL_BOARD_DIRECTORY);
     invalidateCachedStoragePrefix('komanavi_recent_boards_v1_');
     invalidateCachedStoragePrefix('komanavi_recent_pinned_boards_v1_');
+    invalidateCachedStoragePrefix('komanavi_feed_seen_v1_');
+    invalidateCachedStoragePrefix('komanavi_hot_promotions_v1_');
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem('komanavi_board_fav_touched_v1');
@@ -588,11 +591,13 @@ export function useAccountCleanup({
           .filter(
             (k) =>
               k.startsWith('komanavi_recent_boards_v1_') ||
-              k.startsWith('komanavi_recent_pinned_boards_v1_')
+              k.startsWith('komanavi_recent_pinned_boards_v1_') ||
+              k.startsWith('komanavi_feed_seen_v1_') ||
+              k.startsWith('komanavi_hot_promotions_v1_')
           )
           .forEach((k) => window.localStorage.removeItem(k));
       } catch (error) {
-        console.error('Account cleanup error:', error);
+        logSafeError('account_cleanup_storage_error', error);
       }
     }
     setCampusData(buildCampusDataForUniversity('立命館大学', IS_DEMO_SEED_ENABLED));

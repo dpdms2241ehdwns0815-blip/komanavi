@@ -2,6 +2,7 @@ package jp.komanavi.app;
 
 import android.annotation.SuppressLint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -45,6 +46,8 @@ public final class NativeMapTouchGuard {
     }
 
     private static final ConcurrentHashMap<String, Float> edgeSwipeInsetsDp = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, List<RectF>> mapObstacleRectsCss = new ConcurrentHashMap<>();
+    private static final float OBSTACLE_PAD_CSS_PX = 8f;
     private static volatile NativeMapTouchGuard activeInstance;
 
     private final Bridge bridge;
@@ -57,8 +60,16 @@ public final class NativeMapTouchGuard {
     private String lockedMapId = null;
     private Object lockedMapObj = null;
     private View lockedMapView = null;
+    private Rect lockedMapBounds = null;
     private Runnable pendingTimeoutRunnable = null;
     private boolean replayingToWebView = false;
+
+    // Cached reflection handles so ACTION_DOWN / ACTION_MOVE never pay per-frame reflection cost.
+    private volatile Field cachedMapsField = null;
+    private volatile Field cachedTouchEnabledField = null;
+    private volatile Method cachedGetMapBoundsMethod = null;
+    private volatile Method cachedGetConfigMethod = null;
+    private volatile Method cachedGetDprMethod = null;
 
     private NativeMapTouchGuard(Bridge bridge, WebView webView) {
         this.bridge = bridge;
@@ -74,9 +85,24 @@ public final class NativeMapTouchGuard {
         }
     }
 
+    public static void setObstacleRects(String mapId, List<RectF> rectsCss) {
+        if (mapId == null || mapId.isEmpty()) return;
+        if (rectsCss == null) {
+            mapObstacleRectsCss.remove(mapId);
+        } else {
+            mapObstacleRectsCss.put(mapId, new ArrayList<>(rectsCss));
+        }
+    }
+
+    public static void clearObstacleRects(String mapId) {
+        if (mapId == null || mapId.isEmpty()) return;
+        mapObstacleRectsCss.remove(mapId);
+    }
+
     public static void clearMapConfig(String mapId) {
         if (mapId == null || mapId.isEmpty()) return;
         edgeSwipeInsetsDp.remove(mapId);
+        mapObstacleRectsCss.remove(mapId);
     }
 
     public static void resetActiveGesture() {
@@ -128,6 +154,11 @@ public final class NativeMapTouchGuard {
             boolean anyMapContainsPoint = false;
             boolean blockedByEdgeRail = false;
             float hitDensity = density > 0f ? density : 1f;
+            int matchingMapCount = 0;
+            String singleMapId = null;
+            Object singleMapObj = null;
+            View singleMapContainer = null;
+            Rect singleMapBounds = null;
 
             for (Map.Entry<?, ?> entry : maps.entrySet()) {
                 Object keyObj = entry.getKey();
@@ -146,6 +177,11 @@ public final class NativeMapTouchGuard {
                     continue;
                 }
                 anyMapContainsPoint = true;
+                matchingMapCount++;
+                singleMapId = id;
+                singleMapObj = mapObj;
+                singleMapContainer = container;
+                singleMapBounds = bounds;
                 float dpr = getMapDevicePixelRatio(mapObj, density);
                 if (dpr > 0f) {
                     hitDensity = dpr;
@@ -164,19 +200,43 @@ public final class NativeMapTouchGuard {
                 return false;
             }
 
-            // Decide gesture owner ONCE on ACTION_DOWN via WebView JS hit-test (callback guaranteed on Main Thread).
+            final double cssX = touchX / (hitDensity > 0f ? hitDensity : 1f);
+            final double cssY = touchY / (hitDensity > 0f ? hitDensity : 1f);
+
+            // 0ms Native Fast-Path: when a single visible map owns this point and its interactive
+            // WebView obstacle rects have been synced, route touches strictly outside every obstacle
+            // directly to MapView without paying a 15-45ms Chromium evaluateJavascript IPC stall.
+            if (matchingMapCount == 1 && singleMapId != null && singleMapObj != null) {
+                List<RectF> obstacles = mapObstacleRectsCss.get(singleMapId);
+                if (obstacles != null && !hitsAnyObstacle(obstacles, (float) cssX, (float) cssY)) {
+                    View targetMapView = singleMapContainer != null
+                        ? findMapViewRecursive(singleMapContainer)
+                        : findNativeMapView(singleMapId);
+                    if (targetMapView != null && targetMapView.isShown()) {
+                        gestureOwner = Owner.MAP;
+                        lockedMapId = singleMapId;
+                        lockedMapObj = singleMapObj;
+                        lockedMapView = targetMapView;
+                        lockedMapBounds = singleMapBounds != null ? singleMapBounds : getMapBounds(singleMapObj);
+                        NativeMapBoundsPlugin.onGestureStarted(singleMapId);
+                        dispatchToMapView(lockedMapObj, lockedMapView, event);
+                        return true;
+                    }
+                }
+            }
+
+            // Fallback DOM hit-test via WebView JS (callback guaranteed on Main Thread) when the touch
+            // lands near/inside floating WebView controls or before obstacle rects have synced.
             gestureOwner = Owner.PENDING;
             final long token = ++gestureToken;
             pendingEvents.add(MotionEvent.obtain(event));
 
-            final double cssX = touchX / (hitDensity > 0f ? hitDensity : 1f);
-            final double cssY = touchY / (hitDensity > 0f ? hitDensity : 1f);
             final String js =
                 "(function(){try{var e=document.elementFromPoint("
                     + cssX
                     + ","
                     + cssY
-                    + ");if(!e)return '';if(e.closest&&e.closest('[data-map-edge-swipe],[data-komanavi-overlay=\"true\"]'))return '';return (e.dataset&&e.dataset.internalId)||'';}catch(err){return '';}})()";
+                    + ");if(!e)return '';if(e.closest&&e.closest('[data-map-edge-swipe]'))return '';var id=(e.dataset&&e.dataset.internalId)||'';if(!id)return '';if(e.closest&&e.closest('[data-komanavi-overlay=\"true\"]')&&!e.closest('[data-native-map-modal=\"true\"]'))return '';return id;}catch(err){return '';}})()";
 
             pendingTimeoutRunnable = () -> {
                 if (token == gestureToken && gestureOwner == Owner.PENDING) {
@@ -224,6 +284,8 @@ public final class NativeMapTouchGuard {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || !stillValid) {
                 if (!stillValid && lockedMapView != null) {
                     sendSyntheticCancel(lockedMapObj, lockedMapView);
+                } else if (stillValid && action == MotionEvent.ACTION_UP && lockedMapId != null && lockedMapView != null) {
+                    NativeMapBoundsPlugin.onGestureReleased(lockedMapId, lockedMapView);
                 }
                 resetGestureOnMainThread(false);
             }
@@ -242,14 +304,22 @@ public final class NativeMapTouchGuard {
         lockedMapId = mapId;
         lockedMapObj = mapObj;
         lockedMapView = mapView;
+        lockedMapBounds = (owner == Owner.MAP && mapObj != null) ? getMapBounds(mapObj) : null;
+        if (owner == Owner.MAP && mapId != null) {
+            NativeMapBoundsPlugin.onGestureStarted(mapId);
+        }
 
         boolean sawTerminalEvent = false;
+        boolean sawActionUp = false;
         if (!pendingEvents.isEmpty()) {
             List<MotionEvent> toFlush = new ArrayList<>(pendingEvents);
             pendingEvents.clear();
             for (MotionEvent ev : toFlush) {
                 int act = ev.getActionMasked();
-                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                if (act == MotionEvent.ACTION_UP) {
+                    sawActionUp = true;
+                    sawTerminalEvent = true;
+                } else if (act == MotionEvent.ACTION_CANCEL) {
                     sawTerminalEvent = true;
                 }
                 try {
@@ -267,6 +337,9 @@ public final class NativeMapTouchGuard {
         }
 
         if (sawTerminalEvent) {
+            if (sawActionUp && owner == Owner.MAP && mapId != null && mapView != null) {
+                NativeMapBoundsPlugin.onGestureReleased(mapId, mapView);
+            }
             resetGestureOnMainThread(false);
         }
     }
@@ -282,7 +355,9 @@ public final class NativeMapTouchGuard {
 
     private void dispatchToMapView(Object mapObj, View mapView, MotionEvent ev) {
         if (mapObj == null || mapView == null || ev == null) return;
-        Rect bounds = getMapBounds(mapObj);
+        Rect bounds = (mapObj == lockedMapObj && lockedMapBounds != null)
+            ? lockedMapBounds
+            : getMapBounds(mapObj);
         MotionEvent copy = MotionEvent.obtain(ev);
         try {
             if (bounds != null) {
@@ -308,11 +383,7 @@ public final class NativeMapTouchGuard {
 
     private boolean isLockedMapStillInteractive() {
         if (lockedMapId == null || lockedMapObj == null || lockedMapView == null) return false;
-        if (!lockedMapView.isAttachedToWindow()) return false;
-        Map<?, ?> maps = getPluginMaps();
-        if (maps == null || maps.get(lockedMapId) != lockedMapObj) return false;
-        Map<?, ?> touchEnabled = getPluginTouchEnabled();
-        return touchEnabled == null || !Boolean.FALSE.equals(touchEnabled.get(lockedMapId));
+        return lockedMapView.isAttachedToWindow() && lockedMapView.getVisibility() == View.VISIBLE;
     }
 
     private void resetGestureOnMainThread(boolean flushPendingToWebView) {
@@ -340,6 +411,7 @@ public final class NativeMapTouchGuard {
         lockedMapId = null;
         lockedMapObj = null;
         lockedMapView = null;
+        lockedMapBounds = null;
     }
 
     private void cancelTimeout() {
@@ -367,8 +439,16 @@ public final class NativeMapTouchGuard {
         try {
             Object plugin = getGoogleMapsPluginInstance();
             if (plugin == null) return null;
-            Field field = plugin.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
+            Field field = "maps".equals(fieldName) ? cachedMapsField : cachedTouchEnabledField;
+            if (field == null || field.getDeclaringClass() != plugin.getClass()) {
+                field = plugin.getClass().getDeclaredField(fieldName);
+                field.setAccessible(true);
+                if ("maps".equals(fieldName)) {
+                    cachedMapsField = field;
+                } else {
+                    cachedTouchEnabledField = field;
+                }
+            }
             Object val = field.get(plugin);
             if (val instanceof Map<?, ?>) {
                 return (Map<?, ?>) val;
@@ -381,7 +461,11 @@ public final class NativeMapTouchGuard {
 
     private Rect getMapBounds(Object mapObj) {
         try {
-            Method method = mapObj.getClass().getMethod("getMapBounds");
+            Method method = cachedGetMapBoundsMethod;
+            if (method == null || method.getDeclaringClass() != mapObj.getClass()) {
+                method = mapObj.getClass().getMethod("getMapBounds");
+                cachedGetMapBoundsMethod = method;
+            }
             Object res = method.invoke(mapObj);
             if (res instanceof Rect) {
                 return (Rect) res;
@@ -394,10 +478,18 @@ public final class NativeMapTouchGuard {
 
     private float getMapDevicePixelRatio(Object mapObj, float fallback) {
         try {
-            Method getConfig = mapObj.getClass().getMethod("getConfig");
+            Method getConfig = cachedGetConfigMethod;
+            if (getConfig == null || getConfig.getDeclaringClass() != mapObj.getClass()) {
+                getConfig = mapObj.getClass().getMethod("getConfig");
+                cachedGetConfigMethod = getConfig;
+            }
             Object config = getConfig.invoke(mapObj);
             if (config != null) {
-                Method getDpr = config.getClass().getMethod("getDevicePixelRatio");
+                Method getDpr = cachedGetDprMethod;
+                if (getDpr == null || getDpr.getDeclaringClass() != config.getClass()) {
+                    getDpr = config.getClass().getMethod("getDevicePixelRatio");
+                    cachedGetDprMethod = getDpr;
+                }
                 Object dpr = getDpr.invoke(config);
                 if (dpr instanceof Number) {
                     float val = ((Number) dpr).floatValue();
@@ -435,6 +527,21 @@ public final class NativeMapTouchGuard {
             }
         }
         return null;
+    }
+
+    private static boolean hitsAnyObstacle(List<RectF> obstacles, float cssX, float cssY) {
+        for (int i = 0; i < obstacles.size(); i++) {
+            RectF r = obstacles.get(i);
+            if (
+                cssX >= r.left - OBSTACLE_PAD_CSS_PX &&
+                cssX <= r.right + OBSTACLE_PAD_CSS_PX &&
+                cssY >= r.top - OBSTACLE_PAD_CSS_PX &&
+                cssY <= r.bottom + OBSTACLE_PAD_CSS_PX
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String decodeJsString(String raw) {

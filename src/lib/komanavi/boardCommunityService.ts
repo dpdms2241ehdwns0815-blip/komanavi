@@ -3,7 +3,7 @@ import { dispatchSocialPushEvent } from '@/lib/liveLocationAndPush';
 import { encodeFleaSpotFallback, normalizeWorldCoordinates } from '@/lib/fleaMeetupSpot';
 import { encodeCourseTagIntoBody, type FleaPostStatus } from '@/lib/boardPostMeta';
 import { triggerAdminAlertPush } from '@/lib/freshmanAdmission';
-import type { BoardDirectoryItem, BoardPostImage, SupportTicketItem, UniversityName } from '@/types/komanavi';
+import type { BoardDirectoryItem, BoardPostImage, OfficialBadgeLabel, SupportTicketItem, UniversityName } from '@/types/komanavi';
 import { getUniversityId, REMOTE_UUID_RE } from '@/lib/komanavi/shared';
 import { formatSupabaseAuthErrorJa } from '@/lib/komanavi/authProfileService';
 
@@ -194,6 +194,86 @@ export async function addRemotePostComment(params: {
     previewText: params.body,
   });
   return { id: data.id };
+}
+
+export async function adminCreateOfficialPost(params: {
+  universityId: string;
+  boardName: string;
+  title: string;
+  body: string;
+  officialBadge?: OfficialBadgeLabel;
+  hotPinned?: boolean;
+  hotPinDays?: number | null;
+}): Promise<{ ok: boolean; id?: string; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバー接続が未設定です。' };
+  }
+  const { data, error } = await supabase.rpc('admin_create_official_post', {
+    p_university_id: params.universityId,
+    p_board_name: params.boardName,
+    p_title: params.title.trim(),
+    p_body: params.body.trim(),
+    p_official_badge: params.officialBadge ?? '公式ガイド',
+    p_hot_pinned: params.hotPinned ?? true,
+    p_hot_pin_days: params.hotPinDays ?? null,
+  });
+  if (error) {
+    return {
+      ok: false,
+      error: error.message || '公式ガイド投稿の作成に失敗しました。',
+    };
+  }
+  const rec = (data ?? {}) as { ok?: boolean; id?: string };
+  if (!rec.ok || !rec.id) {
+    return { ok: false, error: '公式ガイド投稿を保存できませんでした。' };
+  }
+  return { ok: true, id: rec.id };
+}
+
+export async function adminUpdatePostOfficialPin(params: {
+  postId: string;
+  isOfficial?: boolean;
+  hotPinned?: boolean;
+  officialBadge?: OfficialBadgeLabel | null;
+  hotPinDays?: number | null;
+}): Promise<{
+  ok: boolean;
+  isOfficial?: boolean;
+  officialBadge?: OfficialBadgeLabel | null;
+  hotPinned?: boolean;
+  hotPinUntil?: string | null;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'サーバー接続が未設定です。' };
+  }
+  const { data, error } = await supabase.rpc('admin_update_post_official_pin', {
+    p_post_id: params.postId,
+    p_is_official: params.isOfficial ?? null,
+    p_hot_pinned: params.hotPinned ?? null,
+    p_official_badge: params.officialBadge ?? null,
+    p_hot_pin_days: params.hotPinDays ?? null,
+  });
+  if (error) {
+    return {
+      ok: false,
+      error: error.message || '公式・HOT固定状態の更新に失敗しました。',
+    };
+  }
+  const rec = (data ?? {}) as {
+    ok?: boolean;
+    is_official?: boolean;
+    official_badge?: OfficialBadgeLabel | null;
+    hot_pinned?: boolean;
+    hot_pin_until?: string | null;
+  };
+  return {
+    ok: Boolean(rec.ok),
+    isOfficial: Boolean(rec.is_official),
+    officialBadge: rec.official_badge ?? null,
+    hotPinned: Boolean(rec.hot_pinned),
+    hotPinUntil: rec.hot_pin_until ?? null,
+  };
 }
 
 export async function adminDeleteContentAndPurge(params: {

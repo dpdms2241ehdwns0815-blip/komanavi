@@ -32,6 +32,27 @@ export interface CleanupSummary {
 
 export const DEFAULT_CHAT_MEDIA_TTL_DAYS = 30;
 
+const SAFE_WORKER_ERROR_CODE_RE = /^[A-Z][A-Z0-9_.:-]{1,63}$/;
+const SAFE_WORKER_ERROR_NAME_RE = /^[A-Za-z]+Error$/;
+
+/**
+ * Strips raw exception messages, URLs, tokens, and PII so worker logs and alerts
+ * record only allowlisted machine-readable error codes or standard Error class names.
+ */
+export function sanitizeWorkerErrorCode(err: unknown): string {
+  if (err instanceof Error) {
+    const msg = err.message.trim();
+    if (SAFE_WORKER_ERROR_CODE_RE.test(msg)) return msg;
+    if (SAFE_WORKER_ERROR_NAME_RE.test(err.name)) return err.name;
+    return 'INTERNAL_ERROR';
+  }
+  if (typeof err === 'string') {
+    const trimmed = err.trim();
+    if (SAFE_WORKER_ERROR_CODE_RE.test(trimmed)) return trimmed;
+  }
+  return 'INTERNAL_ERROR';
+}
+
 const UUID_FRAGMENT_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /**
@@ -117,7 +138,7 @@ export async function sendCronFailureAlert(
       console.error(
         JSON.stringify({
           event: 'cron_alert_telegram_error',
-          error: err instanceof Error ? err.message : String(err),
+          error: sanitizeWorkerErrorCode(err),
         })
       );
     }
@@ -143,7 +164,7 @@ export async function sendCronFailureAlert(
       console.error(
         JSON.stringify({
           event: 'cron_alert_webhook_error',
-          error: err instanceof Error ? err.message : String(err),
+          error: sanitizeWorkerErrorCode(err),
         })
       );
     }
@@ -202,7 +223,7 @@ export async function runWeeklyMediaCleanup(
     try {
       expiredMessagesPurged = await store.purgeExpiredServerMessages(chatTtlDays);
     } catch (err) {
-      messagePurgeError = err instanceof Error ? err.message : String(err);
+      messagePurgeError = sanitizeWorkerErrorCode(err);
       expiredMessagesPurged = 0;
       console.error(
         JSON.stringify({

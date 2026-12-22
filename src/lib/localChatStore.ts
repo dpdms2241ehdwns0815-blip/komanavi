@@ -392,7 +392,12 @@ export async function importLocalChatBackup(
   scopeId: string | null | undefined,
   raw: LocalChatBackupPayload | string
 ): Promise<{ dmCount: number; komaCount: number }> {
-  const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  let parsed: unknown;
+  try {
+    parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch {
+    return { dmCount: 0, komaCount: 0 };
+  }
   if (!parsed || typeof parsed !== 'object') return { dmCount: 0, komaCount: 0 };
   const record = parsed as Partial<LocalChatBackupPayload>;
   const incomingDms = Array.isArray(record.dmThreads) ? record.dmThreads : [];

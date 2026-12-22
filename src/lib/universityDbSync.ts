@@ -68,10 +68,23 @@ interface UniversityIndexManifest {
 
 let cachedIndexManifest: UniversityIndexManifest | null = null;
 
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 10_000): Promise<Response> {
+  if (typeof AbortController !== 'function' || typeof setTimeout !== 'function') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchUniversityIndex(): Promise<UniversityIndexManifest | null> {
   if (cachedIndexManifest) return cachedIndexManifest;
   try {
-    const resp = await fetch('/data/universities/index.json', { cache: 'no-store' });
+    const resp = await fetchWithTimeout('/data/universities/index.json', { cache: 'no-store' }, 8_000);
     if (!resp.ok) return null;
     cachedIndexManifest = (await resp.json()) as UniversityIndexManifest;
     return cachedIndexManifest;
@@ -151,7 +164,7 @@ export async function loadAndMergeUniversityDatabase(
       const index = await fetchUniversityIndex();
       const uniEntry = index?.universities?.[activeUni];
       const targetUrl = uniEntry?.file ?? '/data/university_db.json';
-      const resp = await fetch(targetUrl, { cache: 'no-store' });
+      const resp = await fetchWithTimeout(targetUrl, { cache: 'no-store' }, 10_000);
       if (resp.ok) {
         const localPayload = await parseMaybeGzipJson<UniversityDatabaseJson>(resp);
         if (!localPayload.universityName || localPayload.universityName === activeUni) {

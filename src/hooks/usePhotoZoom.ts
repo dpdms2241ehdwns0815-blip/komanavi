@@ -21,6 +21,7 @@ export interface UsePhotoZoomOptions {
   disabled?: boolean;
   /** Called on unzoomed horizontal swipe (left/right). */
   onHorizontalSwipe?: (direction: 'next' | 'prev') => void;
+  onHorizontalSwipeMove?: (offsetX: number | null) => void;
   /** Called on unzoomed downward swipe progress (for pull-to-dismiss UI). */
   onVerticalDismissMove?: (offsetY: number) => void;
   /** Called on unzoomed downward swipe release (`dy > 95`). Return true if dismissed. */
@@ -36,6 +37,7 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
     resetKey,
     disabled = false,
     onHorizontalSwipe,
+    onHorizontalSwipeMove,
     onVerticalDismissMove,
     onVerticalDismissEnd,
   } = options;
@@ -60,6 +62,7 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
     startOffsetX: number;
     startOffsetY: number;
     startTime: number;
+    swipeAxis?: 'x' | 'y';
     moved: boolean;
   }>({
     mode: 'none',
@@ -203,6 +206,8 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
       if (disabled) return;
       setIsAnimating(false);
       if (e.touches.length >= 2) {
+        onHorizontalSwipeMove?.(null);
+        onVerticalDismissMove?.(0);
         lastTapRef.current = null;
         gestureRef.current = {
           mode: 'pinch',
@@ -233,7 +238,7 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
         };
       }
     },
-    [disabled]
+    [disabled, onHorizontalSwipeMove, onVerticalDismissMove]
   );
 
   const handleTouchMove = useCallback(
@@ -272,11 +277,13 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
 
       if (g.mode === 'pan') {
         setOffset(clampOffset(g.startOffsetX + dx, g.startOffsetY + dy, scaleRef.current));
-      } else if (g.mode === 'swipe' && dy > 0 && Math.abs(dy) > Math.abs(dx)) {
-        onVerticalDismissMove?.(Math.min(220, dy));
+      } else if (g.mode === 'swipe' && g.moved) {
+        g.swipeAxis ??= Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (g.swipeAxis === 'x') onHorizontalSwipeMove?.(dx);
+        else onVerticalDismissMove?.(Math.max(0, Math.min(220, dy)));
       }
     },
-    [clampOffset, disabled, onVerticalDismissMove, setOffset, setScale]
+    [clampOffset, disabled, onHorizontalSwipeMove, onVerticalDismissMove, setOffset, setScale]
   );
 
   const handleTouchEnd = useCallback(
@@ -313,15 +320,16 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
       if (g.mode === 'swipe' && touch) {
         const dx = touch.clientX - g.startX;
         const dy = touch.clientY - g.startY;
-        if (dy > 95 && Math.abs(dy) > Math.abs(dx) && onVerticalDismissEnd) {
+        if (dy > 95 && (g.swipeAxis === 'y' || (!g.swipeAxis && dy > Math.abs(dx))) && onVerticalDismissEnd) {
           onVerticalDismissEnd(dy);
           g.mode = 'none';
           return;
         }
-        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) && onHorizontalSwipe) {
+        if (Math.abs(dx) > 55 && (g.swipeAxis === 'x' || (!g.swipeAxis && Math.abs(dx) > Math.abs(dy))) && onHorizontalSwipe) {
           onHorizontalSwipe(dx < 0 ? 'next' : 'prev');
         }
         setIsAnimating(true);
+        onHorizontalSwipeMove?.(null);
         onVerticalDismissMove?.(0);
       }
 
@@ -330,6 +338,7 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
     [
       disabled,
       onHorizontalSwipe,
+    onHorizontalSwipeMove,
       onVerticalDismissEnd,
       onVerticalDismissMove,
       resetZoom,
@@ -340,8 +349,9 @@ export function usePhotoZoom(options: UsePhotoZoomOptions = {}) {
   const handleTouchCancel = useCallback(() => {
     gestureRef.current.mode = 'none';
     setIsAnimating(true);
+    onHorizontalSwipeMove?.(null);
     onVerticalDismissMove?.(0);
-  }, [onVerticalDismissMove]);
+  }, [onHorizontalSwipeMove, onVerticalDismissMove]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLElement>) => {

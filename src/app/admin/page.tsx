@@ -161,7 +161,7 @@ export default function AdminDashboardPage() {
     allPostsSearch, setAllPostsSearch, searchedPosts, strikeProfiles, modBusyKey,
     loadModeration, handleTakedownDecision, handleTogglePostBlind, handleToggleFeedBlind,
     handleToggleGroupBlind, handleDeleteContentAndPurge, handleBanUser, handleAddUserStrike,
-    handleResetStrikes,
+    handleResetStrikes, handleCreateOfficialPost, handleTogglePostHotPin,
   } = useAdminModeration({ selectedAdminUniId, setLoading, showError, showSuccess });
 
   useEffect(() => {
@@ -846,6 +846,8 @@ export default function AdminDashboardPage() {
       handleBanUser={handleBanUser}
       handleAddUserStrike={handleAddUserStrike}
       handleResetStrikes={handleResetStrikes}
+      handleCreateOfficialPost={handleCreateOfficialPost}
+      handleTogglePostHotPin={handleTogglePostHotPin}
     />
   );
 }

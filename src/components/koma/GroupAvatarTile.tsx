@@ -44,21 +44,24 @@ export function GroupAvatarTile({
   const hasCover = Boolean(coverImageUrl && !coverFailed);
 
   const frameCls = compact
-    ? 'relative w-9 h-9 rounded-[12px] bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center'
-    : 'relative w-14 h-14 rounded-[18px] bg-surface-subtle overflow-hidden shrink-0 flex items-center justify-center';
+    ? 'relative w-8 h-8 aspect-square rounded-[11px] bg-[var(--kn-surface-subtle)] ring-1 ring-inset ring-black/[0.05] overflow-hidden shrink-0 flex items-center justify-center'
+    : 'relative w-14 h-14 aspect-square rounded-[18px] bg-[var(--kn-surface-subtle)] ring-1 ring-inset ring-black/[0.05] overflow-hidden shrink-0 flex items-center justify-center';
 
   return (
-    <div className={sizeClass ? `relative overflow-hidden shrink-0 flex items-center justify-center ${sizeClass}` : frameCls}>
+    <div className={sizeClass ? `relative aspect-square overflow-hidden shrink-0 flex items-center justify-center ${sizeClass}` : frameCls}>
       {hasCover && coverImageUrl ? (
         <Image
           src={cachedCover.src || coverImageUrl}
           alt={`${category} グループ代表画像`}
           fill
-          sizes={compact ? '36px' : '56px'}
+          sizes={compact ? '32px' : '56px'}
           className="object-cover"
           onError={() => {
+            const wasBlobCache = cachedCover.src.startsWith('blob:');
             cachedCover.onImageError();
-            setCoverFailed(true);
+            if (!wasBlobCache) {
+              setCoverFailed(true);
+            }
           }}
         />
       ) : (
@@ -66,20 +69,20 @@ export function GroupAvatarTile({
           {avatars.length <= 1 ? (
             <UserAvatar
               doodleIdx={avatars[0]?.doodleIdx ?? myDoodleIdx}
-              sizeClass={compact ? 'w-7 h-7' : 'w-10 h-10'}
+              sizeClass={compact ? 'w-6 h-6' : 'w-10 h-10'}
             />
           ) : avatars.length === 2 ? (
             <div className="relative w-full h-full">
-              <div className="absolute top-0.5 left-0.5 rounded-full ring-2 ring-[#F2F4F6]">
+              <div className="absolute top-0.5 left-0.5 rounded-full ring-2 ring-[var(--kn-surface-subtle)]">
                 <UserAvatar
                   doodleIdx={avatars[0].doodleIdx}
-                  sizeClass={compact ? 'w-5 h-5' : 'w-7 h-7'}
+                  sizeClass={compact ? 'w-4 h-4' : 'w-7 h-7'}
                 />
               </div>
-              <div className="absolute bottom-0.5 right-0.5 rounded-full ring-2 ring-[#F2F4F6]">
+              <div className="absolute bottom-0.5 right-0.5 rounded-full ring-2 ring-[var(--kn-surface-subtle)]">
                 <UserAvatar
                   doodleIdx={avatars[1].doodleIdx}
-                  sizeClass={compact ? 'w-5 h-5' : 'w-7 h-7'}
+                  sizeClass={compact ? 'w-4 h-4' : 'w-7 h-7'}
                 />
               </div>
             </div>
@@ -89,7 +92,7 @@ export function GroupAvatarTile({
                 <UserAvatar
                   key={idx}
                   doodleIdx={av.doodleIdx}
-                  sizeClass={compact ? 'w-3.5 h-3.5' : 'w-5.5 h-5.5'}
+                  sizeClass={compact ? 'w-3 h-3' : 'w-[21px] h-[21px]'}
                 />
               ))}
             </div>

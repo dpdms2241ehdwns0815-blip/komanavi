@@ -50,12 +50,14 @@ import type {
 } from '@/types/komanavi';
 
 export interface KomaTomoChapterProps {
+  isActive?: boolean;
   onExit: () => void;
   onSwipeToMap?: () => void;
   uni: UniversityName;
   userId?: string | null;
   userEmail?: string;
   isAdminUser?: boolean;
+  isMasterUser?: boolean;
   accountRoleMode?: AccountRoleMode;
   myName?: string;
   myFaculty: string;
@@ -63,6 +65,7 @@ export interface KomaTomoChapterProps {
   byokApiKey?: string;
   myYear: string;
   myGender?: '男性' | '女性' | '非公開';
+  myCampus?: string;
   myShowGender?: boolean;
   myShowFaculty: boolean;
   myShowGrade: boolean;
@@ -118,9 +121,11 @@ export interface KomaTomoChapterProps {
   ) => string;
   onEnsureThreadId?: (kthId: string) => Promise<string | null>;
   onSendText: (kthId: string, text: string, extra?: Partial<KomaMessage>) => void | Promise<boolean>;
+  onUnsendMessage?: (kthId: string, msgId: string) => Promise<boolean>;
   onSendOneTimePhoto?: (kthId: string, mediaUrl?: string) => void;
   onMarkOneTimeOpened?: (kthId: string, msgId: string) => void;
   onMarkThreadRead: (kthId: string) => void;
+  campusMapPins?: import('@/types/komanavi').MapPin[];
   onPromoteToMap: (kthId: string) => void;
   onCreatePrivateKonomiCard: (label: string) => void;
   onUpdateMyKomaProfile: (next: {
@@ -197,17 +202,19 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const [resetCountdown, setResetCountdown] = useState<string>(() => getJstResetCountdownLabel());
   useEffect(() => {
+    if (props.isActive === false) return;
     const sync = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
       setResetCountdown(getJstResetCountdownLabel());
     };
+    sync();
     const t = setInterval(sync, 60000);
     document.addEventListener('visibilitychange', sync);
     return () => {
       clearInterval(t);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, []);
+  }, [props.isActive]);
 
   const [tabMode, setTabMode] = useState<KomaTabMode>('all');
   const [pinnedKthIds, setPinnedKthIds] = useState<string[]>([]);
@@ -338,7 +345,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     draftPhotos, setDraftPhotos, draftPurpose, setDraftPurpose, draftShowFaculty, setDraftShowFaculty,
     draftShowGrade, setDraftShowGrade, draftNickname, setDraftNickname, newPrivateCardDraft,
     setNewPrivateCardDraft, draftQa, setDraftQa, wizardStep, setWizardStep, wizardError,
-    setWizardError, prefRegion, setPrefRegion, voiceIntro, setVoiceIntro, voiceError, setVoiceError,
+    setWizardError, prefRegion, setPrefRegion, voiceIntro, clearVoiceIntro, voiceSaving, voiceError, setVoiceError,
     voiceCapture, playingVoiceProfId, stopVoicePlayback, toggleKomaVoiceRecord,
     toggleProfileVoicePlay, recordButtonLabel,
   } = profileEditor;
@@ -438,7 +445,20 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       writeCachedString(komaTourSeenKey, '1');
     });
     return () => cancelAnimationFrame(id);
-  }, [hasRequiredKomaPhotos, komaTourPending, komaTourSeenKey, setInboxOpen, setKomaNotifOpen]);
+  }, [
+    hasRequiredKomaPhotos,
+    komaTourPending,
+    komaTourSeenKey,
+    komaTourStartedRef,
+    setInboxOpen,
+    setKomaMainView,
+    setKomaNotifOpen,
+    setKomaTourActive,
+    setKomaTourCompletedIds,
+    setKomaTourPending,
+    setKomaTourStepIdx,
+    setQuickActionOpen,
+  ]);
 
   // Keep KomaTomo tutorial tab in sync with step requirements so spotlight target is always mounted
   useEffect(() => {
@@ -447,7 +467,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     if (step?.id === 'koma_tour_create' && komaMainView !== 'groups') {
       setKomaMainView('groups');
     }
-  }, [komaMainView, komaTourActive, komaTourStepIdx]);
+  }, [komaMainView, komaTourActive, komaTourStepIdx, setKomaMainView]);
 
   const visibleProfiles = useMemo(() => {
     const list = props.profiles.filter((p) => {
@@ -530,7 +550,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
 
   const formatProfileMetaLine = (prof: KomaProfile) => formatKomaProfileMetaLine(prof, props.uni);
 
-  const isMasterUser = Boolean(props.isAdminUser);
+  const isMasterUser = Boolean(props.isMasterUser || props.isAdminUser);
 
   const komaNotifItems = useMemo<AppNotificationItem[]>(() => {
     const items: AppNotificationItem[] = [];
@@ -618,8 +638,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setPendingConfirm({
       title: `${prof.name}さんにトークリクエストを送りますか？`,
       message: cleanMsg
-        ? 'ひとことメッセージを添えてトークリクエストを送信します（有効期限3日間・辞退時1ヶ月再申請不可）。'
-        : '本日の残りリクエストから1件として送信します（有効期限3日間・送信後は3日間再申請不可）。',
+        ? 'メッセージを添えてリクエストを送信します（有効期限3日・辞退時は1ヶ月再申請不可）。'
+        : 'リクエストを送信します（有効期限3日・送信後3日間再申請不可）。',
       confirmLabel: 'トークリクエストを送る',
       onConfirm: () => {
         setPendingConfirm(null);
@@ -646,6 +666,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
   } = useKomaTomoCommunityNavigation({
     props,
     komaMainView,
+    setKomaMainView,
     switchKomaMainView,
     inboxOpen,
     setInboxOpen,
@@ -679,7 +700,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     setDraftShowFaculty,
     setDraftShowGrade,
   });
-  if (!komaTourActive && (!unlockLoaded || !unlockStatus.isUnlocked)) {
+  if (!komaTourActive && !isMasterUser && (!unlockLoaded || !unlockStatus.isUnlocked)) {
     return (
       <ModalPortalThemeProvider themeClassName="kn-koma-theme">
       <KomaTomoChapterEntryViews
@@ -714,7 +735,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     );
   }
 
-  if (!hasRequiredKomaPhotos) {
+  if (!isMasterUser && !hasRequiredKomaPhotos) {
     return (
       <ModalPortalThemeProvider themeClassName="kn-koma-theme">
       <KomaTomoChapterEntryViews
@@ -876,7 +897,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         setViewer,
         setViralShareInput,
         setVoiceError,
-        setVoiceIntro,
+        clearVoiceIntro,
+        voiceSaving,
         sheetProfile,
         showAllFocusAreas,
         stopVoicePlayback,

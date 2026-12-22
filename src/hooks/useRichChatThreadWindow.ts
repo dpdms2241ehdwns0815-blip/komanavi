@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RichChatThreadViewProps, UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { findChatSearchMatchIds, findFirstUnreadMessageId } from '@/lib/chatEngine';
+import { shouldRepinChatToBottom } from '@/lib/chatScrollPin';
 import { useProgressiveList, useVirtualListWindow } from '@/hooks/useProgressiveList';
 import type { RoomReadWatermark } from '@/lib/unreadState';
 import { useResolvedChatMediaState } from '@/hooks/useResolvedChatMediaUrls';
@@ -26,6 +27,7 @@ export interface UseRichChatThreadWindowOptions {
   prependAnchorRef: React.RefObject<{ prevScrollHeight: number; prevScrollTop: number } | null>;
   userScrolledUpRef: React.RefObject<boolean>;
   userTouchActiveRef: React.RefObject<boolean>;
+  lastUserScrollGestureAtRef: React.RefObject<number>;
   entryPinToBottomRef: React.RefObject<boolean>;
   isNearBottomRef: React.RefObject<boolean>;
   programmaticScrollBottomUntilRef: React.RefObject<number>;
@@ -41,6 +43,7 @@ export function useRichChatThreadWindow({
   setChatSearchOpen, setChatSearchQuery, scrollToMessage, scrollThreadToBottom, triggerMessageHighlight,
   scrollContainerRef, visibleMessagesRef, ensureVisibleMessageCountRef, entryWatermarkRef,
   pendingScrollMsgRef, msgRefs, prependAnchorRef, userScrolledUpRef, userTouchActiveRef,
+  lastUserScrollGestureAtRef,
   entryPinToBottomRef, isNearBottomRef, programmaticScrollBottomUntilRef, prevThreadScrollKeyRef,
   prevTailMsgIdRef, setIsNearBottom, setScrolledNewCount, resolvedMediaMap,
 }: UseRichChatThreadWindowOptions) {
@@ -145,24 +148,29 @@ export function useRichChatThreadWindow({
   const repinBottomIfPinned = useCallback(() => {
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
+    const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     if (
-      prependAnchorRef.current ||
-      pendingScrollMsgRef.current ||
-      userScrolledUpRef.current ||
-      userTouchActiveRef.current ||
-      chatSearchQuery.trim() ||
-      (!entryPinToBottomRef.current && !isNearBottomRef.current)
+      !shouldRepinChatToBottom({
+        hasPrependAnchor: Boolean(prependAnchorRef.current),
+        hasPendingJump: Boolean(pendingScrollMsgRef.current),
+        hasSearchQuery: Boolean(chatSearchQuery.trim()),
+        userScrolledUp: userScrolledUpRef.current,
+        userTouchActive: userTouchActiveRef.current,
+        entryPinToBottom: entryPinToBottomRef.current,
+        isPinnedToBottom: isNearBottomRef.current,
+        nowMs: Date.now(),
+        lastUserGestureAtMs: lastUserScrollGestureAtRef.current,
+        distanceFromBottom,
+      })
     ) {
       return;
     }
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) {
-      programmaticScrollBottomUntilRef.current = Date.now() + 220;
-      scroller.scrollTop = scroller.scrollHeight;
-      isNearBottomRef.current = true;
-      setIsNearBottom(true);
-      setScrolledNewCount(0);
-    }
-  }, [chatSearchQuery, scrollContainerRef, prependAnchorRef, pendingScrollMsgRef, userScrolledUpRef, userTouchActiveRef, entryPinToBottomRef, isNearBottomRef, programmaticScrollBottomUntilRef, setIsNearBottom, setScrolledNewCount]);
+    programmaticScrollBottomUntilRef.current = Date.now() + 220;
+    scroller.scrollTop = scroller.scrollHeight;
+    isNearBottomRef.current = true;
+    setIsNearBottom(true);
+    setScrolledNewCount(0);
+  }, [chatSearchQuery, scrollContainerRef, prependAnchorRef, pendingScrollMsgRef, userScrolledUpRef, userTouchActiveRef, lastUserScrollGestureAtRef, entryPinToBottomRef, isNearBottomRef, programmaticScrollBottomUntilRef, setIsNearBottom, setScrolledNewCount]);
 
   // Re-pin bottom automatically when late-decoding images, R2 URLs, or container resize change scrollHeight while pinned at bottom.
   useEffect(() => {
@@ -266,10 +274,17 @@ export function useRichChatThreadWindow({
       userScrolledUpRef.current = false;
       isNearBottomRef.current = true;
       entryPinToBottomRef.current = true;
+      lastUserScrollGestureAtRef.current = 0;
       scrollThreadToBottom('auto');
       let raf2 = 0;
       const pinIfStillEntered = () => {
-        if (!userScrolledUpRef.current && entryPinToBottomRef.current && !pendingScrollMsgRef.current) {
+        if (
+          !userScrolledUpRef.current &&
+          !userTouchActiveRef.current &&
+          entryPinToBottomRef.current &&
+          lastUserScrollGestureAtRef.current === 0 &&
+          !pendingScrollMsgRef.current
+        ) {
           scrollThreadToBottom('auto');
         }
       };
@@ -287,6 +302,33 @@ export function useRichChatThreadWindow({
         window.clearTimeout(settleTimer2);
         window.clearTimeout(settleTimer3);
       };
+    }
+
+    // Keep thread pinned at the very bottom when async history/media hydrates on room entry
+    // (even when tailMessageId stayed identical while older messages loaded above it).
+    if (
+      !chatSearchQuery.trim() &&
+      !pendingScrollMsgRef.current &&
+      entryPinToBottomRef.current &&
+      !userScrolledUpRef.current &&
+      !userTouchActiveRef.current &&
+      lastUserScrollGestureAtRef.current === 0 &&
+      progressiveMessages.length > 0 &&
+      !tailChanged
+    ) {
+      scrollThreadToBottom('auto');
+      const raf = window.requestAnimationFrame(() => {
+        if (
+          entryPinToBottomRef.current &&
+          !userScrolledUpRef.current &&
+          !userTouchActiveRef.current &&
+          lastUserScrollGestureAtRef.current === 0 &&
+          !pendingScrollMsgRef.current
+        ) {
+          scrollThreadToBottom('auto');
+        }
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
 
     if (tailChanged && tailMessageId && !chatSearchQuery.trim()) {
@@ -315,6 +357,8 @@ export function useRichChatThreadWindow({
     prependAnchorRef,
     pendingScrollMsgRef,
     userScrolledUpRef,
+    userTouchActiveRef,
+    lastUserScrollGestureAtRef,
     entryPinToBottomRef,
     isNearBottomRef,
     prevTailMsgIdRef,

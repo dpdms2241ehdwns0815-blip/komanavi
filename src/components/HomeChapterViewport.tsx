@@ -1,10 +1,12 @@
 'use client';
 
+import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { formatCommunityRankLabel } from '@/data/constants';
+import { getClassHours } from '@/data/classHours';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { getActiveDailyFreeRequestLimit } from '@/lib/iapService';
 import { getUniversityId, saveMemberUserPrefs, updateRemoteUserSettings, type RemoteUserAppPrefs } from '@/lib/komanaviService';
@@ -117,12 +119,14 @@ type HomeChapterViewportProps = {
   handleRespondIcebreakerRequest: (reqId: string) => void;
   handleRestoreHiddenPosts: () => void;
   handleRetryDmMessage: (threadId: string, failedMsg: import("@/types/komanavi").ChatMessage) => void;
+  handleUnsendDmMessage: (threadId: string, msgId: string) => Promise<boolean>;
   handleSaveSemesterArchive: (semesterLabel?: string) => void;
   handleSelectBoardFromDrawer: (name: string) => void;
   handleSelectPlan: (plan: PlanCode) => void;
   handleSendDm: (threadId: string, text: string, extra?: Partial<import("@/types/komanavi").ChatMessage>) => Promise<boolean>;
   handleSendKomaOneTimePhoto: (kthId: string, mediaUrl?: string) => void;
   handleSendKomaText: (kthId: string, text: string, extra?: Partial<import("@/types/komanavi").ChatMessage>) => Promise<boolean>;
+  handleUnsendKomaMessage: (kthId: string, msgId: string) => Promise<boolean>;
   handleSendMessageFromMap: (threadId: string, friendName: string, areaLabel?: string) => void;
   onStartChat: (profileId: string, peerFallback?: { name?: string; sub?: string; doodleIdx?: number; receivedRequest?: string; initialMessage?: string; onRemoteThreadReady?: (remoteThreadId: string) => void; }) => string;
   handleSubmitMiniBoardRequest: (appRecord: import("@/lib/miniBoardSystem").MiniBoardApplicationRecord) => void;
@@ -230,7 +234,65 @@ type HomeChapterViewportProps = {
   year: string;
 };
 
-export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId, activePlan, assignedCampus, blockedPostIds: blockedAnonPostIds, blockedAuthors, byokAiProvider, byokGeminiKey, cafeteriaPrefs, campusData, changeSharing, chapterViewportProps, courseCatalog, currentUserPrefsSnapshot, customPhotoUrl, dailyLikesUsed, dismissedTips, dmWatermarks, doodleIdx, email, exp, externalKomaTarget, faculty, favoriteLines, favoriteStations, friendNotes, graduationSettings, onAddComment: handleAddComment, handleAddCourseReview, handleAddCustomTransitFavorite, handleAddSingleCourse, handleAddTimetableReview, handleApplyCancelNoticeToTimetable, handleApplyOfficialAccount, handleBlockAuthor, handleBlockDmUser, handleBlockKomaProfile, handleChangeMapRadius, handleClearExternalOpenGroupId, handleClearExternalOpenKomaTarget, handleCreateDmThread, handleCreateMiniBoard, onCreatePost: handleCreatePost, handleCreatePrivateKonomiCard, handleCycleFleaStatus, handleDeleteComment, handleDeleteCourse, handleDeleteCourseReview, onDeleteThread: handleDeleteDmThread, onDeletePost: handleDeletePost, handleDeleteSemesterArchive, handleEnsureDmRoomId, handleEnsureKomaThreadId, handleExitKomaChapter, onHidePost: handleHidePost, handleInviteToDmThread, handleKickDmThreadMember, handleKomaSafetyReport, onLeaveThread: handleLeaveDmThread, handleMarkDmThreadRead, handleMarkKomaOneTimeOpened, handleMarkKomaThreadRead, onMessageFleaSeller: handleMessageFleaSeller, handleOpenCourseSearchForUni, handleOpenDmThread, handleOpenPostView, handlePromoteKomaToMap, handleRefreshHomeBoards, handleRenameDmThread, handleRenameMiniBoard, handleReplaceActivePlanCourses, onReportPost: handleReportPost, handleRespondIcebreakerRequest, handleRestoreHiddenPosts, handleRetryDmMessage, handleSaveSemesterArchive, handleSelectBoardFromDrawer, handleSelectPlan, handleSendDm, handleSendKomaOneTimePhoto, handleSendKomaText, handleSendMessageFromMap, onStartChat: handleStartKomaChat, handleSubmitMiniBoardRequest, onSwapCourses: handleSwapCourses, handleToggleBoardFav, handleToggleFavoriteLine, handleToggleFavoriteStation, handleToggleKomaLike, handleToggleLocationSharing, handleTogglePostLike, handleUnblockAuthor, handleUnblockKomaProfile, onUpdateCourse: handleUpdateCourse, handleUpdateCourseTips, onUpdateThreadCircleBadge: handleUpdateDmThreadCircleBadge, handleUpdateGraduationSettings, onUpdateMyKomaProfile: handleUpdateMyKomaProfile, handleVoteComment, homeRefreshSignal, homeSearchOpen, incomingIcebreakerRequests, isAdminUser, isGuest, isMasterEmail, komaGenderSelf, komaProfiles, komaPurposeBadge, komaResetSignal, komaShowFaculty, komaShowGender, komaShowGrade, komaThreads, mapRadiusMeters, msgResetToAllSignal, msgToggleFilterSignal, myKonomiCards, myPhotos, myPrivateCustomCards, myQaAnswers, mySpecs, nickname, notices, officialAccountVerified, offlineQueueScope, onboarded, openAcJpUpgradeModal, peerDriftPts, pendingBoardPostId, pendingGroupInviteId, pendingGroupOpenMode, pendingHomeNoticeTarget, pendingMiniSlug, pendingTimetableCourseTarget, permCalendar, permLocation, plans, posts, provisionalReadOnly, provisionalStatus, purchasedLikes, qaTypingThreadIds, qaUnreadPendingThreadIds, refreshLiveTransit, releaseBoardDirectory, remoteSyncInFlight, remoteSynced, requireAuthGate, selectedCampus, semesterArchives, sessionUserId, setCafeteriaPrefs, setCourseSearchOpen, setCourseSearchQuery, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setDismissedTips, setFocusMyPageSection, setHomeSearchOpen, setLegalCenterState, setMsgToggleFilterSignal, setPendingBoardPostId, setPendingHomeNoticeTarget, setPendingMiniSlug, setPendingTimetableCourseTarget, setPosts, setScheduleNoticeDraft, setSelectedCampus, setShowMyPage, setShowNotificationInbox, setShowRankSheet, sharingDisplay, sharingPending, showToast, showTutorial, switchChapter, syllabusCourses, trackRef, tutorialLiveActive, tutorialLiveStepIdx, uni, unreadSummary, verificationTier, viewportRef, welcomePackPurchased, year }: HomeChapterViewportProps) {
+export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId, activePlan, assignedCampus, blockedPostIds: blockedAnonPostIds, blockedAuthors, byokAiProvider, byokGeminiKey, cafeteriaPrefs, campusData, changeSharing, chapterViewportProps, courseCatalog, currentUserPrefsSnapshot, customPhotoUrl, dailyLikesUsed, dismissedTips, dmWatermarks, doodleIdx, email, exp, externalKomaTarget, faculty, favoriteLines, favoriteStations, friendNotes, graduationSettings, onAddComment: handleAddComment, handleAddCourseReview, handleAddCustomTransitFavorite, handleAddSingleCourse, handleAddTimetableReview, handleApplyCancelNoticeToTimetable, handleApplyOfficialAccount, handleBlockAuthor, handleBlockDmUser, handleBlockKomaProfile, handleChangeMapRadius, handleClearExternalOpenGroupId, handleClearExternalOpenKomaTarget, handleCreateDmThread, handleCreateMiniBoard, onCreatePost: handleCreatePost, handleCreatePrivateKonomiCard, handleCycleFleaStatus, handleDeleteComment, handleDeleteCourse, handleDeleteCourseReview, onDeleteThread: handleDeleteDmThread, onDeletePost: handleDeletePost, handleDeleteSemesterArchive, handleEnsureDmRoomId, handleEnsureKomaThreadId, handleExitKomaChapter, onHidePost: handleHidePost, handleInviteToDmThread, handleKickDmThreadMember, handleKomaSafetyReport, onLeaveThread: handleLeaveDmThread, handleMarkDmThreadRead, handleMarkKomaOneTimeOpened, handleMarkKomaThreadRead, onMessageFleaSeller: handleMessageFleaSeller, handleOpenCourseSearchForUni, handleOpenDmThread, handleOpenPostView, handlePromoteKomaToMap, handleRefreshHomeBoards, handleRenameDmThread, handleRenameMiniBoard, handleReplaceActivePlanCourses, onReportPost: handleReportPost, handleRespondIcebreakerRequest, handleRestoreHiddenPosts, handleRetryDmMessage, handleUnsendDmMessage, handleSaveSemesterArchive, handleSelectBoardFromDrawer, handleSelectPlan, handleSendDm, handleSendKomaOneTimePhoto, handleSendKomaText, handleUnsendKomaMessage, handleSendMessageFromMap, onStartChat: handleStartKomaChat, handleSubmitMiniBoardRequest, onSwapCourses: handleSwapCourses, handleToggleBoardFav, handleToggleFavoriteLine, handleToggleFavoriteStation, handleToggleKomaLike, handleToggleLocationSharing, handleTogglePostLike, handleUnblockAuthor, handleUnblockKomaProfile, onUpdateCourse: handleUpdateCourse, handleUpdateCourseTips, onUpdateThreadCircleBadge: handleUpdateDmThreadCircleBadge, handleUpdateGraduationSettings, onUpdateMyKomaProfile: handleUpdateMyKomaProfile, handleVoteComment, homeRefreshSignal, homeSearchOpen, incomingIcebreakerRequests, isAdminUser, isGuest, isMasterEmail, komaGenderSelf, komaProfiles, komaPurposeBadge, komaResetSignal, komaShowFaculty, komaShowGender, komaShowGrade, komaThreads, mapRadiusMeters, msgResetToAllSignal, msgToggleFilterSignal, myKonomiCards, myPhotos, myPrivateCustomCards, myQaAnswers, mySpecs, nickname, notices, officialAccountVerified, offlineQueueScope, onboarded, openAcJpUpgradeModal, peerDriftPts, pendingBoardPostId, pendingGroupInviteId, pendingGroupOpenMode, pendingHomeNoticeTarget, pendingMiniSlug, pendingTimetableCourseTarget, permCalendar, permLocation, plans, posts, provisionalReadOnly, provisionalStatus, purchasedLikes, qaTypingThreadIds, qaUnreadPendingThreadIds, refreshLiveTransit, releaseBoardDirectory, remoteSyncInFlight, remoteSynced, requireAuthGate, selectedCampus, semesterArchives, sessionUserId, setCafeteriaPrefs, setCourseSearchOpen, setCourseSearchQuery, setCourseSearchTargetCode, setCourseSearchTargetProfessor, setDismissedTips, setFocusMyPageSection, setHomeSearchOpen, setLegalCenterState, setMsgToggleFilterSignal, setPendingBoardPostId, setPendingHomeNoticeTarget, setPendingMiniSlug, setPendingTimetableCourseTarget, setPosts, setScheduleNoticeDraft, setSelectedCampus, setShowMyPage, setShowNotificationInbox, setShowRankSheet, sharingDisplay, sharingPending, showToast, showTutorial, switchChapter, syllabusCourses, trackRef, tutorialLiveActive, tutorialLiveStepIdx, uni, unreadSummary, verificationTier, viewportRef, welcomePackPurchased, year }: HomeChapterViewportProps) {
+  // Mount only active chapter on frame 0; lazily mount other chapters on first visit (or idle warm for MapChapter)
+  // so cold startup never runs 5 heavy chapter trees + background network fetches simultaneously.
+  const [mountedMask, setMountedMask] = useState<number>(() => (1 << 0) | (1 << activeChapter));
+
+  useEffect(() => {
+    setMountedMask((prev) => {
+      let next = prev | (1 << activeChapter);
+      if (pendingTimetableCourseTarget) next |= 1 << 1;
+      if (activeDmId) next |= 1 << 2;
+      if (pendingGroupInviteId || externalKomaTarget) next |= 1 << 4;
+      return next === prev ? prev : next;
+    });
+  }, [activeChapter, pendingTimetableCourseTarget, activeDmId, pendingGroupInviteId, externalKomaTarget]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    // Prefetch dynamic chapter chunks and warm MapChapter cleanly during idle time after initial paint
+    const warmTimer = window.setTimeout(() => {
+      void import('@/components/TimetableChapter');
+      void import('@/components/MessagesChapter');
+      void import('@/components/MapChapter');
+      void import('@/components/KomaTomoChapter');
+      setMountedMask((prev) => prev | (1 << 3));
+    }, 650);
+    return () => window.clearTimeout(warmTimer);
+  }, []);
+
+  const activePlanCourses = useMemo(() => plans[activePlan] ?? [], [plans, activePlan]);
+  const myCourseNames = useMemo(
+    () => Array.from(new Set(activePlanCourses.map((c) => c.name).filter(Boolean))),
+    [activePlanCourses]
+  );
+  const myFreeSlotLabels = useMemo(() => {
+    const busy = new Set(activePlanCourses.flatMap((course) =>
+      Array.from({ length: Math.max(1, Math.min(8, course.spanPeriods ?? 1)) },
+        (_, offset) => `${course.day}-${course.period + offset}`)
+    ));
+    const orderedDays = ['月曜', '火曜', '水曜', '木曜', '金曜'];
+    if (activePlanCourses.some((course) => course.day === 5)) orderedDays.push('土曜');
+    const periodCount = getClassHours(uni, faculty)?.length ?? 6;
+    const free: string[] = [];
+    for (let d = 0; d < orderedDays.length; d += 1) {
+      for (let p = 1; p <= periodCount; p += 1) {
+        if (!busy.has(`${d}-${p}`)) free.push(`${orderedDays[d]} ${p}限`);
+      }
+    }
+    return free;
+  }, [activePlanCourses, faculty, uni]);
+  const messagesSwipeEdges = useMemo(
+    () => ({ right: () => switchChapter(1), left: () => switchChapter(3) }),
+    [switchChapter]
+  );
+
+  const isTimetableMounted = (mountedMask & (1 << 1)) !== 0 || activeChapter === 1;
+  const isMessagesMounted = (mountedMask & (1 << 2)) !== 0 || activeChapter === 2;
+  const isMapMounted = (mountedMask & (1 << 3)) !== 0 || activeChapter === 3;
+  const isKomaMounted = (mountedMask & (1 << 4)) !== 0 || activeChapter === 4;
+
   return (
     <>
           <main
@@ -246,19 +308,22 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                 display: 'flex',
                 width: '500%',
                 height: '100%',
-                transition: 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
+                transition: 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)',
                 transform: `translate3d(${-activeChapter * 20}%, 0, 0)`,
               }}
             >
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]">
+              <section
+                data-chapter-active={activeChapter === 0 ? 'true' : 'false'}
+                className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-bg)]"
+              >
                 <HomeBoardChapter
                   uni={uni}
                   resetSignal={homeRefreshSignal}
                   userId={offlineQueueScope}
                   isGuest={isGuest}
-                  verificationTier={verificationTier}
-                  provisionalStatus={provisionalStatus}
-                  provisionalReadOnly={provisionalReadOnly}
+                  verificationTier={isMasterEmail ? 'verified_student' : verificationTier}
+                  provisionalStatus={isMasterEmail ? 'approved' : provisionalStatus}
+                  provisionalReadOnly={isMasterEmail ? false : provisionalReadOnly}
                   onOpenAcJpUpgrade={openAcJpUpgradeModal}
                   onRequireAuthGate={requireAuthGate}
                   onMergeGuestPostDetail={(detailPost) => {
@@ -386,13 +451,18 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                 />
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]">
+              <section
+                data-chapter-active={activeChapter === 1 ? 'true' : 'false'}
+                className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar bg-[var(--kn-bg)]"
+              >
+                {isTimetableMounted && (
                 <TimetableChapter
                   uni={uni}
+                  isActive={activeChapter === 1}
                   faculty={faculty}
                   year={year}
                   isGuest={isGuest}
-                  verificationTier={verificationTier}
+                  verificationTier={isMasterEmail ? 'verified_student' : verificationTier}
                   onOpenAcJpUpgrade={openAcJpUpgradeModal}
                   onRequireAuthGate={requireAuthGate}
                   activePlan={activePlan}
@@ -412,6 +482,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   userId={sessionUserId}
                   userEmail={email}
                   isAdminUser={isAdminUser}
+                  isMasterUser={isMasterEmail}
                   authorLabel={`匿名 · ${formatCommunityRankLabel(exp, uni, peerDriftPts)}`}
                   onAddCourseReview={handleAddCourseReview}
                   onDeleteCourseReview={handleDeleteCourseReview}
@@ -447,11 +518,17 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                     setCourseSearchOpen(true);
                   }}
                 />
+                )}
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]">
+              <section
+                data-chapter-active={activeChapter === 2 ? 'true' : 'false'}
+                className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]"
+              >
+                {isMessagesMounted && (
                 <MessagesChapter
-                      swipeEdges={{ right: () => switchChapter(1), left: () => switchChapter(3) }}
+                  isActive={activeChapter === 2}
+                  swipeEdges={messagesSwipeEdges}
                   toggleFilterSignal={msgToggleFilterSignal}
                   resetToAllSignal={msgResetToAllSignal}
                   uni={uni}
@@ -470,9 +547,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   myFaculty={faculty}
                   myYear={year}
                   mapCenter={campusData[selectedCampus]?.center}
-                  myCourseNames={Array.from(
-                    new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
-                  )}
+                  myCourseNames={myCourseNames}
                   myDoodleIdx={doodleIdx}
                   myCustomPhotoUrl={customPhotoUrl}
                   friendNotes={friendNotes}
@@ -504,15 +579,21 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   readWatermarks={dmWatermarks}
                   onEnsureDmRoomId={handleEnsureDmRoomId}
                   onRetryDmMessage={handleRetryDmMessage}
+                  onUnsendDmMessage={handleUnsendDmMessage}
                   onSendDm={handleSendDm}
                   onApplyCancelNoticeToTimetable={handleApplyCancelNoticeToTimetable}
                   onJumpToMap={() => switchChapter(3)}
                   onRefresh={handleRefreshHomeBoards}
                   onToast={showToast}
                 />
+                )}
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col">
+              <section
+                data-chapter-active={activeChapter === 3 ? 'true' : 'false'}
+                className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col"
+              >
+                {isMapMounted && (
                 <MapChapter
                   uni={uni}
                   isActive={activeChapter === 3}
@@ -551,11 +632,17 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   onOpenCourseSearchForUni={handleOpenCourseSearchForUni}
                   onSendMessageFromMap={handleSendMessageFromMap}
                 />
+                )}
               </section>
 
-              <section className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]">
+              <section
+                data-chapter-active={activeChapter === 4 ? 'true' : 'false'}
+                className="komanavi-chapter-slide w-[20%] h-full overflow-hidden overscroll-y-contain no-scrollbar flex flex-col bg-[var(--kn-surface)]"
+              >
+                {isKomaMounted && (
                 <KomaTomoChapter
-                      onSwipeToMap={() => switchChapter(3)}
+                  isActive={activeChapter === 4}
+                  onSwipeToMap={() => switchChapter(3)}
                   onExit={handleExitKomaChapter}
                   resetSignal={komaResetSignal}
                   uni={uni}
@@ -566,6 +653,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   onRequireAuthGate={requireAuthGate}
                   userEmail={email}
                   isAdminUser={isAdminUser}
+                  isMasterUser={isMasterEmail}
                   externalOpenGroupId={pendingGroupInviteId}
                   externalOpenGroupMode={pendingGroupOpenMode}
                   onClearExternalOpenGroupId={handleClearExternalOpenGroupId}
@@ -579,30 +667,19 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   byokApiKey={byokGeminiKey}
                   myYear={year}
                   myGender={komaGenderSelf}
+                  myCampus={assignedCampus}
                   myShowGender={komaShowGender}
                   myShowFaculty={komaShowFaculty}
                   myShowGrade={komaShowGrade}
                   myPurposeBadge={komaPurposeBadge}
                   myPrivateCustomCards={myPrivateCustomCards}
-                  myCourseNames={Array.from(
-                    new Set((plans[activePlan] ?? []).map((c) => c.name).filter(Boolean))
-                  )}
-                  myCourses={plans[activePlan] ?? []}
+                  myCourseNames={myCourseNames}
+                  myCourses={activePlanCourses}
                   blockedUserIds={blockedAuthors}
                   onBlockProfile={handleBlockKomaProfile}
                   onUnblockProfile={handleUnblockKomaProfile}
                   onSafetyReport={handleKomaSafetyReport}
-                  myFreeSlotLabels={(() => {
-                    const busy = new Set((plans[activePlan] ?? []).map((c) => `${c.day}-${c.period}`));
-                    const orderedDays = ['月曜', '火曜', '水曜', '木曜', '金曜'];
-                    const free: string[] = [];
-                    for (let d = 0; d < 5; d++) {
-                      for (let p = 1; p <= 5; p++) {
-                        if (!busy.has(`${d}-${p}`)) free.push(`${orderedDays[d]} ${p}限`);
-                      }
-                    }
-                    return free;
-                  })()}
+                  myFreeSlotLabels={myFreeSlotLabels}
                   dailyLikesUsed={dailyLikesUsed}
                   dailyLikeLimit={getActiveDailyFreeRequestLimit()}
                   purchasedLikes={purchasedLikes}
@@ -632,11 +709,14 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   onStartChat={handleStartKomaChat}
                   onEnsureThreadId={handleEnsureKomaThreadId}
                   onSendText={handleSendKomaText}
+                  onUnsendMessage={handleUnsendKomaMessage}
                   onSendOneTimePhoto={handleSendKomaOneTimePhoto}
                   onMarkOneTimeOpened={handleMarkKomaOneTimeOpened}
                   onMarkThreadRead={handleMarkKomaThreadRead}
+                  campusMapPins={campusData[selectedCampus]?.pins}
                   onPromoteToMap={handlePromoteKomaToMap}
                 />
+                )}
               </section>
             </div>
           </main>
@@ -691,14 +771,16 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                     active ? 'font-bold text-[var(--kn-link)]' : 'font-medium text-[var(--kn-text-muted)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
-                  <CampusIcon name={nav.icon} className="w-[22px] h-[22px]" />
+                  <span className="relative inline-flex items-center justify-center">
+                    <CampusIcon name={nav.icon} className="w-[22px] h-[22px]" />
+                    {nav.unreadCount > 0 && (
+                      <span
+                        className="absolute left-[94%] top-[6%] -translate-x-1/2 -translate-y-1/2 w-[6px] h-[6px] rounded-full bg-[#F04452] ring-[1.5px] ring-[var(--kn-surface)]"
+                        aria-label={`未読${nav.unreadCount}件`}
+                      />
+                    )}
+                  </span>
                   <span className="whitespace-nowrap">{nav.idx === 0 ? 'ホーム' : nav.label}</span>
-                  {nav.unreadCount > 0 && (
-                    <span
-                      className="absolute top-1 left-[calc(50%+7px)] w-[7px] h-[7px] rounded-full bg-[#F04452] ring-[1.5px] ring-[var(--kn-surface)]"
-                      aria-label={`未読${nav.unreadCount}件`}
-                    />
-                  )}
                 </button>
               );
             })}

@@ -1,5 +1,6 @@
 'use client';
 
+import { showAppToast } from '@/lib/appToast';
 import { useEffect, useState } from 'react';
 import { getGradeLabelsForUni } from '@/data/constants';
 import { ADMISSION_YEAR_OPTIONS, UNIVERSITIES, deriveGradeFromAdmissionYear } from '@/data/universities';
@@ -22,7 +23,6 @@ interface MyPageProfileEditFormProps {
 export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
   const [nickDraft, setNickDraft] = useState(props.nickname);
   const [nicknameSaving, setNicknameSaving] = useState(false);
-  const [nicknameSaveResult, setNicknameSaveResult] = useState('');
 
   useEffect(() => setNickDraft(props.nickname), [props.nickname]);
 
@@ -42,13 +42,12 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
         const cleanName = nickDraft.trim();
         if (!cleanName || nicknameSaving) return;
         setNicknameSaving(true);
-        setNicknameSaveResult('');
         try {
           await props.onSaveNickname(cleanName);
           setNickDraft(cleanName);
-          setNicknameSaveResult('ニックネームを保存しました');
+          showAppToast('ニックネームを保存しました');
         } catch (error) {
-          setNicknameSaveResult(error instanceof Error ? error.message : '保存できませんでした。もう一度お試しください');
+          showAppToast(error instanceof Error ? error.message : '保存できませんでした。もう一度お試しください', 'error');
         } finally {
           setNicknameSaving(false);
         }
@@ -57,14 +56,13 @@ export function MyPageProfileEditForm(props: MyPageProfileEditFormProps) {
         <div className="flex w-full min-w-0 max-w-full items-center gap-2">
           <input id="my-page-nickname" type="text" maxLength={12} autoComplete="nickname" enterKeyHint="done"
             value={nickDraft} disabled={nicknameSaving}
-            onChange={(event) => { setNickDraft(event.target.value); setNicknameSaveResult(''); }}
+            onChange={(event) => setNickDraft(event.target.value)}
             className="min-h-[44px] flex-1 w-full min-w-0 max-w-full bg-[var(--kn-surface-subtle)] border border-transparent rounded-2xl px-3.5 py-2 text-[13px] font-semibold text-[var(--kn-text-primary)] focus:outline-none focus:bg-[var(--kn-surface)] focus:border-[var(--kn-border-focus)]" />
           <button type="submit" disabled={!nickDraft.trim() || nicknameSaving} aria-busy={nicknameSaving}
             className="min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-2xl bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[12px] font-semibold shrink-0 disabled:opacity-40 smooth-tap">
             {nicknameSaving ? '保存中' : '保存'}
           </button>
         </div>
-        {nicknameSaveResult && <p role="status" className="text-[11px] text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">{nicknameSaveResult}</p>}
       </form>
 
       <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-2">

@@ -6,7 +6,6 @@ import {
   filterPoisForCategory,
   matchNearestBuildingPoi,
   parseOverpassBuildingPois,
-  // @ts-expect-error TS5097: Node's test runner needs the explicit TypeScript extension.
 } from './campusPlaceData.ts';
 export {
   CAMPUS_QUICK_CATEGORIES,
@@ -16,7 +15,6 @@ export {
   matchNearestBuildingPoi,
   normalizeGooglePoiName,
   parseOverpassBuildingPois,
-  // @ts-expect-error TS5097: Node's test runner needs the explicit TypeScript extension.
 } from './campusPlaceData.ts';
 
 export interface CampusPlaceResult {

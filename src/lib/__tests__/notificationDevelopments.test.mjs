@@ -56,9 +56,15 @@ const {
 const {
   BUS_NOTIF_ID_MIN,
   BUS_NOTIF_ID_RANGE,
+  DAILY_BUS_NOTIF_ID_MIN,
+  DAILY_BUS_NOTIF_ID_RANGE,
   computeBusDepartureNotificationId,
   computeBusDepartureTimingJst,
+  computeDailyBusFollowNotificationId,
+  computeDailyBusTriggerClock,
+  computeNextDailyTriggerMsJst,
   formatBusReminderNotificationCopy,
+  formatDailyBusFollowNotificationCopy,
 } = await import('../busDepartureReminders.ts');
 const {
   collectCuratedBusUrls,
@@ -679,6 +685,57 @@ test('7. Remote shuttle schedule overrides, monthly HTML parser, and bus departu
   const curatedUrls = collectCuratedBusUrls(repoRoot);
   assert.ok(curatedUrls.length >= 60);
   assert.equal(curatedUrls.includes('https://www.kantobus.co.jp/navi/'), false);
+
+  // 7) Daily bus time follow: isolated IDs [19_000..19_999], trigger clock, JST rollover, Japanese copy, and popup wiring
+  for (const dep of ['07:55', '08:20', '12:15', '18:30']) {
+    const dailyId = computeDailyBusFollowNotificationId('kyotosangyo_kitaoji_kita3', 'outbound', dep);
+    assert.ok(dailyId >= DAILY_BUS_NOTIF_ID_MIN && dailyId < DAILY_BUS_NOTIF_ID_MIN + DAILY_BUS_NOTIF_ID_RANGE);
+  }
+  assert.deepEqual(computeDailyBusTriggerClock('08:20', 0), { hour: 8, minute: 20, triggerTimeStr: '08:20' });
+  assert.deepEqual(computeDailyBusTriggerClock('08:00', 5), { hour: 7, minute: 55, triggerTimeStr: '07:55' });
+  assert.deepEqual(computeDailyBusTriggerClock('00:05', 10), { hour: 23, minute: 55, triggerTimeStr: '23:55' });
+  assert.deepEqual(computeDailyBusTriggerClock('25:99', 0), { error: 'invalid' });
+
+  // At 08:00 JST, 08:20 fires today; 07:55 fires tomorrow (+24h)
+  const nextFutureMs = computeNextDailyTriggerMsJst({ hour: 8, minute: 20, nowMs: wed0800JstMs });
+  assert.equal(nextFutureMs - wed0800JstMs, 20 * 60_000);
+  const nextPastMs = computeNextDailyTriggerMsJst({ hour: 7, minute: 55, nowMs: wed0800JstMs });
+  assert.equal(nextPastMs - wed0800JstMs, (23 * 60 + 55) * 60_000);
+
+  const dailyExactCopy = formatDailyBusFollowNotificationCopy({
+    routeName: '北大路BT ⇔ 京都産大前（北3号系統）',
+    origin: '北大路BT',
+    destination: '京都産大前',
+    depTimeStr: '08:02',
+    arrivalTimeStr: '08:22',
+    leadMinutes: 0,
+    scheduleAccuracy: 'official',
+  });
+  assert.equal(dailyExactCopy.title, '🚌 発車時刻です（08:02発）');
+  assert.ok(dailyExactCopy.body.includes('08:02発（08:22頃着）'));
+
+  const dailyLeadCopy = formatDailyBusFollowNotificationCopy({
+    routeName: '上野・御茶ノ水 ⇔ 東大構内（都営バス 上01・茶07）',
+    origin: '上野公園山下',
+    destination: '東大構内',
+    depTimeStr: '08:20',
+    arrivalTimeStr: '08:32',
+    leadMinutes: 5,
+    scheduleAccuracy: 'estimated',
+  });
+  assert.equal(dailyLeadCopy.title, '🚌 フォロー中のバス（5分前目安）');
+
+  const followModalSrc = fs.readFileSync(path.join(repoRoot, 'src/components/BusTimeFollowModal.tsx'), 'utf8');
+  const shuttlePanelSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ShuttleTimetablePanel.tsx'), 'utf8');
+  assert.ok(followModalSrc.includes('この便の毎日通知を設定しますか？'));
+  assert.ok(followModalSrc.includes('通知を設定'));
+  assert.ok(followModalSrc.includes('通知を解除'));
+  assert.equal(followModalSrc.includes('transition-' + 'all'), false);
+  assert.equal(followModalSrc.includes('backdrop-' + 'blur'), false);
+  assert.equal(/var\(--kn-[^)]+\)\//.test(followModalSrc), false);
+  assert.ok(shuttlePanelSrc.includes('BusTimeFollowModal'));
+  assert.ok(shuttlePanelSrc.includes('openBusTimeFollowPopup'));
+  assert.ok(shuttlePanelSrc.includes('タップで毎日通知'));
 });
 
 test('8. Repo-wide crawler failure notifier covers all workflows and dispatches Telegram / Proton Mail alerts safely', async () => {

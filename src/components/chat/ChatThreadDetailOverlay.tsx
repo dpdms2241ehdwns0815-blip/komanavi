@@ -266,7 +266,7 @@ export function ChatThreadDetailOverlay({
                           );
                           setBadgeEditing(false);
                         }}
-                        className="kn-btn-secondary kn-press min-h-[36px] px-3.5 py-2 rounded-[var(--kn-radius-sm)] text-[12px] text-[var(--kn-text-secondary)] whitespace-nowrap smooth-tap"
+                        className="kn-btn-secondary kn-press px-3 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] text-[var(--kn-text-secondary)] whitespace-nowrap smooth-tap"
                       >
                         キャンセル
                       </button>
@@ -280,7 +280,7 @@ export function ChatThreadDetailOverlay({
                           props.onUpdateCircleBadge?.(nextBadge);
                           setBadgeEditing(false);
                         }}
-                        className="kn-btn-primary kn-press min-h-[36px] px-4 py-2 rounded-[var(--kn-radius-sm)] text-[12px] whitespace-nowrap smooth-tap"
+                        className="kn-btn-primary kn-press px-3.5 py-1.5 rounded-[var(--kn-radius-sm)] text-[12px] whitespace-nowrap smooth-tap"
                       >
                         保存
                       </button>
@@ -325,7 +325,7 @@ export function ChatThreadDetailOverlay({
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('media')}
-                    className={`min-h-[36px] px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
+                    className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
                       drawerMediaTab === 'media'
                         ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                         : 'text-[var(--kn-text-muted)]'
@@ -336,7 +336,7 @@ export function ChatThreadDetailOverlay({
                   <button
                     type="button"
                     onClick={() => setDrawerMediaTab('files')}
-                    className={`min-h-[36px] px-2.5 py-1.5 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
+                    className={`px-2.5 py-1 rounded-[var(--kn-radius-xs)] text-[11px] font-bold font-num whitespace-nowrap transition kn-press ${
                       drawerMediaTab === 'files'
                         ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-xs)]'
                         : 'text-[var(--kn-text-muted)]'
@@ -604,7 +604,7 @@ export function ChatThreadDetailOverlay({
                       if (!saveChatWallpaper(userScope, props.threadId, null)) { props.onToast?.('背景を保存できませんでした'); return; }
                       setWallpaperUrl(null);
                     }}
-                    className="min-h-[36px] px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[12px] font-semibold text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap kn-press smooth-tap"
+                    className="px-2.5 py-1 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap kn-press smooth-tap"
                   >
                     戻す
                   </button>

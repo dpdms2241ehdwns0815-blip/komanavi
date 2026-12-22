@@ -2,8 +2,14 @@
 
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
-import type { BoardPostImage, PostComment, PostItem } from '@/types/komanavi';
+import type { BoardPostImage, PostComment, PostGuideCta, PostItem } from '@/types/komanavi';
 import { AppIcon } from '@/components/AppIcon';
+import { OfficialGuideRichContent } from '@/components/board/OfficialGuideRichContent';
+import {
+  getDefaultOfficialGuideCtas,
+  getOfficialPostBadgeLabel,
+  isOfficialProtectedPost,
+} from '@/lib/campusGuidePosts';
 import { BOARD_MAX_EMBED_LINKS } from '@/lib/boardMedia';
 import { BoardDetailImageGallery, BoardExternalEmbedList } from '@/components/BoardMediaComponents';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
@@ -35,6 +41,7 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
     liveNowMs,
     myCommentsOnly,
     openBoardRoom,
+    openGuideComposeBoard,
     postSheet,
     props,
     rankBadge,
@@ -110,10 +117,18 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
 
               <div ref={postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar">
                 {/* Article Section */}
-                <article className="px-5 pt-4 pb-3.5">
+                <article className={activePost.guideRich ? 'mx-auto w-full min-w-0 max-w-[47rem] px-4 pb-8 pt-5 sm:px-6' : 'px-5 pt-4 pb-3.5'}>
                   {/* Author Meta Row + Optional Flea Status Indicator */}
                   {(() => {
-                    const cleanRank = (activePost.authorRankBadge || activePost.isMine)
+                    const isOfficial = isOfficialProtectedPost(activePost);
+                    const officialBadge = getOfficialPostBadgeLabel(activePost);
+                    const officialBadgeClass =
+                      officialBadge === '学校紹介'
+                        ? 'bg-[#E8F8F0] text-[#027648]'
+                        : officialBadge === '運営お知らせ'
+                          ? 'bg-[#FFF3E8] text-[#C2410C]'
+                          : 'bg-[#E8F3FF] text-[#1D4ED8]';
+                    const cleanRank = !isOfficial && (activePost.authorRankBadge || activePost.isMine)
                       ? (activePost.isMine ? rankBadge.communityLabel : (activePost.authorRankBadge ?? ''))
                           .replace(/\s*·?\s*学内上位\s*[\d.]+%/g, '')
                           .replace(/\s*·?\s*上位\s*[\d.]+%/g, '')
@@ -137,14 +152,35 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                     return (
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
-                            <AppIcon name="user" className="w-4 h-4" />
-                          </div>
+                          {isOfficial ? (
+                            <div className="w-8 h-8 rounded-full overflow-hidden border border-[var(--kn-border-subtle)] bg-white flex items-center justify-center shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src="/assets/icons/icon-192.webp"
+                                alt="コマナビ"
+                                width={32}
+                                height={32}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] flex items-center justify-center shrink-0">
+                              <AppIcon name="user" className="w-4 h-4" />
+                            </div>
+                          )}
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                               <span className="text-[13px] font-bold text-[var(--kn-text-primary)] truncate">
                                 {activePost.anon ? '匿名' : activePost.author}
                               </span>
+                              {officialBadge && (
+                                <span
+                                  data-official-badge={officialBadge}
+                                  className={`px-1.5 py-0.5 rounded-[6px] text-[10px] font-bold leading-tight shrink-0 ${officialBadgeClass}`}
+                                >
+                                  {officialBadge}
+                                </span>
+                              )}
                               {activePost.isMine && (
                                 <span className="text-[11px] font-bold text-[#2563EB] shrink-0">主</span>
                               )}
@@ -155,7 +191,9 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                               )}
                             </div>
                             <div className="text-[11px] font-num text-[var(--kn-text-muted)] leading-tight mt-0.5">
-                              {formatNoticeRelativeDate(activePost.createdAtIso || activePost.time, { now: liveNowMs })}
+                              {activePost.isAutoGuide
+                                ? 'キャンパス公式ガイド'
+                                : formatNoticeRelativeDate(activePost.createdAtIso || activePost.time, { now: liveNowMs })}
                             </div>
                           </div>
                         </div>
@@ -183,9 +221,11 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                   })()}
 
                   {/* Post Title & Body — Uninterrupted Hierarchy */}
-                  <h2 className="mt-4 text-[19px] font-bold leading-[1.38] tracking-[-0.015em] text-[var(--kn-text-primary)] break-words">
-                    {activePost.title}
-                  </h2>
+                  {!activePost.guideRich && (
+                    <h2 className="mt-4 break-words text-[19px] font-bold leading-[1.38] tracking-[-0.015em] text-[var(--kn-text-primary)]">
+                      {activePost.title}
+                    </h2>
+                  )}
 
                   {activePost.board === 'フリマ・譲ります' && (() => {
                     const detailMeta = parseFleaSpotValue(
@@ -208,7 +248,16 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                     );
                   })()}
 
-                  {(() => {
+                  {activePost.guideRich ? (
+                    <OfficialGuideRichContent
+                      key={activePost.id}
+                      title={activePost.title}
+                      guideRich={activePost.guideRich}
+                      onOpenLightbox={(imgs, idx) =>
+                        setLightboxState({ images: imgs, index: idx })
+                      }
+                    />
+                  ) : (() => {
                     const { trailingImages } = parseInlineBodySegments(activePost.body, activePost.images);
                     return (
                       <>
@@ -253,11 +302,69 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                       </>
                     );
                   })()}
-                  <BoardExternalEmbedList
-                    embedUrl={activePost.embedUrl}
-                    body={activePost.body}
-                    maxCount={BOARD_MAX_EMBED_LINKS}
-                  />
+                  {!activePost.guideRich && (
+                    <BoardExternalEmbedList
+                      embedUrl={activePost.embedUrl}
+                      body={activePost.body}
+                      maxCount={BOARD_MAX_EMBED_LINKS}
+                    />
+                  )}
+
+                  {/* Official Guide Internal Action CTAs (Timetable Search / First Post / Board / Official Links) */}
+                  {isOfficialProtectedPost(activePost) && (() => {
+                    const ctas: PostGuideCta[] =
+                      activePost.guideCtas && activePost.guideCtas.length > 0
+                        ? activePost.guideCtas
+                        : getDefaultOfficialGuideCtas(props.uni);
+                    if (ctas.length === 0) return null;
+                    const handleGuideCtaClick = (cta: PostGuideCta) => {
+                      if (cta.kind === 'course_search') {
+                        setDetailPostId(null);
+                        props.onOpenCourseSearch?.(cta.searchQuery);
+                        return;
+                      }
+                      if (cta.kind === 'compose_board') {
+                        setDetailPostId(null);
+                        openGuideComposeBoard?.(cta.targetBoard || '新入生板');
+                        return;
+                      }
+                      if (cta.kind === 'open_board') {
+                        setDetailPostId(null);
+                        openBoardRoom(cta.targetBoard || '何でも板');
+                        return;
+                      }
+                      if (cta.kind === 'external_url' && cta.url && /^https?:\/\//i.test(cta.url)) {
+                        window.open(cta.url, '_blank', 'noopener,noreferrer');
+                      }
+                    };
+                    return (
+                      <div
+                        data-official-guide-ctas="true"
+                        className="mt-8 space-y-3 rounded-[16px] border border-[var(--kn-border-subtle)] bg-[var(--kn-surface-subtle)] p-3.5 sm:p-5"
+                      >
+                        <div className="text-[13px] font-bold text-[var(--kn-text-primary)]">
+                          関連機能
+                        </div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {ctas.map((cta) => (
+                            <button
+                              key={cta.id}
+                              type="button"
+                              onClick={() => handleGuideCtaClick(cta)}
+                              className={`kn-press flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded-[12px] px-3 py-2.5 text-left text-[13px] font-bold leading-relaxed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-brand)] ${
+                                cta.primary
+                                  ? 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
+                                  : 'bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] border border-[var(--kn-border-subtle)]'
+                              }`}
+                            >
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{cta.label}</span>
+                              <AppIcon name="chevronRight" className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Flea Meetup Location & Seller DM — Clean Interactive Row Below Content */}
                   {activePost.board === 'フリマ・譲ります' && (() => {
@@ -343,6 +450,7 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                   })()}
 
                   {/* Balanced Engagement Bar (Destructive actions live in top-right ⋮ menu) */}
+                  {!activePost.isAutoGuide && (
                   <div className="mt-5 pt-3 border-t border-[var(--kn-border-subtle)] flex items-center gap-5">
                     <button
                       type="button"
@@ -384,13 +492,14 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                       </span>
                     </button>
                   </div>
+                  )}
                 </article>
 
                 {/* Structural Section Divider */}
-                <div className="h-2 bg-[var(--kn-bg)]" />
+                {!activePost.isAutoGuide && <div className="h-2 bg-[var(--kn-bg)]" />}
 
                 {/* Comments: Upvote/Downvote, Top 4 Popular Comments Pinned, 30 Comments/Page Pagination */}
-                {(() => {
+                {activePost.isAutoGuide ? null : (() => {
                   const unblockedComments = (activePost.comments ?? []).filter((c) => {
                     if (!c.isMine && !c.anonNum && c.author && c.author !== '匿名' && blockedSet.has(c.author)) {
                       return false;
@@ -633,6 +742,7 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
               </div>
 
               {/* Clean Native Comment Composer */}
+              {!activePost.isAutoGuide && (
               <div className="border-t border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shrink-0 safe-sheet-pb">
                 {replyToLabel && (
                   <div className="px-4 pt-2 flex items-center justify-between text-[12px] text-[var(--kn-text-secondary)] font-medium">
@@ -721,6 +831,7 @@ export function BoardPostDetailOverlay({ values }: { values: BoardPostDetailOver
                   </button>
                 </div>
               </div>
+              )}
             </div>
           </div>
         </ModalPortal>
