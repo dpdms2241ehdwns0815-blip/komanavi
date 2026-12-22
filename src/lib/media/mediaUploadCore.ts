@@ -12,6 +12,7 @@ import {
 import {
   GUEST_BOARD_THUMB_CAP_BYTES,
   MEDIA_API_BASE,
+  MODERATION_UNAVAILABLE_MESSAGE_JA,
   NSFW_BLOCKED_MESSAGE_JA,
   R2_CHAT_KEY_PREFIX,
   R2_PUBLIC_MEDIA_BASE,
@@ -27,7 +28,48 @@ let workerAuthRejectedUntil = 0;
 const MEDIA_UPLOAD_TIMEOUT_MS = 12_000;
 const MEDIA_PRESIGN_TIMEOUT_MS = 6_000;
 const MEDIA_CONFIRM_TIMEOUT_MS = 8_000;
-const MODERATION_TIMEOUT_MS = 8_000;
+const MODERATION_TIMEOUT_MS = 14_000;
+const MODERATION_RETRY_DELAY_MS = 450;
+const BLOCKED_HASH_TTL_MS = 30 * 60_000;
+const MAX_BLOCKED_HASH_ENTRIES = 200;
+
+const blockedImageHashCache = new Map<string, { message: string; expiresAt: number }>();
+
+async function computeBlobSha256Hex(blob: Blob): Promise<string | null> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle?.digest) return null;
+    const buf = await blob.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return null;
+  }
+}
+
+function getCachedBlockedImageMessage(sha256: string | null): string | null {
+  if (!sha256) return null;
+  const hit = blockedImageHashCache.get(sha256);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    blockedImageHashCache.delete(sha256);
+    return null;
+  }
+  return hit.message;
+}
+
+function rememberBlockedImageHash(sha256: string | null, message: string): void {
+  if (!sha256) return;
+  if (blockedImageHashCache.size >= MAX_BLOCKED_HASH_ENTRIES) {
+    const oldestKey = blockedImageHashCache.keys().next().value;
+    if (oldestKey) blockedImageHashCache.delete(oldestKey);
+  }
+  blockedImageHashCache.set(sha256, {
+    message,
+    expiresAt: Date.now() + BLOCKED_HASH_TTL_MS,
+  });
+}
 
 function fetchWithTimeout(
   input: string,
@@ -88,60 +130,98 @@ export async function moderatePublicImageUpload(params: {
     return { ok: true, isNsfw: false, skipped: 'private_dm' };
   }
   if (!isSupabaseConfigured || !supabase || typeof supabase.functions?.invoke !== 'function') {
-    return { ok: true, isNsfw: false, skipped: 'supabase_unconfigured' };
+    setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+    return { ok: false, isNsfw: false, skipped: 'supabase_unconfigured', error: MODERATION_UNAVAILABLE_MESSAGE_JA };
   }
+  const sha256 = await computeBlobSha256Hex(params.blob);
+  const cachedBlockMsg = getCachedBlockedImageMessage(sha256);
+  if (cachedBlockMsg) {
+    setLastMediaBlockMessage(cachedBlockMsg);
+    return { ok: false, isNsfw: true, error: cachedBlockMsg };
+  }
+
   let imageBase64 = '';
   try {
     const dataUrl = await blobToDataUrl(params.blob);
     imageBase64 = dataUrl.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
   } catch {
-    return { ok: true, isNsfw: false, skipped: 'encode_failed' };
+    setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+    return { ok: false, isNsfw: false, skipped: 'encode_failed', error: MODERATION_UNAVAILABLE_MESSAGE_JA };
   }
   if (!imageBase64) {
-    return { ok: true, isNsfw: false, skipped: 'empty' };
+    setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+    return { ok: false, isNsfw: false, skipped: 'empty', error: MODERATION_UNAVAILABLE_MESSAGE_JA };
   }
 
-  try {
-    const invokePromise = supabase.functions.invoke('moderate-image', {
-      body: {
-        purpose: params.purpose,
-        threadId: params.threadId,
-        assetId: params.assetId,
-        bucketKind: params.bucketKind,
-        objectKey: params.objectKey,
-        thumbKey: params.thumbKey,
-        storageBucket: params.storageBucket,
-        storagePath: params.storagePath,
-        mimeType: params.contentType || params.blob.type || 'image/webp',
-        imageBase64,
-      },
-    });
-    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<null>((resolve) => {
-      timeoutHandle = setTimeout(() => resolve(null), MODERATION_TIMEOUT_MS);
-    });
-    const settled = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
-      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-    });
-    if (!settled) {
-      return { ok: true, isNsfw: false, skipped: 'moderation_timeout' };
+  const maxAttempts = 2;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, MODERATION_RETRY_DELAY_MS));
     }
-    const { data, error } = settled;
-    const rec = (data ?? {}) as { is_nsfw?: boolean; code?: string; error?: string };
-    const errCtx = error as { context?: { status?: number }; message?: string } | null;
-    const isNsfw =
-      rec.is_nsfw === true ||
-      rec.code === 'NSFW_IMAGE_BLOCKED' ||
-      errCtx?.context?.status === 422;
-    if (isNsfw) {
-      const msg = rec.error || NSFW_BLOCKED_MESSAGE_JA;
+    try {
+      const invokePromise = supabase.functions.invoke('moderate-image', {
+        body: {
+          purpose: params.purpose,
+          threadId: params.threadId,
+          assetId: params.assetId,
+          bucketKind: params.bucketKind,
+          objectKey: params.objectKey,
+          thumbKey: params.thumbKey,
+          storageBucket: params.storageBucket,
+          storagePath: params.storagePath,
+          mimeType: params.contentType || params.blob.type || 'image/webp',
+          imageBase64,
+        },
+      });
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+      const timeoutPromise = new Promise<null>((resolve) => {
+        timeoutHandle = setTimeout(() => resolve(null), MODERATION_TIMEOUT_MS);
+      });
+      const settled = await Promise.race([invokePromise, timeoutPromise]).finally(() => {
+        if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      });
+      if (!settled) {
+        if (attempt + 1 < maxAttempts) continue;
+        setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+        return {
+          ok: false,
+          isNsfw: false,
+          skipped: 'moderation_timeout',
+          error: MODERATION_UNAVAILABLE_MESSAGE_JA,
+        };
+      }
+      const { data, error } = settled;
+      const rec = (data ?? {}) as { ok?: boolean; is_nsfw?: boolean; code?: string; error?: string };
+      const errCtx = error as { context?: { status?: number }; message?: string } | null;
+      const status = errCtx?.context?.status;
+      const isNsfw =
+        rec.is_nsfw === true ||
+        rec.code === 'NSFW_IMAGE_BLOCKED' ||
+        status === 422;
+      if (isNsfw) {
+        const msg = rec.error || NSFW_BLOCKED_MESSAGE_JA;
+        rememberBlockedImageHash(sha256, msg);
+        setLastMediaBlockMessage(msg);
+        return { ok: false, isNsfw: true, error: msg };
+      }
+      if (!error && rec.ok !== false) {
+        return { ok: true, isNsfw: false };
+      }
+      const isTransient = !status || status >= 500 || status === 429;
+      if (isTransient && attempt + 1 < maxAttempts) {
+        continue;
+      }
+      const msg = rec.error || MODERATION_UNAVAILABLE_MESSAGE_JA;
       setLastMediaBlockMessage(msg);
-      return { ok: false, isNsfw: true, error: msg };
+      return { ok: false, isNsfw: false, error: msg };
+    } catch {
+      if (attempt + 1 < maxAttempts) continue;
+      setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+      return { ok: false, isNsfw: false, error: MODERATION_UNAVAILABLE_MESSAGE_JA };
     }
-    return { ok: true, isNsfw: false };
-  } catch {
-    return { ok: true, isNsfw: false };
   }
+  setLastMediaBlockMessage(MODERATION_UNAVAILABLE_MESSAGE_JA);
+  return { ok: false, isNsfw: false, error: MODERATION_UNAVAILABLE_MESSAGE_JA };
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
@@ -549,14 +629,14 @@ export async function uploadImageHybrid(params: {
           objectKey: json.objectKey,
           thumbKey: json.thumbKey,
         });
-        if (mod.isNsfw) {
+        if (!mod.ok) {
           void markUploadedMediaAssetDeleted(json.assetId);
-          const err = new Error(mod.error || NSFW_BLOCKED_MESSAGE_JA) as Error & {
+          const err = new Error(mod.error || (mod.isNsfw ? NSFW_BLOCKED_MESSAGE_JA : MODERATION_UNAVAILABLE_MESSAGE_JA)) as Error & {
             nonRetryable?: boolean;
             nsfwBlocked?: boolean;
           };
           err.nonRetryable = true;
-          err.nsfwBlocked = true;
+          err.nsfwBlocked = mod.isNsfw;
           throw err;
         }
       }
@@ -724,13 +804,13 @@ export async function uploadImageHybrid(params: {
         objectKey: presign.objectKey,
         thumbKey: presign.thumbKey,
       });
-      if (mod.isNsfw) {
+      if (!mod.ok) {
         void markUploadedMediaAssetDeleted(presign.assetId);
         return {
           ok: false,
           via: 'fallback-needed',
-          nsfwBlocked: true,
-          error: mod.error || NSFW_BLOCKED_MESSAGE_JA,
+          nsfwBlocked: mod.isNsfw,
+          error: mod.error || (mod.isNsfw ? NSFW_BLOCKED_MESSAGE_JA : MODERATION_UNAVAILABLE_MESSAGE_JA),
         };
       }
     }

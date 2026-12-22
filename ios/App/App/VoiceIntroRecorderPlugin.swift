@@ -2,7 +2,7 @@ import AVFoundation
 import Capacitor
 
 @objc(VoiceIntroRecorderPlugin)
-public final class VoiceIntroRecorderPlugin: CAPPlugin, CAPBridgedPlugin {
+public final class VoiceIntroRecorderPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     public let identifier = "VoiceIntroRecorderPlugin"
     public let jsName = "VoiceIntroRecorder"
     public let pluginMethods: [CAPPluginMethod] = [

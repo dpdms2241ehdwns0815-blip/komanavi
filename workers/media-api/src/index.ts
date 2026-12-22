@@ -102,7 +102,7 @@ async function runEdgeNsfwImageCheck(params: {
   ownerId?: string | null;
   imageBytes: Uint8Array;
   contentType: string;
-}): Promise<{ checked: boolean; isNsfw: boolean; misconfigured?: boolean; error?: string }> {
+}): Promise<{ checked: boolean; isNsfw: boolean; misconfigured?: boolean; unavailable?: boolean; error?: string }> {
   if (!shouldModerationScanPurpose(params.purpose, params.threadId)) {
     return { checked: false, isNsfw: false };
   }
@@ -127,40 +127,62 @@ async function runEdgeNsfwImageCheck(params: {
     };
   }
 
-  try {
-    const resp = await params.fetcher(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(secret ? { 'X-Internal-Secret': secret } : {}),
-        ...(params.env.SUPABASE_SERVICE_ROLE_KEY
-          ? { Authorization: `Bearer ${params.env.SUPABASE_SERVICE_ROLE_KEY}` }
-          : {}),
-      },
-      body: JSON.stringify({
-        purpose: params.purpose,
-        threadId: params.threadId,
-        assetId: params.assetId,
-        bucketKind: params.bucketKind,
-        objectKey: params.objectKey,
-        thumbKey: params.thumbKey ?? undefined,
-        ownerId: params.ownerId ?? undefined,
-        mimeType: params.contentType,
-        imageBase64: encodeBytesToBase64(params.imageBytes),
-      }),
-    });
-    const json = (await resp.json().catch(() => ({}))) as { is_nsfw?: boolean; error?: string };
-    if (resp.status === 422 || json.is_nsfw === true) {
+  const bodyPayload = JSON.stringify({
+    purpose: params.purpose,
+    threadId: params.threadId,
+    assetId: params.assetId,
+    bucketKind: params.bucketKind,
+    objectKey: params.objectKey,
+    thumbKey: params.thumbKey ?? undefined,
+    ownerId: params.ownerId ?? undefined,
+    mimeType: params.contentType,
+    imageBase64: encodeBytesToBase64(params.imageBytes),
+  });
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const resp = await params.fetcher(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(secret ? { 'X-Internal-Secret': secret } : {}),
+          ...(params.env.SUPABASE_SERVICE_ROLE_KEY
+            ? { Authorization: `Bearer ${params.env.SUPABASE_SERVICE_ROLE_KEY}` }
+            : {}),
+        },
+        body: bodyPayload,
+      });
+      const json = (await resp.json().catch(() => ({}))) as { is_nsfw?: boolean; ok?: boolean; error?: string };
+      if (resp.status === 422 || json.is_nsfw === true) {
+        return {
+          checked: true,
+          isNsfw: true,
+          error: json.error || '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+        };
+      }
+      if (resp.ok && json.ok !== false) {
+        return { checked: true, isNsfw: false };
+      }
+      if (attempt === 0 && (resp.status >= 500 || resp.status === 429)) {
+        continue;
+      }
       return {
-        checked: true,
-        isNsfw: true,
-        error: json.error || '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+        checked: false,
+        isNsfw: false,
+        unavailable: true,
+        error: json.error || 'MODERATION_UNAVAILABLE',
+      };
+    } catch {
+      if (attempt === 0) continue;
+      return {
+        checked: false,
+        isNsfw: false,
+        unavailable: true,
+        error: 'MODERATION_UNAVAILABLE',
       };
     }
-    return { checked: resp.ok, isNsfw: false };
-  } catch {
-    return { checked: false, isNsfw: false };
   }
+  return { checked: false, isNsfw: false, unavailable: true, error: 'MODERATION_UNAVAILABLE' };
 }
 
 const VALID_PURPOSES = new Set<MediaPurpose>(['avatar', 'board', 'chat', 'course_note']);
@@ -1000,6 +1022,15 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           cors
         );
       }
+      if (nsfwCheck.unavailable) {
+        await bucket.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
+        await store.markAssetDeleted(inserted.id, auth.userId);
+        return jsonResponse(
+          { ok: false, code: 'MODERATION_UNAVAILABLE', error: '画像の安全性チェックに失敗しました。通信環境を確認して再試行してください。' },
+          503,
+          cors
+        );
+      }
       if (nsfwCheck.isNsfw) {
         await bucket.delete([objectKey, ...(thumbBytesArr ? [thumbKey] : [])]);
         await store.markAssetDeleted(inserted.id, auth.userId);
@@ -1220,6 +1251,15 @@ export function createMediaApiHandler(deps: MediaApiHandlerDeps = {}) {
           return jsonResponse(
             { ok: false, error: nsfwCheck.error ?? 'INTERNAL_CRON_SECRET_MISSING' },
             500,
+            cors
+          );
+        }
+        if (nsfwCheck.unavailable) {
+          await bucket.delete([asset.object_key, ...(asset.thumb_key ? [asset.thumb_key] : [])]);
+          await store.markAssetDeleted(asset.id, auth.userId);
+          return jsonResponse(
+            { ok: false, code: 'MODERATION_UNAVAILABLE', error: '画像の安全性チェックに失敗しました。通信環境を確認して再試行してください。' },
+            503,
             cors
           );
         }

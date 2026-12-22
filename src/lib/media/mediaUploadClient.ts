@@ -33,6 +33,7 @@ import {
   type HybridUploadOutcome,
 } from '@/lib/media/mediaUploadTypes';
 import { createChatThumbBlob } from '@/lib/media/mediaProcessing';
+import { resolveUploadTaskLabel, startUploadTask } from '@/lib/uploadProgress';
 export { NSFW_BLOCKED_MESSAGE_JA, R2_CHAT_KEY_PREFIX, SUPABASE_CHAT_KEY_PREFIX } from '@/lib/media/mediaUploadTypes';
 export type { HybridUploadOutcome } from '@/lib/media/mediaUploadTypes';
 export {
@@ -51,7 +52,22 @@ export async function uploadGuestBoardImage(params: {
   file: Blob;
   onProgress?: (pct: number) => void;
 }): Promise<HybridUploadOutcome> {
-  return uploadGuestBoardImageCore(params);
+  const task = startUploadTask('画像をアップロード中...', 10);
+  try {
+    const res = await uploadGuestBoardImageCore({
+      ...params,
+      onProgress: (pct) => {
+        task.update(pct);
+        params.onProgress?.(pct);
+      },
+    });
+    if (res.ok) task.done('アップロードしました');
+    else task.fail();
+    return res;
+  } catch (err) {
+    task.fail();
+    throw err;
+  }
 }
 
 export async function uploadImageHybrid(params: {
@@ -66,7 +82,26 @@ export async function uploadImageHybrid(params: {
   /** Optional progress callback reporting integer percentage `0..100`. */
   onProgress?: (pct: number) => void;
 }): Promise<HybridUploadOutcome> {
-  return uploadImageHybridCore(params);
+  const task = startUploadTask(
+    resolveUploadTaskLabel(params.purpose),
+    10,
+    params.purpose === 'avatar' ? { dedupeKey: 'profile-upload' } : undefined
+  );
+  try {
+    const res = await uploadImageHybridCore({
+      ...params,
+      onProgress: (pct) => {
+        task.update(pct);
+        params.onProgress?.(pct);
+      },
+    });
+    if (res.ok) task.done(params.purpose === 'chat' ? '送信しました' : 'アップロードしました');
+    else task.fail();
+    return res;
+  } catch (err) {
+    task.fail();
+    throw err;
+  }
 }
 
 // Bounded LRU Blob URL cache + in-flight request deduplication for private chat media proxy fetches

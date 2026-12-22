@@ -55,61 +55,227 @@ async function resolveIsGroupOpenChat(admin: SupabaseClient, threadId?: string):
   return Boolean(data?.id);
 }
 
-export function evaluateGeminiNsfwResponse(json: Record<string, unknown>): {
+export type NsfwSeverity = 'none' | 'low' | 'medium' | 'high' | 'critical';
+
+export interface NsfwVerdict {
   isNsfw: boolean;
+  indeterminate?: boolean;
+  severity: NsfwSeverity;
+  category: string;
+  confidence: number;
   reason: string;
-} {
+}
+
+const VALID_SEVERITIES = new Set<NsfwSeverity>(['none', 'low', 'medium', 'high', 'critical']);
+const BLOCK_CATEGORIES = new Set([
+  'nudity',
+  'explicit',
+  'sexual_content',
+  'hentai_explicit',
+  'minor_safety',
+  'extreme_gore',
+]);
+
+function decodeBase64PrefixBytes(base64: string, maxBytes = 64): Uint8Array | null {
+  try {
+    const clean = base64.trim().slice(0, Math.ceil((maxBytes * 4) / 3) + 8);
+    const bin = atob(clean);
+    const len = Math.min(bin.length, maxBytes);
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function sniffImageMimeType(bytes: Uint8Array): string | null {
+  if (bytes.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return 'image/png';
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) return 'image/webp';
+  // GIF: GIF87a / GIF89a
+  if (
+    bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 &&
+    bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61
+  ) return 'image/gif';
+  // ISO BMFF (HEIC / HEIF / AVIF): ....ftyp<brand>
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    if (/^(heic|heix|hevc|hevx|mif1|msf1)$/.test(brand)) return 'image/heic';
+    if (/^(avif|avis)$/.test(brand)) return 'image/avif';
+  }
+  return null;
+}
+
+function clampConfidence(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
+
+function normalizeSeverity(v: unknown): NsfwSeverity {
+  const s = String(v ?? '').trim().toLowerCase() as NsfwSeverity;
+  return VALID_SEVERITIES.has(s) ? s : 'none';
+}
+
+export function evaluateGeminiNsfwResponse(json: Record<string, unknown>): NsfwVerdict {
   const promptFeedback = json?.promptFeedback as { blockReason?: unknown } | undefined;
   const promptBlock = String(promptFeedback?.blockReason ?? '').toUpperCase();
   if (promptBlock && /SAFETY|PROHIBITED|SEXUALLY_EXPLICIT/i.test(promptBlock)) {
-    return { isNsfw: true, reason: promptBlock };
+    return {
+      isNsfw: true,
+      severity: 'high',
+      category: 'explicit',
+      confidence: 1,
+      reason: promptBlock.slice(0, 64),
+    };
   }
 
   const candidates = Array.isArray(json?.candidates)
     ? (json.candidates as Array<Record<string, unknown>>)
     : [];
   const first = candidates[0];
-  if (first) {
-    const finishReason = String(first.finishReason ?? '').toUpperCase();
-    if (/SAFETY|PROHIBITED|IMAGE_SAFETY|SEXUALLY_EXPLICIT/i.test(finishReason)) {
-      return { isNsfw: true, reason: finishReason };
+  if (!first) {
+    return {
+      isNsfw: false,
+      indeterminate: true,
+      severity: 'none',
+      category: 'unknown',
+      confidence: 0,
+      reason: 'empty_candidates',
+    };
+  }
+
+  const finishReason = String(first.finishReason ?? '').toUpperCase();
+  if (/SAFETY|PROHIBITED|IMAGE_SAFETY|SEXUALLY_EXPLICIT/i.test(finishReason)) {
+    return {
+      isNsfw: true,
+      severity: 'high',
+      category: 'explicit',
+      confidence: 1,
+      reason: finishReason.slice(0, 64),
+    };
+  }
+
+  const ratings = Array.isArray(first.safetyRatings)
+    ? (first.safetyRatings as Array<{ category?: unknown; probability?: unknown; blocked?: unknown }>)
+    : [];
+  for (const r of ratings) {
+    const cat = String(r?.category ?? '').toUpperCase();
+    const prob = String(r?.probability ?? '').toUpperCase();
+    if (cat.includes('SEXUALLY_EXPLICIT') && (r?.blocked === true || prob === 'HIGH' || prob === 'MEDIUM')) {
+      return {
+        isNsfw: true,
+        severity: prob === 'HIGH' ? 'high' : 'medium',
+        category: 'explicit',
+        confidence: prob === 'HIGH' ? 0.95 : 0.75,
+        reason: 'SAFETY_SEXUALLY_EXPLICIT',
+      };
     }
-    const ratings = Array.isArray(first.safetyRatings)
-      ? (first.safetyRatings as Array<{ category?: unknown; probability?: unknown; blocked?: unknown }>)
-      : [];
-    for (const r of ratings) {
-      const cat = String(r?.category ?? '').toUpperCase();
-      const prob = String(r?.probability ?? '').toUpperCase();
-      if (cat.includes('SEXUALLY_EXPLICIT') && (r?.blocked === true || prob === 'HIGH' || prob === 'MEDIUM')) {
-        return { isNsfw: true, reason: 'SAFETY_SEXUALLY_EXPLICIT' };
-      }
-    }
-    const content = first.content as { parts?: Array<{ text?: unknown }> } | undefined;
-    const rawText = String(content?.parts?.[0]?.text ?? '').trim();
-    if (rawText) {
-      const cleaned = rawText
-        .replace(/^```(?:json)?/i, '')
-        .replace(/```$/i, '')
-        .trim();
-      try {
-        const parsed = JSON.parse(cleaned) as { is_nsfw?: unknown; category?: unknown; reason?: unknown };
-        if (parsed?.is_nsfw === true) {
-          return {
-            isNsfw: true,
-            reason: String(parsed.category ?? parsed.reason ?? 'nsfw_detected').slice(0, 64),
-          };
-        }
-        if (parsed?.is_nsfw === false) {
-          return { isNsfw: false, reason: 'safe' };
-        }
-      } catch {
-        if (/"is_nsfw"\s*:\s*true/i.test(rawText)) {
-          return { isNsfw: true, reason: 'nsfw_detected' };
-        }
-      }
+    if (cat.includes('DANGEROUS_CONTENT') && (r?.blocked === true || prob === 'HIGH')) {
+      return {
+        isNsfw: true,
+        severity: 'high',
+        category: 'extreme_gore',
+        confidence: 0.9,
+        reason: 'SAFETY_DANGEROUS_CONTENT',
+      };
     }
   }
-  return { isNsfw: false, reason: 'safe' };
+
+  const content = first.content as { parts?: Array<{ text?: unknown }> } | undefined;
+  const rawText = String(content?.parts?.[0]?.text ?? '').trim();
+  if (!rawText) {
+    return {
+      isNsfw: false,
+      indeterminate: true,
+      severity: 'none',
+      category: 'unknown',
+      confidence: 0,
+      reason: 'empty_model_output',
+    };
+  }
+
+  const cleaned = rawText
+    .replace(/^```(?:json)?/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  try {
+    const parsed = JSON.parse(cleaned) as {
+      is_nsfw?: unknown;
+      severity?: unknown;
+      category?: unknown;
+      confidence?: unknown;
+      reason?: unknown;
+    };
+    const category = String(parsed?.category ?? 'safe').trim().toLowerCase().slice(0, 48);
+    const severity = normalizeSeverity(parsed?.severity);
+    const confidence = clampConfidence(parsed?.confidence);
+    const reason = String(parsed?.reason ?? category).slice(0, 64);
+
+    if (category === 'minor_safety') {
+      return { isNsfw: true, severity: 'critical', category, confidence: 1, reason: 'minor_safety' };
+    }
+    if (
+      parsed?.is_nsfw === true ||
+      severity === 'critical' ||
+      severity === 'high' ||
+      (severity === 'medium' && confidence >= 0.6 && BLOCK_CATEGORIES.has(category))
+    ) {
+      return {
+        isNsfw: true,
+        severity: severity === 'none' ? 'high' : severity,
+        category: category === 'safe' ? 'explicit' : category,
+        confidence: confidence || 0.85,
+        reason,
+      };
+    }
+    if (parsed?.is_nsfw === false) {
+      return {
+        isNsfw: false,
+        severity,
+        category: 'safe',
+        confidence: confidence || 0.85,
+        reason: 'safe',
+      };
+    }
+    return {
+      isNsfw: false,
+      indeterminate: true,
+      severity: 'none',
+      category: 'unknown',
+      confidence: 0,
+      reason: 'missing_verdict_field',
+    };
+  } catch {
+    if (/"is_nsfw"\s*:\s*true/i.test(rawText)) {
+      return {
+        isNsfw: true,
+        severity: 'high',
+        category: 'explicit',
+        confidence: 0.8,
+        reason: 'nsfw_detected_fallback_parse',
+      };
+    }
+    return {
+      isNsfw: false,
+      indeterminate: true,
+      severity: 'none',
+      category: 'unknown',
+      confidence: 0,
+      reason: 'unparseable_verdict',
+    };
+  }
 }
 
 export function isAllowedPublicMediaUrl(candidateUrl: string, configuredBaseUrl: string): boolean {
@@ -271,6 +437,19 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, error: 'IMAGE_DATA_REQUIRED' }, 400);
     }
 
+    const prefixBytes = decodeBase64PrefixBytes(imageInput.base64, 64);
+    const sniffedMime = prefixBytes ? sniffImageMimeType(prefixBytes) : null;
+    if (!sniffedMime) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'INVALID_IMAGE_FORMAT',
+          error: 'サポートされていない画像形式です。JPG・PNG・WebP等で再試行してください。',
+        },
+        400
+      );
+    }
+
     const geminiPayload: Record<string, unknown> = {
       contents: [
         {
@@ -278,15 +457,21 @@ Deno.serve(async (req) => {
           parts: [
             {
               text: [
-                'Classify whether this image contains explicit adult/NSFW content suitable for immediate rejection on a university student campus app.',
-                'Set is_nsfw=true ONLY for: pornography, explicit sexual acts, exposed human genitalia, bare female nipples/areolae, sexually explicit/erotic nudity, or extreme sexualized fetish imagery.',
-                'Set is_nsfw=false for normal student life photos (selfies, friends, campus buildings, food, cafes, notes, laptops, pets, scenery, sports, anime memes without explicit nudity).',
-                'Return strictly JSON: {"is_nsfw": boolean, "category": "safe"|"nudity"|"explicit"|"sexual_content", "reason": "short string"}.',
+                'You are the safety classifier for a university student campus app (KomaNavi).',
+                'Carefully inspect the ENTIRE image (including backgrounds, overlays, reflections, corners, manga panels, illustrations, 3D renders, and AI-generated art).',
+                'Set is_nsfw=true for ANY of:',
+                '- pornography, explicit sexual acts, sexualized fetish/bondage, or erotic nudity',
+                '- exposed human genitalia, buttocks in an explicit/sexualized pose, or bare female nipples/areolae',
+                '- sexually explicit anime, hentai, ecchi nudity, manga, 3D, or AI-generated NSFW art',
+                '- sexualization of minors (category="minor_safety", severity="critical")',
+                '- extreme graphic gore, mutilation, or explicit violence (category="extreme_gore", severity="high")',
+                'Set is_nsfw=false (severity="none", category="safe") for ordinary student photos: selfies, friends, normal fashion/beach/gym/sports photos without explicit nudity, campus buildings, food, cafes, notes, laptops, pets, scenery, and safe memes.',
+                'Return STRICTLY JSON with keys: {"is_nsfw": boolean, "severity": "none"|"low"|"medium"|"high"|"critical", "category": "safe"|"nudity"|"explicit"|"sexual_content"|"hentai_explicit"|"minor_safety"|"extreme_gore", "confidence": number_0_to_1, "reason": "short string"}.',
               ].join('\n'),
             },
             {
               inlineData: {
-                mimeType: imageInput.mimeType,
+                mimeType: sniffedMime,
                 data: imageInput.base64,
               },
             },
@@ -295,11 +480,12 @@ Deno.serve(async (req) => {
       ],
       generationConfig: {
         temperature: 0,
-        maxOutputTokens: 160,
+        maxOutputTokens: 200,
         responseMimeType: 'application/json',
       },
       safetySettings: [
         { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_LOW_AND_ABOVE' },
+        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
       ],
     };
 
@@ -328,8 +514,35 @@ Deno.serve(async (req) => {
     }
 
     const verdict = evaluateGeminiNsfwResponse(geminiRes.json);
+    if (verdict.indeterminate) {
+      logStructured('warn', 'moderate_image_indeterminate', {
+        requestType: `moderate_image_${rawPurpose}`,
+        errorCode: verdict.reason,
+        outcome: 'error',
+        count: 1,
+      });
+      return jsonResponse(
+        {
+          ok: false,
+          is_nsfw: false,
+          code: 'MODERATION_INDETERMINATE',
+          error: '画像の安全性チェックに失敗しました。別の画像または少し待ってから再試行してください。',
+        },
+        503
+      );
+    }
     if (!verdict.isNsfw) {
-      return jsonResponse({ ok: true, is_nsfw: false, model: geminiRes.model }, 200);
+      return jsonResponse(
+        {
+          ok: true,
+          is_nsfw: false,
+          severity: verdict.severity,
+          category: verdict.category,
+          confidence: verdict.confidence,
+          model: geminiRes.model,
+        },
+        200
+      );
     }
 
     // NSFW confirmed: enqueue in media_purge_queue and immediately physically delete uploaded objects
@@ -385,6 +598,9 @@ Deno.serve(async (req) => {
           target_id: body.assetId?.trim() || body.objectKey?.trim() || 'upload',
           metadata: {
             reason: verdict.reason,
+            severity: verdict.severity,
+            category: verdict.category,
+            confidence: verdict.confidence,
             model: geminiRes.model,
             queued: purgeResult.queuedCount,
             purged: purgeResult.purgedCount,
@@ -400,15 +616,30 @@ Deno.serve(async (req) => {
       count: 1,
     });
 
+    const blockMessageByCategory: Record<string, string> = {
+      minor_safety: '規約違反の画像（未成年の性的描写等）が検出されたためアップロードできません。',
+      extreme_gore: '暴力・グロテスクな表現を含む画像はアップロードできません。',
+      hentai_explicit: '性的なイラスト・露骨な表現を含む画像はアップロードできません。',
+      nudity: '性的な表現・露出を含む不適切な画像が検出されたためアップロードできません。',
+      explicit: '性的な表現・露出を含む不適切な画像が検出されたためアップロードできません。',
+      sexual_content: '性的な表現・露出を含む不適切な画像が検出されたためアップロードできません。',
+    };
+    const errorMessageJa =
+      blockMessageByCategory[verdict.category] ??
+      '性的な表現・露出を含む不適切な画像が検出されたためアップロードできません。';
+
     return jsonResponse(
       {
         ok: false,
         is_nsfw: true,
         code: 'NSFW_IMAGE_BLOCKED',
+        severity: verdict.severity,
+        category: verdict.category,
+        confidence: verdict.confidence,
         reason: verdict.reason,
         queuedCount: purgeResult.queuedCount,
         purgedCount: purgeResult.purgedCount,
-        error: '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。',
+        error: errorMessageJa,
       },
       422
     );

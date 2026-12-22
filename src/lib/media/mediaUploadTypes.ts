@@ -23,7 +23,10 @@ export interface HybridUploadOutcome {
 }
 
 export const NSFW_BLOCKED_MESSAGE_JA =
-  '不適切な画像（性的・露骨な表現）が検出されたためアップロードできません。';
+  '性的な表現・露出を含む不適切な画像が検出されたためアップロードできません。';
+
+export const MODERATION_UNAVAILABLE_MESSAGE_JA =
+  '画像の安全性チェックに失敗しました。通信環境を確認して再試行してください。';
 
 export interface PresignResponse {
   ok: boolean;

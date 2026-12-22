@@ -184,23 +184,27 @@ export function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-export function isCropModified(crop: NormalizedCropRect): boolean {
+export function isCropModified(
+  crop: NormalizedCropRect,
+  baseline: NormalizedCropRect = FULL_CROP_RECT
+): boolean {
   return (
-    Math.abs(crop.x) > 0.004 ||
-    Math.abs(crop.y) > 0.004 ||
-    Math.abs(crop.w - 1) > 0.004 ||
-    Math.abs(crop.h - 1) > 0.004
+    Math.abs(crop.x - baseline.x) > 0.004 ||
+    Math.abs(crop.y - baseline.y) > 0.004 ||
+    Math.abs(crop.w - baseline.w) > 0.004 ||
+    Math.abs(crop.h - baseline.h) > 0.004
   );
 }
 
 export function hasEditorChanges(
   state: ImageEditorState,
-  initialAspect: ImageAspectPreset = 'original'
+  initialAspect: ImageAspectPreset = 'original',
+  initialCrop: NormalizedCropRect = FULL_CROP_RECT
 ): boolean {
   return (
     state.rotationDeg !== 0 ||
     state.aspect !== initialAspect ||
-    isCropModified(state.crop) ||
+    isCropModified(state.crop, initialCrop) ||
     state.strokes.length > 0 ||
     state.mosaics.length > 0 ||
     state.texts.length > 0 ||
