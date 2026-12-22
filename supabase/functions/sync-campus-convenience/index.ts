@@ -1752,9 +1752,26 @@ async function crawlCafeteriaNotice(
         }
       }
 
-      if (halls.length > 0) {
-        await enrichMenuItemsWithDetail(halls, parseWest2DetailHtml, 18);
-        const primary = halls.find((h) => h.items.length > 0) ?? halls[0];
+      const effectiveHalls: CafeteriaHallSnapshot[] =
+        halls.length > 0
+          ? halls
+          : prioritized.map((entry) => {
+              const campus = resolveHallCampusLabel(target.universityId, entry.shortName);
+              return {
+                hallId: entry.hallId,
+                name: entry.shortName,
+                ...(campus ? { campus } : {}),
+                ...(entry.fallbackHours ? { hours: entry.fallbackHours } : {}),
+                sourceUrl: entry.url,
+                items: [],
+              };
+            });
+
+      if (effectiveHalls.length > 0) {
+        if (halls.length > 0) {
+          await enrichMenuItemsWithDetail(effectiveHalls, parseWest2DetailHtml, 18);
+        }
+        const primary = effectiveHalls.find((h) => h.items.length > 0) ?? effectiveHalls[0];
         const lines: string[] = [];
         if (primary.hours) lines.push(`営業時間（${primary.name}）: ${primary.hours}`);
         if (primary.items.length > 0) {
@@ -1768,12 +1785,12 @@ async function crawlCafeteriaNotice(
               .join('\n')}`
           );
         }
-        if (halls.length > 1) {
-          lines.push(`対応食堂 (${halls.length}店舗): ${halls.map((h) => h.name).join(' / ')}`);
+        if (effectiveHalls.length > 1) {
+          lines.push(`対応食堂 (${effectiveHalls.length}店舗): ${effectiveHalls.map((h) => h.name).join(' / ')}`);
         }
         return {
           prefixKey: '【学食】',
-          title: halls.length > 1 ? `【学食】${caf.label}（${halls.length}店舗）` : `【学食】${primary.name}`,
+          title: effectiveHalls.length > 1 ? `【学食】${caf.label}（${effectiveHalls.length}店舗）` : `【学食】${primary.name}`,
           body: lines.join('\n\n') || `${caf.label}の営業時間・メニューを確認できます。`,
           sourceUrl: caf.url,
           isImportant: false,
@@ -1782,7 +1799,7 @@ async function crawlCafeteriaNotice(
           metadata: {
             version: 2,
             engine: 'west2',
-            halls,
+            halls: effectiveHalls,
             syncedAtIso: new Date().toISOString(),
           },
         };
@@ -1852,25 +1869,44 @@ async function crawlCafeteriaNotice(
         });
       }
 
-      if (halls.length > 0) {
-        await enrichMenuItemsWithDetail(halls, parseCoMenuDetailHtml, 18);
-        const primary = halls.find((h) => h.items.length > 0) ?? halls[0];
-        const lines: string[] = [
-          `本日の提供メニュー（${primary.name}）:\n${primary.items
-            .slice(0, 6)
-            .map((it) => {
-              const kcalPart = typeof it.kcal === 'number' ? `・${it.kcal}kcal` : '';
-              return `・${it.name}${it.price ? `（${it.price}${kcalPart}）` : kcalPart ? `（${kcalPart.slice(1)}）` : ''}`;
-            })
-            .join('\n')}`,
-        ];
-        if (halls.length > 1) {
-          lines.push(`対象食堂 (${halls.length}店舗): ${halls.map((h) => h.name).join(' / ')}`);
+      const effectiveHalls: CafeteriaHallSnapshot[] =
+        halls.length > 0
+          ? halls
+          : prioritized.map((entry) => {
+              const campus = resolveHallCampusLabel(target.universityId, entry.shortName);
+              return {
+                hallId: entry.hallId,
+                name: entry.shortName,
+                ...(campus ? { campus } : {}),
+                sourceUrl: `https://comenu.jp/${caf.comenuSlug}/${entry.hallId}/menu`,
+                items: [],
+              };
+            });
+
+      if (effectiveHalls.length > 0) {
+        if (halls.length > 0) {
+          await enrichMenuItemsWithDetail(effectiveHalls, parseCoMenuDetailHtml, 18);
+        }
+        const primary = effectiveHalls.find((h) => h.items.length > 0) ?? effectiveHalls[0];
+        const lines: string[] = [];
+        if (primary.items.length > 0) {
+          lines.push(
+            `本日の提供メニュー（${primary.name}）:\n${primary.items
+              .slice(0, 6)
+              .map((it) => {
+                const kcalPart = typeof it.kcal === 'number' ? `・${it.kcal}kcal` : '';
+                return `・${it.name}${it.price ? `（${it.price}${kcalPart}）` : kcalPart ? `（${kcalPart.slice(1)}）` : ''}`;
+              })
+              .join('\n')}`
+          );
+        }
+        if (effectiveHalls.length > 1) {
+          lines.push(`対象食堂 (${effectiveHalls.length}店舗): ${effectiveHalls.map((h) => h.name).join(' / ')}`);
         }
         return {
           prefixKey: '【学食】',
-          title: halls.length > 1 ? `【学食】${caf.label}（${halls.length}店舗）` : `【学食】${primary.name}`,
-          body: lines.join('\n\n'),
+          title: effectiveHalls.length > 1 ? `【学食】${caf.label}（${effectiveHalls.length}店舗）` : `【学食】${primary.name}`,
+          body: lines.join('\n\n') || `${caf.label}の営業時間・メニューは公式案内ページで確認できます。`,
           sourceUrl: caf.url,
           isImportant: false,
           expiresAtIso: getJstEndOfDayIso(3),
@@ -1878,7 +1914,7 @@ async function crawlCafeteriaNotice(
           metadata: {
             version: 2,
             engine: 'comenu',
-            halls,
+            halls: effectiveHalls,
             syncedAtIso: new Date().toISOString(),
           },
         };
@@ -2188,7 +2224,8 @@ async function crawlCafeteriaNotice(
     } else if (halls.length > 1) {
       bodyParts.push(`対象食堂 (${halls.length}店舗): ${halls.map((h) => h.name).join(' / ')}`);
     } else {
-      bodyParts.push(`${target.shortName}大学の食堂営業時間・メニューは公式案内ページで確認できます。`);
+      const uniDisplay = target.shortName.endsWith('大') ? target.shortName : `${target.shortName}大学`;
+      bodyParts.push(`${uniDisplay}の食堂営業時間・メニューは公式案内ページで確認できます。`);
     }
     return {
       prefixKey: '【学食】',

@@ -37,7 +37,6 @@ interface MapChapterViewProps extends React.ComponentProps<typeof MapCanvas> {
   isMarqueeActive: boolean;
   renderStationLineCopy: (ariaHidden?: boolean) => React.ReactNode;
   yahooAreaCode: number;
-  delayFeedback: string | null;
   delaySummaries: Record<string, TransitLineDelaySummary>;
   delaySummaryStatus: TransitDelaySummaryStatus;
   refreshDelaySummaries: () => void;
@@ -130,7 +129,6 @@ export function MapChapterView({
   openGoogleMapsDirections,
   setMapEngine,
   yahooAreaCode,
-  delayFeedback,
   reportingLineKey,
   handleReportLineStatus,
   customLineInput,
@@ -349,7 +347,6 @@ export function MapChapterView({
         setExternalTravelMode={setExternalTravelMode}
         openGoogleMapsDirections={openGoogleMapsDirections}
         yahooAreaCode={yahooAreaCode}
-        delayFeedback={delayFeedback}
         delaySummaries={delaySummaries}
         delaySummaryStatus={delaySummaryStatus}
         refreshDelaySummaries={refreshDelaySummaries}

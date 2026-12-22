@@ -49,6 +49,7 @@ const { resolveHomeNoticeDeepLinkForPush } = await import('../pushNavigation.ts'
 const {
   applyRemoteShuttleOverrides,
   clearRemoteShuttleOverrides,
+  formatShuttleCountdown,
   getNextShuttleDeparturesForUniversity,
   getShuttleRoutesForUniversity,
   getShuttleScheduleRevision,
@@ -579,6 +580,33 @@ test('6. All 55 supported universities have real campus shuttle/bus routes and H
   // Tailwind CSS safety check on modified ShuttleTimetablePanel.tsx
   const shuttlePanelSrc = fs.readFileSync(path.join(repoRoot, 'src/components/ShuttleTimetablePanel.tsx'), 'utf8');
   assert.equal(/var\(--kn-[^)]+\)\//.test(shuttlePanelSrc), false);
+  assert.ok(shuttlePanelSrc.includes('useChatClockTick(1_000)'), 'ShuttleTimetablePanel must tick every 1s for live countdown');
+
+  // Real-time second-precision countdown formatting & exact-second departure rollover
+  assert.equal(formatShuttleCountdown(15, { showSeconds: true }), 'まもなく');
+  assert.equal(formatShuttleCountdown(45, { showSeconds: true }), 'あと45秒');
+  assert.equal(formatShuttleCountdown(754, { showSeconds: true }), 'あと12分34秒');
+  assert.equal(formatShuttleCountdown(3660, { showSeconds: true }), 'あと1時間1分');
+  assert.equal(formatShuttleCountdown(45, { showSeconds: false }), 'まもなく');
+  assert.equal(formatShuttleCountdown(61, { showSeconds: false }), 'あと2分');
+
+  const ksuAt080200 = getNextShuttleDeparturesForUniversity({
+    uniOrId: '京都産業大学',
+    campusName: '神山',
+    direction: 'outbound',
+    nowMs: Date.UTC(2026, 11, 16, -1, 2, 0), // 08:02:00 JST
+  });
+  assert.equal(ksuAt080200[0].nextDepartures[0].timeStr, '08:02');
+  assert.equal(ksuAt080200[0].nextDepartures[0].waitSeconds, 0);
+
+  const ksuAt080201 = getNextShuttleDeparturesForUniversity({
+    uniOrId: '京都産業大学',
+    campusName: '神山',
+    direction: 'outbound',
+    nowMs: Date.UTC(2026, 11, 16, -1, 2, 1), // 08:02:01 JST (1s past 08:02)
+  });
+  assert.notEqual(ksuAt080201[0].nextDepartures[0].timeStr, '08:02');
+  assert.ok(ksuAt080201[0].nextDepartures[0].waitSeconds > 0);
 });
 
 test('7. Remote shuttle schedule overrides, monthly HTML parser, and bus departure reminders behave accurately', () => {

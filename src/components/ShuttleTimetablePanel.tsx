@@ -6,6 +6,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { BusTimeFollowModal, type BusTimeFollowDraft } from '@/components/BusTimeFollowModal';
 import {
   formatArrivalClock,
+  formatShuttleCountdown,
   getJstShuttleDayContext,
   getNextShuttleDeparturesForUniversity,
   getShuttleScheduleRevision,
@@ -30,12 +31,8 @@ interface ShuttleTimetablePanelProps {
   campusName?: string;
 }
 
-function formatShuttleWait(waitMinutes: number): string {
-  if (waitMinutes <= 1) return 'まもなく';
-  if (waitMinutes < 60) return `あと${waitMinutes}分`;
-  const hours = Math.floor(waitMinutes / 60);
-  const mins = waitMinutes % 60;
-  return mins === 0 ? `${hours}時間後` : `${hours}時間${mins}分`;
+function formatShuttleWait(waitSeconds: number, showSeconds = false): string {
+  return formatShuttleCountdown(waitSeconds, { showSeconds });
 }
 
 function buildCompactRouteTabLabel(routeName: string): string {
@@ -61,7 +58,8 @@ function parseHhmmToMinutes(timeStr: string): number {
 }
 
 export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanelProps) {
-  const nowMs = useChatClockTick(30_000);
+  // 1-second live tick (auto-pauses when hidden) so departure countdown ticks smoothly in real time
+  const nowMs = useChatClockTick(1_000);
   const [selectedRouteId, setSelectedRouteId] = useState<string>('');
   const [direction, setDirection] = useState<ShuttleDirection>('outbound');
   const [expandedAllHours, setExpandedAllHours] = useState(false);
@@ -163,7 +161,9 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
 
   const firstDep = nextDepartures[0] ?? null;
   const followDeps = nextDepartures.slice(1, 4);
-  const jstNowMinutes = getJstShuttleDayContext(nowMs).minutesNow;
+  const jstCtx = getJstShuttleDayContext(nowMs);
+  const jstNowMinutes = jstCtx.minutesNow;
+  const jstNowSeconds = jstCtx.secondsNow;
   const currentHour = Math.floor(jstNowMinutes / 60);
 
   const routeDailyFollows = dailyFollows
@@ -300,8 +300,8 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                   }}
                   className={`shrink-0 h-9 px-3.5 rounded-full text-[13px] tracking-[-0.015em] whitespace-nowrap inline-flex items-center gap-1.5 transition-colors kn-press ${
                     active
-                      ? 'bg-[#191F28] text-white font-bold shadow-[0_2px_8px_rgba(25,31,40,0.16)]'
-                      : 'bg-[#F2F4F6] text-[#4E5968] font-semibold hover:bg-[#E7EBEF] hover:text-[#191F28]'
+                      ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-bold shadow-[var(--kn-shadow-xs)]'
+                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] font-semibold hover:bg-[var(--kn-surface-hover)] hover:text-[var(--kn-text-primary)]'
                   }`}
                 >
                   {stops ? (
@@ -309,7 +309,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                       <span>{stops.from}</span>
                       <span
                         aria-hidden="true"
-                        className={`text-[11px] font-normal ${active ? 'opacity-55' : 'text-[#9CA5B0]'}`}
+                        className={`text-[11px] font-normal ${active ? 'opacity-60' : 'text-[var(--kn-text-muted)]'}`}
                       >
                         ⇔
                       </span>
@@ -322,7 +322,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                     <span
                       aria-label="毎日通知設定中"
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        active ? 'bg-[#60A5FA]' : 'bg-[#3182F6]'
+                        active ? 'bg-[var(--kn-brand-ink)]' : 'bg-[var(--kn-brand)]'
                       }`}
                     />
                   )}
@@ -343,20 +343,31 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
         <div className="min-w-0">
           <h3 className="text-[16px] font-extrabold text-[var(--kn-text-primary)] leading-snug tracking-[-0.02em]">
             <span>{effectiveOrigin}</span>
-            <span aria-hidden="true" className="mx-1.5 text-[#8B95A1] font-semibold">
+            <span aria-hidden="true" className="mx-1.5 text-[var(--kn-text-muted)] font-semibold">
               →
             </span>
             <span>{effectiveDestination}</span>
           </h3>
-          <p className="font-num tabular-nums text-[12px] text-[var(--kn-text-muted)] mt-1 truncate">
-            {dayLabel}{isEstimatedSchedule ? '目安' : ''} · 約{route.rideMinutes}分 · {compactFare}
-          </p>
+          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
+                isEstimatedSchedule
+                  ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]'
+                  : 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
+              }`}
+            >
+              {isEstimatedSchedule ? '目安ダイヤ' : '公式時刻表'}
+            </span>
+            <span className="font-num tabular-nums text-[12px] text-[var(--kn-text-muted)] truncate">
+              {dayLabel} · 約{route.rideMinutes}分 · {compactFare}
+            </span>
+          </div>
         </div>
         {!isStationWalk && (
           <div
             role="group"
             aria-label="運行方向"
-            className="shrink-0 p-0.5 rounded-full bg-[#F2F4F6] inline-flex items-center"
+            className="shrink-0 p-0.5 rounded-full bg-[var(--kn-surface-subtle)] inline-flex items-center"
           >
             <button
               type="button"
@@ -368,8 +379,8 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               }}
               className={`h-7 px-2.5 rounded-full text-[12px] whitespace-nowrap transition-colors kn-press ${
                 direction === 'outbound'
-                  ? 'bg-white text-[#191F28] font-bold shadow-[0_1px_3px_rgba(25,31,40,0.1)]'
-                  : 'text-[#8B95A1] font-semibold hover:text-[#4E5968]'
+                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[var(--kn-shadow-xs)]'
+                  : 'text-[var(--kn-text-muted)] font-semibold hover:text-[var(--kn-text-secondary)]'
               }`}
             >
               往路
@@ -384,8 +395,8 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               }}
               className={`h-7 px-2.5 rounded-full text-[12px] whitespace-nowrap transition-colors kn-press ${
                 direction === 'inbound'
-                  ? 'bg-white text-[#191F28] font-bold shadow-[0_1px_3px_rgba(25,31,40,0.1)]'
-                  : 'text-[#8B95A1] font-semibold hover:text-[#4E5968]'
+                  ? 'bg-[var(--kn-surface)] text-[var(--kn-text-primary)] font-bold shadow-[var(--kn-shadow-xs)]'
+                  : 'text-[var(--kn-text-muted)] font-semibold hover:text-[var(--kn-text-secondary)]'
               }`}
             >
               復路
@@ -420,14 +431,31 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
       ) : (
         (() => {
           const firstFollowed = routeDailyFollowMap.get(firstDep.timeStr) ?? null;
+          const approachWindowSec = 1800;
+          const showApproachBar = firstDep.waitSeconds <= approachWindowSec;
+          const approachPct = showApproachBar
+            ? Math.min(100, Math.max(4, Math.round(((approachWindowSec - firstDep.waitSeconds) / approachWindowSec) * 100)))
+            : 0;
+          const isImminent = firstDep.waitSeconds <= 180;
           return (
             <div className="kn-transit-blue-card rounded-[20px] px-5 py-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[var(--kn-text-secondary)]">
-                  次の発車
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--kn-text-secondary)]">
+                  <span
+                    aria-hidden="true"
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse ${
+                      isImminent ? 'bg-[var(--kn-status-danger)]' : 'bg-[var(--kn-brand)]'
+                    }`}
+                  />
+                  <span>次の発車</span>
                 </span>
-                <span className="font-num tabular-nums text-[14px] font-extrabold text-[var(--kn-brand)] whitespace-nowrap">
-                  {formatShuttleWait(firstDep.waitMinutes)}
+                <span
+                  aria-live="off"
+                  className={`font-num tabular-nums text-[15px] font-extrabold whitespace-nowrap ${
+                    isImminent ? 'text-[var(--kn-status-danger)]' : 'text-[var(--kn-brand)]'
+                  }`}
+                >
+                  {formatShuttleWait(firstDep.waitSeconds, true)}
                 </span>
               </div>
 
@@ -455,6 +483,20 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                 </button>
               </div>
 
+              {showApproachBar && (
+                <div
+                  aria-hidden="true"
+                  className="mt-3 h-1 w-full rounded-full bg-[var(--kn-border-subtle)] overflow-hidden"
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-700 ease-out ${
+                      isImminent ? 'bg-[var(--kn-status-danger)]' : 'bg-[var(--kn-brand)]'
+                    }`}
+                    style={{ width: `${approachPct}%` }}
+                  />
+                </div>
+              )}
+
               {followDeps.length > 0 && (
                 <div className="grid grid-cols-3 divide-x divide-[var(--kn-border-subtle)] border-t border-[var(--kn-border-subtle)] mt-3.5 pt-3 -mx-1">
                   {followDeps.map((dep) => {
@@ -477,7 +519,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                           )}
                         </div>
                         <div className="font-num tabular-nums text-[11px] font-medium text-[var(--kn-text-muted)] mt-0.5 whitespace-nowrap">
-                          {formatShuttleWait(dep.waitMinutes)}
+                          {formatShuttleWait(dep.waitSeconds, false)}
                         </div>
                       </button>
                     );
@@ -501,7 +543,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
               key={f.id}
               type="button"
               onClick={() => openBusTimeFollowPopup(f.depTimeStr, f.arrivalTimeStr)}
-              className="font-num tabular-nums inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E8F3FF] text-[12px] font-bold text-[#1B64DA] whitespace-nowrap kn-press"
+              className="font-num tabular-nums inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--kn-badge-blue-bg)] text-[12px] font-bold text-[var(--kn-badge-blue-ink)] whitespace-nowrap kn-press"
             >
               <span>{f.depTimeStr}</span>
               <span className="text-[11px] font-medium opacity-75">
@@ -554,7 +596,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                       const isPast =
                         !timetableMeta.usingWeekdayFallback &&
                         depMins >= 0 &&
-                        depMins < jstNowMinutes;
+                        depMins * 60 < jstNowSeconds;
                       const isNext = firstDep?.timeStr === t;
                       const isFollowed = routeDailyFollowMap.has(t);
                       return (
@@ -567,7 +609,7 @@ export function ShuttleTimetablePanel({ uni, campusName }: ShuttleTimetablePanel
                             isFollowed
                               ? 'bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] font-bold'
                               : isNext
-                                ? 'bg-[#E8F3FF] text-[var(--kn-brand)] font-extrabold'
+                                ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-brand)] font-extrabold'
                                 : isPast
                                   ? 'text-[var(--kn-text-muted)] opacity-50 font-medium hover:bg-[var(--kn-surface-subtle)]'
                                   : 'text-[var(--kn-text-primary)] font-semibold hover:bg-[var(--kn-surface-subtle)]'

@@ -3,7 +3,10 @@
 import React from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { getCampusConvenienceSource } from '@/data/campusConvenienceSources';
-import { getNextShuttleDeparturesForUniversity } from '@/lib/campusShuttleTimetable';
+import {
+  formatShuttleCountdown,
+  getNextShuttleDeparturesForUniversity,
+} from '@/lib/campusShuttleTimetable';
 import { formatNoticeRelativeDate } from '@/lib/noticeDate';
 import { formatHomeNoticeSummaryCard, resolveNoticeCardLineBudget } from '@/lib/noticeEngine';
 import type { NoticeItem, UniversityName } from '@/types/komanavi';
@@ -212,9 +215,9 @@ export function HomeNoticeStrip({
       : undefined;
     const liveShuttleSub =
       nextShuttleDep && !nextShuttleDep.isServiceEnded && nextShuttleDep.nextDepartures[0]
-        ? `次の発車目安 ${nextShuttleDep.nextDepartures[0].timeStr}（あと${nextShuttleDep.nextDepartures[0].waitMinutes}分）`
+        ? `${nextShuttleDep.route.scheduleAccuracy === 'official' ? '次の発車' : '次の発車目安'} ${nextShuttleDep.nextDepartures[0].timeStr}（${formatShuttleCountdown(nextShuttleDep.nextDepartures[0].waitSeconds, { showSeconds: false })}）`
         : nextShuttleDep?.isServiceEnded
-          ? '本日の運行目安は終了'
+          ? '本日の運行は終了'
           : null;
     const cardSubtitleLines = liveShuttleSub ? [liveShuttleSub] : card.subtitleLines;
     const lineBudget = resolveNoticeCardLineBudget(card, 'strip');

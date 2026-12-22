@@ -254,12 +254,18 @@ function TimetableChapterInner(props: TimetableChapterProps) {
   }, [props.plans.C, props.activePlan]);
   const [detailCourseId, setDetailCourseId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<CourseDetailTab>('manage');
+  const [detailTabAnimClass, setDetailTabAnimClass] = useState('');
   const pendingTutorialTabRef = useRef<CourseDetailTab | null>(null);
   const detailScrollBodyRef = useRef<HTMLDivElement | null>(null);
   const selectDetailTab = useCallback((nextTab: CourseDetailTab) => {
+    const prevIdx = COURSE_DETAIL_TABS.indexOf(detailTab);
+    const nextIdx = COURSE_DETAIL_TABS.indexOf(nextTab);
+    setDetailTabAnimClass(
+      nextIdx === prevIdx ? '' : nextIdx > prevIdx ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left'
+    );
     setDetailTab(nextTab);
     detailScrollBodyRef.current?.scrollTo({ top: 0 });
-  }, []);
+  }, [detailTab]);
   const detailTabSwipe = useCategorySwipe(
     COURSE_DETAIL_TABS,
     detailTab,
@@ -570,7 +576,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
     setCapOverflowPopupOpen(true);
   }, [capOverflowCredits, courses.length, props.activePlan, props.tutorialActive, totalCredits, effectiveCapLimit]);
   const activeCourse = detailCourseId ? courses.find((c) => c.id === detailCourseId) ?? null : null;
-  const liveNowMs = useChatClockTick(15_000, props.isActive !== false);
+  const liveNowMs = useChatClockTick(5_000, props.isActive !== false);
   const liveNowDate = useMemo(() => new Date(liveNowMs), [liveNowMs]);
 
   // Compute genuine real-time JST status ("授業中" / "次の授業") for HUD, grid highlights, and widgets
@@ -967,6 +973,7 @@ function TimetableChapterInner(props: TimetableChapterProps) {
         deleteTask,
         detailScrollBodyRef,
         detailTab,
+        detailTabAnimClass,
         detailTabSwipe,
         effectiveCapLimit,
         examTipsError,

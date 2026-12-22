@@ -199,11 +199,10 @@ export interface HomeBoardChapterProps {
   resetSignal?: number;
 }
 
-const HOT_PAGE_SIZE = 4;
 const COMMENTS_PER_PAGE = 30;
 
 function HomeBoardChapterInner(props: HomeBoardChapterProps) {
-  const liveNowMs = useChatClockTick(30_000, props.isActive !== false);
+  const liveNowMs = useChatClockTick(5_000, props.isActive !== false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const searchCloseCooldownUntilRef = useRef(0);
@@ -331,6 +330,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
     effectiveMaxBoardImages,
     runSingleBoardImageUpload,
     handleSelectComposeImages,
+    handleSelectComposeImageFiles,
+    handleToggleComposeImageQuality,
+    handleRetryAllFailedImages,
     handleRemoveComposeImage, handleReeditComposeImage,
     savedDrafts, activeDraftId, handleSaveNamedDraft, handleLoadNamedDraft, handleDeleteNamedDraft,
     closeComposeWithCleanup,
@@ -501,7 +503,7 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
   };
 
   const blockedSet = useMemo(
-    () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '?욕릫')),
+    () => new Set((props.blockedAuthors ?? []).filter((b) => b && b !== '匿名')),
     [props.blockedAuthors]
   );
   const blockedPostIdSet = useMemo(
@@ -950,6 +952,9 @@ function HomeBoardChapterInner(props: HomeBoardChapterProps) {
         handleRemoveComposeImage, handleReeditComposeImage,
         savedDrafts, activeDraftId, handleSaveNamedDraft, handleLoadNamedDraft, handleDeleteNamedDraft,
         handleSelectComposeImages,
+        handleSelectComposeImageFiles,
+        handleToggleComposeImageQuality,
+        handleRetryAllFailedImages,
         handleTogglePinRecentBoard,
         hasMoreRoomPosts,
         imagePreviewTask,

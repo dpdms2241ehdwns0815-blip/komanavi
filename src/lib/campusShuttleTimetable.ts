@@ -12,6 +12,38 @@ export interface ShuttleDepartureItem {
   timeStr: string;
   arrivalTimeStr: string;
   waitMinutes: number;
+  waitSeconds: number;
+}
+
+/**
+ * Formats remaining wait seconds until departure for real-time countdown displays.
+ * - `showSeconds: true` (hero card): ticks down every second (`あと12分34秒` -> `あと45秒` -> `まもなく`).
+ * - `showSeconds: false` (compact cards): smooth minute-precision (`あと12分` -> `まもなく`).
+ */
+export function formatShuttleCountdown(
+  waitSeconds: number,
+  options?: { showSeconds?: boolean }
+): string {
+  const safeSec = Math.max(0, Math.floor(waitSeconds));
+  const showSeconds = options?.showSeconds ?? false;
+  if (showSeconds) {
+    if (safeSec <= 15) return 'まもなく';
+    if (safeSec < 60) return `あと${safeSec}秒`;
+    if (safeSec < 3600) {
+      const mins = Math.floor(safeSec / 60);
+      const secs = safeSec % 60;
+      return `あと${mins}分${String(secs).padStart(2, '0')}秒`;
+    }
+    const hours = Math.floor(safeSec / 3600);
+    const mins = Math.floor((safeSec % 3600) / 60);
+    return mins === 0 ? `あと${hours}時間` : `あと${hours}時間${mins}分`;
+  }
+  if (safeSec <= 59) return 'まもなく';
+  const waitMins = Math.ceil(safeSec / 60);
+  if (waitMins < 60) return `あと${waitMins}分`;
+  const hours = Math.floor(waitMins / 60);
+  const mins = waitMins % 60;
+  return mins === 0 ? `${hours}時間後` : `${hours}時間${mins}分`;
 }
 
 export interface ShuttleRouteLiveState {
@@ -81,18 +113,20 @@ export function resolveRouteViewForDirection(
 export function getJstShuttleDayContext(nowMs: number = Date.now()): {
   dayType: ShuttleDayType;
   minutesNow: number;
+  secondsNow: number;
   scheduleLabel: string;
 } {
   const jst = new Date(nowMs + 9 * 3600_000);
   const dow = jst.getUTCDay();
   const minutesNow = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  const secondsNow = minutesNow * 60 + jst.getUTCSeconds();
   if (dow === 0) {
-    return { dayType: 'holiday', minutesNow, scheduleLabel: '日曜・祝日ダイヤ目安' };
+    return { dayType: 'holiday', minutesNow, secondsNow, scheduleLabel: '日曜・祝日ダイヤ目安' };
   }
   if (dow === 6) {
-    return { dayType: 'saturday', minutesNow, scheduleLabel: '土曜ダイヤ目安' };
+    return { dayType: 'saturday', minutesNow, secondsNow, scheduleLabel: '土曜ダイヤ目安' };
   }
-  return { dayType: 'weekday', minutesNow, scheduleLabel: '平日ダイヤ目安' };
+  return { dayType: 'weekday', minutesNow, secondsNow, scheduleLabel: '平日ダイヤ目安' };
 }
 
 export interface ShuttleRemoteCatalogRoutePatch {
@@ -277,7 +311,7 @@ export function getNextShuttleDeparturesForUniversity(params: {
           : view.holidayTimes;
     const upcoming = pool
       .map((timeStr) => ({ timeStr, mins: parseMinutes(timeStr) }))
-      .filter((item) => item.mins >= ctx.minutesNow)
+      .filter((item) => item.mins >= 0 && item.mins * 60 >= ctx.secondsNow)
       .sort((a, b) => a.mins - b.mins);
 
     return {
@@ -293,11 +327,15 @@ export function getNextShuttleDeparturesForUniversity(params: {
       effectiveHolidayTimes: view.holidayTimes,
       dayType: ctx.dayType,
       scheduleLabel: ctx.scheduleLabel,
-      nextDepartures: upcoming.slice(0, limit).map((u) => ({
-        timeStr: u.timeStr,
-        arrivalTimeStr: formatArrivalClock(u.timeStr, route.rideMinutes),
-        waitMinutes: Math.max(0, u.mins - ctx.minutesNow),
-      })),
+      nextDepartures: upcoming.slice(0, limit).map((u) => {
+        const waitSeconds = Math.max(0, u.mins * 60 - ctx.secondsNow);
+        return {
+          timeStr: u.timeStr,
+          arrivalTimeStr: formatArrivalClock(u.timeStr, route.rideMinutes),
+          waitMinutes: Math.max(0, Math.ceil(waitSeconds / 60)),
+          waitSeconds,
+        };
+      }),
       isServiceEnded: pool.length === 0 || upcoming.length === 0,
       remainingCount: upcoming.length,
     };

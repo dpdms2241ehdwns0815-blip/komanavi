@@ -100,6 +100,9 @@ test('transit follow notice is strictly ranked first and bus route selector uses
   assert.ok(shuttleSrc.includes('aria-label="路線・乗り場を選択"'));
   assert.ok(shuttleSrc.includes('role="tablist"'));
   assert.ok(shuttleSrc.includes('role="tab"'));
-  assert.ok(shuttleSrc.includes("bg-[#191F28] text-white font-bold"));
+  assert.ok(
+    shuttleSrc.includes('bg-[var(--kn-text-primary)] text-[var(--kn-surface)] font-bold') ||
+      shuttleSrc.includes('bg-[#191F28] text-white font-bold')
+  );
   assert.ok(shuttleSrc.includes('aria-label="運行方向"'));
 });
