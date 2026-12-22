@@ -52,13 +52,13 @@ def wait_for_preview_canvas_ready(page: Page, timeout_ms: int = 8000) -> None:
 
 def test_mypage_profile_photo_apply(page: Page, sample_png: Path) -> None:
     print("[1/2] Testing MyPage profile photo edit + rotate/reset + apply...")
-    home_nav = page.locator('nav button:has-text("ホーム")').first
+    home_nav = page.locator('nav button:has-text("ホーム"):visible').first
     home_nav.wait_for(state="visible", timeout=8000)
     home_nav.click()
     page.wait_for_timeout(550)
     dismiss_tutorial_if_present(page)
 
-    mypage_btn = page.locator('button[aria-label="マイページ"]').first
+    mypage_btn = page.locator('button[aria-label="マイページ"]:visible').first
     mypage_btn.wait_for(state="visible", timeout=10000)
     mypage_btn.click()
     page.wait_for_timeout(300)
@@ -125,7 +125,7 @@ def test_mypage_profile_photo_apply(page: Page, sample_png: Path) -> None:
 def test_group_cover_photo_apply(page: Page, sample_png: Path) -> None:
     print("[2/2] Testing Group representative cover image apply...")
     # Navigate to KomaTomo (bottom nav tab 4)
-    koma_tab = page.locator('nav button:has-text("コマ友"), button[aria-label*="コマ友"]').first
+    koma_tab = page.locator('nav button:has-text("コマ友"):visible, button[aria-label*="コマ友"]:visible').first
     koma_tab.wait_for(state="visible", timeout=8000)
     koma_tab.click()
     page.wait_for_timeout(500)

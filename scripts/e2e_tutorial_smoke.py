@@ -409,7 +409,7 @@ def main() -> int:
                     [jwt, uid, email],
                 )
                 m_page.reload(wait_until="domcontentloaded", timeout=45000)
-                m_page.locator('nav button:has-text("ホーム")').first.wait_for(state="visible", timeout=15000)
+                m_page.locator('nav button:has-text("ホーム"):visible').first.wait_for(state="visible", timeout=15000)
                 m_page.wait_for_timeout(1200)
 
                 dlg = m_page.locator('[aria-labelledby="initial-setup-title"]')
@@ -435,9 +435,9 @@ def main() -> int:
                     dlg.wait_for(state="hidden", timeout=8000)
                     m_page.wait_for_timeout(300)
 
-                m_page.locator('nav button:has-text("ホーム")').first.click()
+                m_page.locator('nav button:has-text("ホーム"):visible').first.click()
                 m_page.wait_for_timeout(400)
-                m_page.locator('button[aria-label="マイページ"]').first.click()
+                m_page.locator('button[aria-label="マイページ"]:visible').first.click()
                 m_page.wait_for_timeout(400)
                 guide_btn = m_page.locator('button:has-text("使い方ガイド")').first
                 guide_btn.scroll_into_view_if_needed()

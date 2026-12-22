@@ -271,7 +271,7 @@ def enter_guest_mode(page: Page) -> None:
     start_btn.click()
 
     # Wait for main bottom nav to mount
-    page.locator('nav button:has-text("コマ友")').first.wait_for(state="visible", timeout=15000)
+    page.locator('nav button:has-text("コマ友"):visible').first.wait_for(state="visible", timeout=15000)
     page.wait_for_timeout(400)
     dismiss_tutorial_if_present(page)
 
@@ -295,14 +295,14 @@ def run_smoke(base_url: str) -> None:
             dismiss_tutorial_if_present(page)
 
             # Switch to Home chapter first so MyPage header trigger & Board posts are inside the active viewport
-            home_nav = page.locator('nav button:has-text("ホーム")').first
+            home_nav = page.locator('nav button:has-text("ホーム"):visible').first
             home_nav.wait_for(state="visible", timeout=6000)
             home_nav.click()
             page.wait_for_timeout(550)
             dismiss_tutorial_if_present(page)
 
             # 1. MyPage Doodle Avatar Lightbox (PhotoLightbox via MyPageOverlay)
-            mypage_btn = page.locator('button[aria-label="マイページ"]').first
+            mypage_btn = page.locator('button[aria-label="マイページ"]:visible').first
             mypage_btn.wait_for(state="visible", timeout=8000)
             mypage_btn.click()
             avatar_trigger = page.locator('button[aria-label="プロフィール写真を大きく表示"]')
@@ -366,7 +366,7 @@ def run_smoke(base_url: str) -> None:
                 page.wait_for_timeout(250)
 
             # 2. Switch to KomaTomo tab and test KomaAvatarLightbox + Campus Feed Lightbox
-            koma_nav = page.locator('nav button:has-text("コマ友")').first
+            koma_nav = page.locator('nav button:has-text("コマ友"):visible').first
             koma_nav.click()
             page.wait_for_timeout(600)
             dismiss_tutorial_if_present(page)
