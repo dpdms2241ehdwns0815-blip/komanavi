@@ -11,6 +11,7 @@ import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { getActiveDailyFreeRequestLimit } from '@/lib/iapService';
 import { getUniversityId, saveMemberUserPrefs, updateRemoteUserSettings, type RemoteUserAppPrefs } from '@/lib/komanaviService';
 import { HomeBoardChapter } from '@/components/HomeBoardChapter';
+import { TabletNavRail } from '@/components/layout/TabletNavRail';
 import { syncCafeteriaPrefsToPushTokens } from '@/lib/liveLocationAndPush';
 import { normalizeCafeteriaUserPrefs, type CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import { saveLocalCafeteriaUserPrefs } from '@/lib/cafeteriaCrowdService';
@@ -294,7 +295,25 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
   const isKomaMounted = (mountedMask & (1 << 4)) !== 0 || activeChapter === 4;
 
   return (
-    <>
+    <div className="flex-1 min-h-0 min-w-0 w-full flex flex-row overflow-hidden">
+      <TabletNavRail
+        uni={uni}
+        activeChapter={activeChapter}
+        messageUnreadCount={unreadSummary.messageTabUnreadCount}
+        komaUnreadCount={unreadSummary.komaTabUnreadCount}
+        notificationUnreadCount={unreadSummary.unreadAppNotificationCount}
+        doodleIdx={doodleIdx}
+        customPhotoUrl={customPhotoUrl}
+        onSelectChapter={(idx) => {
+          if (idx === 2 && activeChapter === 2) {
+            setMsgToggleFilterSignal((s) => s + 1);
+          }
+          switchChapter(idx);
+        }}
+        onOpenNotifications={() => setShowNotificationInbox(true)}
+        onOpenMyPage={() => setShowMyPage(true)}
+      />
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <main
             ref={viewportRef}
             data-kn-main-viewport="true"
@@ -583,6 +602,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   onSendDm={handleSendDm}
                   onApplyCancelNoticeToTimetable={handleApplyCancelNoticeToTimetable}
                   onJumpToMap={() => switchChapter(3)}
+                  onOpenMyPage={() => setShowMyPage(true)}
                   onRefresh={handleRefreshHomeBoards}
                   onToast={showToast}
                 />
@@ -721,7 +741,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
             </div>
           </main>
 
-          {activeChapter !== 4 && !homeSearchOpen && <nav aria-label="メイン" className="glass-bar w-full max-w-full overflow-x-hidden border-t border-[var(--kn-border-subtle)] px-1 pt-1 pb-[calc(0.25rem+var(--sab))] flex items-center justify-around shrink-0 z-30">
+          {activeChapter !== 4 && !homeSearchOpen && <nav aria-label="メイン" className="glass-bar lg:hidden w-full max-w-full overflow-x-hidden border-t border-[var(--kn-border-subtle)] px-1 pt-1 pb-[calc(0.25rem+var(--sab))] flex items-center justify-around shrink-0 z-30">
             {[
               {
                 idx: 0,
@@ -785,6 +805,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
               );
             })}
           </nav>}
-    </>
+      </div>
+    </div>
   );
 }

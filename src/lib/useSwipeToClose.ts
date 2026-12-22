@@ -320,7 +320,9 @@ export function getExpandableSheetOverlayClass(
   zIndexClass = 'z-50'
 ): string {
   return `absolute inset-0 ${zIndexClass} flex flex-col items-center ${
-    isFullscreen ? 'justify-start p-0' : 'justify-end p-0'
+    isFullscreen
+      ? 'justify-start p-0'
+      : 'justify-end p-0 md:justify-center md:p-6'
   } overflow-hidden`;
 }
 
@@ -333,7 +335,7 @@ export function getExpandableSheetFrameClass(
   if (isFullscreen) {
     return `kn-expandable-sheet kn-expandable-sheet-fullscreen relative min-h-0 w-full max-w-full h-full max-h-full bg-[var(--kn-surface)] rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden${anim}`;
   }
-  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] border-0 shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden${anim}`;
+  return `kn-expandable-sheet relative min-h-0 w-full max-w-full ${defaultSizeClass} md:max-w-[540px] md:w-full md:max-h-[85dvh] md:rounded-[24px] bg-[var(--kn-surface)] rounded-t-[var(--kn-radius-sheet)] border-0 shadow-[var(--kn-shadow-sheet)] flex flex-col overflow-hidden${anim}`;
 }
 
 /**

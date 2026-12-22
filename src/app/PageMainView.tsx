@@ -13,6 +13,7 @@ import {
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useChatAndKomaActions } from '@/hooks/useChatAndKomaActions';
 import { useChapterSwipe } from '@/hooks/useChapterSwipe';
+import { useViewportMode } from '@/hooks/useViewportMode';
 import { useProfileAndMapActions } from '@/hooks/useProfileAndMapActions';
 import { useTimetableActions } from '@/hooks/useTimetableActions';
 import { parseFriendInvitePayload } from '@/lib/appUrl';
@@ -109,6 +110,7 @@ function usePageViewBindings() {
       migrationConflict
   );
 
+  const { isTabletLandscape } = useViewportMode();
   const {
     viewportRef,
     trackRef,
@@ -121,7 +123,7 @@ function usePageViewBindings() {
     setActiveChapter,
     tutorialLiveRef,
     reloadLocalReadPreferences,
-    overlayBlocked,
+    overlayBlocked: overlayBlocked || isTabletLandscape,
   });
 
   const qrHandledNamesRef = useRef<Set<string>>(new Set());
