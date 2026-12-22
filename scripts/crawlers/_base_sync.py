@@ -1040,6 +1040,7 @@ def run_crawler_pipeline(
                 url=str(evidence.get("url") or diag.get("final_url") or ""),
                 method=str(evidence.get("method") or "GET"),
                 http_status=diag.get("http_status"),
+                body_excerpt=str(evidence.get("body_excerpt") or diag.get("body_snippet") or ""),
                 raw_html=str(evidence.get("raw_html") or diag.get("raw_html") or ""),
                 parameters=evidence.get("parameters"),
                 failure_category=diag_cat or coverage_failure,
