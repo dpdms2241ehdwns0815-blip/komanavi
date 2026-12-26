@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import threading
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -91,20 +92,35 @@ def parse_kobe_yobi_tabs(html: str) -> List[str]:
     return tabs or ["2", "3", "4", "5", "6", "7", "9"]
 
 
+def _is_kobe_system_error(html: str) -> bool:
+    text = html or ""
+    if not text.strip():
+        return True
+    if "SYSTEM ERROR" in text or "システムエラーが発生しました" in text:
+        return True
+    return 'name="KeywordForm"' not in text and "name='KeywordForm'" not in text
+
+
 def parse_kobe_result_rows(html: str, year: str, fac_lbl: str) -> List[Dict[str, Any]]:
     soup = BeautifulSoup(html or "", "lxml")
     rows: List[Dict[str, Any]] = []
-    for tr in soup.select("table tr"):
-        a = tr.select_one('a[onclick*="refer("]')
-        if a is None:
+    seen_codes: Set[str] = set()
+    for a in soup.select('a[onclick*="refer("]'):
+        tr = a.find_parent("tr")
+        if tr is None:
             continue
         onclick = str(a.get("onclick") or "")
         m = re.search(r"refer\('([^']*)','([^']*)','([^']*)','([^']*)'\)", onclick)
         if not m:
             continue
         _, nendo, jscd, jcd = m.groups()
+        if jcd in seen_codes:
+            continue
+        seen_codes.add(jcd)
         durl = build_kobe_detail_url(nendo, jscd, jcd)
-        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
+        cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td", recursive=False)]
+        if not cells:
+            cells = [re.sub(r"\s+", " ", td.get_text(" ", strip=True)).strip() for td in tr.find_all("td")]
         title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() or jcd
         joined = " ".join(c for c in cells if c)
         day, period = base.parse_day_period(cells[6] if len(cells) > 6 else joined)
@@ -115,7 +131,7 @@ def parse_kobe_result_rows(html: str, year: str, fac_lbl: str) -> List[Dict[str,
                 "semester": base.normalize_semester(cells[2] if len(cells) > 2 else joined),
                 "course_code": jcd,
                 "title": title[:180],
-                "faculty_name": (cells[3] if len(cells) > 3 and cells[3] else fac_lbl)[:60],
+                "faculty_name": (cells[3] if len(cells) > 3 and cells[3] and not cells[3].isdigit() else fac_lbl)[:60],
                 "campus_name": "六甲台キャンパス",
                 "professor_name": (cells[5][:80] if len(cells) > 5 and cells[5] else None),
                 "day": day,
@@ -136,7 +152,7 @@ def _crawl_kobe_http(
     delay: float,
 ) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
     page_limit = resolve_page_limit(max_pages)
-    eff_delay = min(delay, 0.03)
+    eff_delay = max(min(delay, 0.08), 0.04)
     boot_engine = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
     diag: Dict[str, Any] = {
         "http_status": None,
@@ -146,7 +162,7 @@ def _crawl_kobe_http(
         "pages_crawled": 0,
     }
 
-    st0, fu0, html0, _ = boot_engine.fetch(ENTRY_URL)
+    st0, fu0, html0, _ = boot_engine.fetch(ENTRY_URL, list_total_is_global=False)
     diag["http_status"] = st0
     diag["final_url"] = fu0
     diag["body_snippet"] = base.clean_html_to_text(html0)[:500]
@@ -163,7 +179,8 @@ def _crawl_kobe_http(
     collected: Dict[str, Dict[str, Any]] = {}
     lock = threading.Lock()
     observed_list = False
-    worker_count = min(6, len(fac_targets))
+    # CampusSquare returns HTTP 200 "SYSTEM ERROR" under 6-way bursts; keep concurrency conservative.
+    worker_count = min(2, len(fac_targets))
     slices = [fac_targets[i::worker_count] for i in range(worker_count)]
 
     def _worker(slice_facs: List[Tuple[str, str]], grab_snippet: bool) -> None:
@@ -176,11 +193,12 @@ def _crawl_kobe_http(
             if len(parts) != 2:
                 continue
             nendo, shozoku = parts[0].strip(), parts[1].strip()
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
                     if attempt > 0:
+                        time.sleep(0.6 * attempt)
                         eng = SessionHttpEngine(delay_sec=eff_delay, user_agent=BROWSER_USER_AGENT)
-                    s_ent, u_ent, h_ent, _ = eng.fetch(ENTRY_URL)
+                    s_ent, u_ent, h_ent, _ = eng.fetch(ENTRY_URL, list_total_is_global=False)
                     if s_ent >= 400 or not h_ent:
                         continue
                     soup_ent = BeautifulSoup(h_ent, "lxml")
@@ -206,7 +224,9 @@ def _crawl_kobe_http(
                         headers={"Referer": u_ent},
                         list_total_is_global=False,
                     )
-                    if s_res >= 400 or not h_res:
+                    if s_res >= 400 or not h_res or _is_kobe_system_error(h_res):
+                        if attempt == 2:
+                            print(f"  [KOBE-WARN] faculty={call_arg} ({fac_lbl}) returned error page after 3 attempts", flush=True)
                         continue
                     last_html = h_res
                     last_url = u_res
@@ -240,33 +260,41 @@ def _crawl_kobe_http(
                     for tab_idx, yobi_val in enumerate(yobi_tabs, start=1):
                         if tab_idx >= page_limit:
                             break
-                        soup_cur = BeautifulSoup(curr_html, "lxml")
-                        kw_form = soup_cur.find("form", attrs={"name": "KeywordForm"}) or soup_cur.find("form")
-                        if kw_form is None:
+                        tab_ok = False
+                        for tab_try in range(2):
+                            soup_cur = BeautifulSoup(curr_html, "lxml")
+                            kw_form = soup_cur.find("form", attrs={"name": "KeywordForm"}) or soup_cur.find("form")
+                            if kw_form is None:
+                                break
+                            kw_action = urllib.parse.urljoin(curr_url, str(kw_form.get("action") or "/campussy/campussquare.do"))
+                            kw_data = _extract_form_inputs(kw_form)
+                            kw_data.update(
+                                {
+                                    "_eventId": "search",
+                                    "sortType": "1",
+                                    "sortFilter": yobi_val,
+                                }
+                            )
+                            s_tab, u_tab, h_tab, _ = eng.fetch(
+                                kw_action,
+                                method="POST",
+                                data=kw_data,
+                                headers={"Referer": curr_url},
+                                list_total_is_global=False,
+                            )
+                            if s_tab >= 400 or not h_tab or _is_kobe_system_error(h_tab):
+                                time.sleep(0.5 * (tab_try + 1))
+                                continue
+                            curr_html = h_tab
+                            curr_url = u_tab
+                            last_html = h_tab
+                            last_url = u_tab
+                            tab_ok = True
                             break
-                        kw_action = urllib.parse.urljoin(curr_url, str(kw_form.get("action") or "/campussy/campussquare.do"))
-                        kw_data = _extract_form_inputs(kw_form)
-                        kw_data.update(
-                            {
-                                "_eventId": "search",
-                                "sortType": "1",
-                                "sortFilter": yobi_val,
-                            }
-                        )
-                        s_tab, u_tab, h_tab, _ = eng.fetch(
-                            kw_action,
-                            method="POST",
-                            data=kw_data,
-                            headers={"Referer": curr_url},
-                            list_total_is_global=False,
-                        )
-                        if s_tab >= 400 or not h_tab:
-                            break
-                        curr_html = h_tab
-                        curr_url = u_tab
-                        last_html = h_tab
-                        last_url = u_tab
-                        rows_tab = parse_kobe_result_rows(h_tab, year, fac_lbl)
+                        if not tab_ok:
+                            print(f"  [KOBE-WARN] faculty={call_arg} yobi={yobi_val} failed", flush=True)
+                            continue
+                        rows_tab = parse_kobe_result_rows(curr_html, year, fac_lbl)
                         if not rows_tab:
                             continue
                         if not guard.should_continue([r["course_code"] for r in rows_tab]):
@@ -276,9 +304,9 @@ def _crawl_kobe_http(
                             for r in rows_tab:
                                 collected[r["course_code"]] = r
                     break
-                except Exception:
-                    if attempt == 1:
-                        continue
+                except Exception as exc:
+                    if attempt == 2:
+                        print(f"  [KOBE-WARN] faculty={call_arg} exception={type(exc).__name__}", flush=True)
         if grab_snippet and last_html:
             with lock:
                 diag["final_url"] = last_url
@@ -340,6 +368,8 @@ def run_self_test() -> None:
     )
     parsed = parse_kobe_result_rows(sample_rows, "2026", "文学部")
     assert len(parsed) == 1 and parsed[0]["course_code"] == "1L001" and parsed[0]["day"] == 0 and parsed[0]["period"] == 2
+    assert _is_kobe_system_error("<html><body>SYSTEM ERROR システムエラーが発生しました。</body></html>") is True
+    assert _is_kobe_system_error('<html><form name="KeywordForm"></form></html>') is False
     print(f"[SELF-TEST PASSED] {UNIV_ID} dedicated crawler verified.")
 
 

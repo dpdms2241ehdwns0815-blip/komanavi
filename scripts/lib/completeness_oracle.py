@@ -121,7 +121,7 @@ class CompletenessOracle:
         history = config.get("years", {}).get(str(year), {})
         high_water = max(existing_r2_count, int(history.get("high_water_count") or 0))
         override_min = int(config["override_min_courses"]) if config.get("override_min_courses") is not None else None
-        if site_reported_total is not None:
+        if site_reported_total is not None and site_reported_total > 0:
             minimum, source = site_reported_total * 90 // 100, "site_reported_total"
         elif high_water >= 500:
             hw_min = high_water * 85 // 100

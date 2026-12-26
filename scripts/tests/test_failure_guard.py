@@ -1182,6 +1182,21 @@ class TestFailureGuard(unittest.TestCase):
         self.assertEqual(meijo_inc.estimated_full_min, 2.2)
         self.assertEqual(meijo_inc.failure_categories, ())
 
+    def test_zero_site_reported_total_never_overrides_high_water(self):
+        oracle = CompletenessOracle({"kobe": {"years": {"2026": {"high_water_count": 13272}}}})
+        cov = oracle.evaluate(
+            "kobe", "2026", "B", discovered=4204, crawled=4204, detail_completed=4204,
+            site_reported_total=0, existing_r2_count=13272,
+        )
+        self.assertEqual(cov.threshold_source, "r2_high_water")
+        self.assertEqual(cov.min_expected_courses, 13272 * 85 // 100)
+        self.assertIn(UNDER_CRAWL_THRESHOLD, cov.failure_categories)
+        guard = FailureGuard(target_id="kobe")
+        guard.observe_list_page("<p>全0件です。</p>", "https://example.ac.jp/list", global_total=True)
+        self.assertIsNone(guard.site_reported_total)
+        guard.observe_list_page("<p>全1016件です。</p>", "https://example.ac.jp/list", global_total=True)
+        self.assertEqual(guard.site_reported_total, 1016)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

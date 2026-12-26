@@ -626,9 +626,9 @@ class FailureGuard:
                     "parameters": sanitize_list_parameters(params),
                 }
             if total is not None:
-                if global_total and self.site_reported_total is None:
+                if global_total and total > 0 and self.site_reported_total is None:
                     self.site_reported_total = total
-                elif not global_total:
+                elif not global_total and total > 0:
                     self.reported_partition_total = max(total, self.reported_partition_total or 0)
 
     def record_success(self) -> None:

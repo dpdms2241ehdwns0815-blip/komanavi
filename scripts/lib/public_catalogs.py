@@ -1027,6 +1027,9 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
     def _is_kmh_post(resp):
         return resp.request.method == "POST" and urlsplit(resp.url).path.endswith("/Kmh00601.xhtml")
 
+    def _is_kmh_search_post(resp):
+        return _is_kmh_post(resp) and "funcForm%3Asearch" in (resp.request.post_data or "")
+
     async def _open_and_search(pg, semester, weekday, cgks_val="", is_primary=False, stagger_sec: float = 0.0):
         if stagger_sec > 0:
             await asyncio.sleep(stagger_sec)
@@ -1056,12 +1059,20 @@ async def _unipa_parallel_async(school, *, year, page_limit, detail_limit, dry_r
                         cgks_val,
                     )
                 if semester is not None:
-                    await pg.locator("[id='funcForm:kaikoGakki_input']").select_option(semester, force=True)
+                    # Do NOT dispatch synthetic 'change' event on PrimeFaces kaikoGakki select:
+                    # it triggers a cascading AJAX POST + rx-token rotation that races funcForm:search.
+                    await pg.evaluate(
+                        """(val) => {
+                            const sel = document.getElementById('funcForm:kaikoGakki_input');
+                            if (sel) sel.value = val;
+                        }""",
+                        semester,
+                    )
                 if weekday is not None:
                     await pg.locator(f"[id='funcForm:yobiList:{weekday}']").evaluate(
                         "(input) => input.closest('.ui-chkbox').querySelector('.ui-chkbox-box').click()"
                     )
-                async with pg.expect_response(_is_kmh_post, timeout=45000) as submitted:
+                async with pg.expect_response(_is_kmh_search_post, timeout=45000) as submitted:
                     await pg.locator("[id='funcForm:search']").click()
                 sub_resp = await submitted.value
                 if is_primary:
@@ -1291,6 +1302,25 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
             def primeface_post(response):
                 return response.request.method == "POST" and urlsplit(response.url).path.endswith("/Kmh00601.xhtml")
 
+            def primeface_search_post(response):
+                return primeface_post(response) and "funcForm%3Asearch" in (response.request.post_data or "")
+
+            def _reset_browser_session():
+                nonlocal context, page, search_button, year_field, semester_field, links, paginator
+                try:
+                    context.close()
+                except Exception:
+                    pass
+                context = browser.new_context(locale="ja-JP", viewport={"width": 1440, "height": 1000})
+                page = context.new_page()
+                install_playwright_route_guard(page)
+                page.set_default_timeout(25000)
+                search_button = page.locator("[id='funcForm:search']")
+                year_field = page.locator("[id='funcForm:kaikoNendo_input']")
+                semester_field = page.locator("[id='funcForm:kaikoGakki_input']")
+                links = page.locator("a[id$=':jugyoKmkName']")
+                paginator = page.locator(".ui-paginator-current:visible").first
+
             def open_search():
                 for open_try in range(2):
                     response = page.goto(guest, wait_until="domcontentloaded", timeout=45000)
@@ -1320,7 +1350,7 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     return True
                 return False
 
-            def apply_search(semester, weekday, keyword=None, cgks_val=""):
+            def apply_search(semester, weekday, keyword=None, cgks_val="", jugyo_kbn=None):
                 if cgks_val:
                     page.evaluate(
                         """(val) => {
@@ -1330,14 +1360,26 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                         cgks_val,
                     )
                 if semester is not None:
-                    semester_field.select_option(semester, force=True)
+                    # Do NOT dispatch synthetic 'change' event on PrimeFaces kaikoGakki select:
+                    # it triggers a cascading AJAX POST + rx-token rotation that races funcForm:search.
+                    page.evaluate(
+                        """(val) => {
+                            const sel = document.getElementById('funcForm:kaikoGakki_input');
+                            if (sel) sel.value = val;
+                        }""",
+                        semester,
+                    )
                 if weekday is not None:
                     page.locator(f"[id='funcForm:yobiList:{weekday}']").evaluate(
                         "(input) => input.closest('.ui-chkbox').querySelector('.ui-chkbox-box').click()",
                     )
+                if jugyo_kbn is not None:
+                    page.locator(f"[id='funcForm:jugyoKbnList:{jugyo_kbn}']").evaluate(
+                        "(input) => input.closest('.ui-chkbox').querySelector('.ui-chkbox-box').click()",
+                    )
                 if keyword:
                     page.locator("[id='funcForm:jugyoKamoku']").fill(keyword)
-                with page.expect_response(primeface_post, timeout=50000) as submitted:
+                with page.expect_response(primeface_search_post, timeout=50000) as submitted:
                     search_button.click()
                 diag["http_status"] = submitted.value.status
                 if submitted.value.status >= 400:
@@ -1345,16 +1387,22 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     return False
                 try:
                     page.locator(
-                        "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible, .ui-messages-info:visible"
+                        "a[id$=':jugyoKmkName'], .ui-paginator-current:visible, .ui-messages-warn:visible, .ui-messages-error:visible, .ui-messages-info:visible, .errMessageDlgAlt2:visible"
                     ).first.wait_for(timeout=18000)
                 except BrowserTimeout:
                     diag["body_snippet"] = page.locator("body").inner_text()[-500:]
                     diag["raw_html"] = page.content()
                     return False
+                if page.locator(".errMessageDlgAlt2:visible").count() > 0:
+                    _reset_browser_session()
+                    return "comm_error"
                 if links.count() == 0:
                     msg_txt = page.evaluate(
                         "() => Array.from(document.querySelectorAll('.ui-messages, .ui-message')).map(e => (e.innerText||'').trim()).join(' ')"
                     )
+                    if "通信中にエラー" in msg_txt or "セッション" in msg_txt:
+                        _reset_browser_session()
+                        return "comm_error"
                     if any(k in msg_txt for k in ("0件", "該当", "見つかりません", "存在しません")):
                         return "empty"
                     return False
@@ -1458,9 +1506,11 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                             break
                         rem = max(1, page_limit - diag["pages_crawled"])
                         res0 = apply_search("", None, cgks_val=cgks_val)
+                        if res0 == "comm_error" and open_search():
+                            res0 = apply_search("", None, cgks_val=cgks_val)
                         if res0 == "empty":
                             continue
-                        if res0:
+                        if res0 is True:
                             read_pages("", None, rem, cgks_val=cgks_val, faculty_name=fac_label)
                         else:
                             for semester in ("01", "02"):
@@ -1468,18 +1518,39 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                                     break
                                 rem = max(1, page_limit - diag["pages_crawled"])
                                 res1 = apply_search(semester, None, cgks_val=cgks_val)
+                                if res1 == "comm_error" and open_search():
+                                    res1 = apply_search(semester, None, cgks_val=cgks_val)
                                 if res1 == "empty":
                                     continue
-                                if res1:
+                                if res1 is True:
                                     read_pages(semester, None, rem, cgks_val=cgks_val, faculty_name=fac_label)
                                 else:
                                     for weekday in range(7):
                                         if diag["pages_crawled"] >= page_limit or not open_search():
                                             break
                                         res2 = apply_search(semester, weekday, cgks_val=cgks_val)
+                                        if res2 == "comm_error" and open_search():
+                                            res2 = apply_search(semester, weekday, cgks_val=cgks_val)
                                         if res2 is True:
                                             read_pages(
                                                 semester, weekday, max(1, page_limit - diag["pages_crawled"]),
+                                                cgks_val=cgks_val, faculty_name=fac_label,
+                                            )
+                                    # Also capture non-weekday intensive/on-demand/practicum courses via jugyoKbnList
+                                    jugyo_ids = page.evaluate(
+                                        """() => Array.from(document.querySelectorAll("input[id^='funcForm:jugyoKbnList:']"))
+                                            .map(el => { const m = (el.id || '').match(/:(\\d+)$/); return m ? parseInt(m[1], 10) : null; })
+                                            .filter(v => v !== null)"""
+                                    ) or []
+                                    for jkb in jugyo_ids:
+                                        if diag["pages_crawled"] >= page_limit or not open_search():
+                                            break
+                                        res_j = apply_search(semester, None, cgks_val=cgks_val, jugyo_kbn=jkb)
+                                        if res_j == "comm_error" and open_search():
+                                            res_j = apply_search(semester, None, cgks_val=cgks_val, jugyo_kbn=jkb)
+                                        if res_j is True:
+                                            read_pages(
+                                                semester, None, max(1, page_limit - diag["pages_crawled"]),
                                                 cgks_val=cgks_val, faculty_name=fac_label,
                                             )
                 else:
