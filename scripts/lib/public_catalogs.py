@@ -1379,8 +1379,12 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                     )
                 if keyword:
                     page.locator("[id='funcForm:jugyoKamoku']").fill(keyword)
-                with page.expect_response(primeface_search_post, timeout=50000) as submitted:
-                    search_button.click()
+                try:
+                    with page.expect_response(primeface_search_post, timeout=45000) as submitted:
+                        search_button.click()
+                except BrowserTimeout:
+                    diag["body_snippet"] = (page.locator("body").inner_text() or "")[-500:]
+                    return False
                 diag["http_status"] = submitted.value.status
                 if submitted.value.status >= 400:
                     diag["raw_html"] = page.content()
@@ -1505,9 +1509,14 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                         if idx_f > 0 and not open_search():
                             break
                         rem = max(1, page_limit - diag["pages_crawled"])
-                        res0 = apply_search("", None, cgks_val=cgks_val)
-                        if res0 == "comm_error" and open_search():
+                        # Kokugakuin's unfiltered whole-faculty queries exceed >50s or the 1,000-row cap;
+                        # go straight to semester/weekday/jugyoKbn partitions.
+                        if school["id"] == "kokugakuin":
+                            res0 = False
+                        else:
                             res0 = apply_search("", None, cgks_val=cgks_val)
+                            if res0 == "comm_error" and open_search():
+                                res0 = apply_search("", None, cgks_val=cgks_val)
                         if res0 == "empty":
                             continue
                         if res0 is True:
@@ -1517,9 +1526,12 @@ def _unipa(school, *, year, max_pages, max_details, delay, dry_run, existing_cod
                                 if diag["pages_crawled"] >= page_limit or not open_search():
                                     break
                                 rem = max(1, page_limit - diag["pages_crawled"])
-                                res1 = apply_search(semester, None, cgks_val=cgks_val)
-                                if res1 == "comm_error" and open_search():
+                                if school["id"] == "kokugakuin" and cgks_val in ("11", "12", "13", "15", "16"):
+                                    res1 = False
+                                else:
                                     res1 = apply_search(semester, None, cgks_val=cgks_val)
+                                    if res1 == "comm_error" and open_search():
+                                        res1 = apply_search(semester, None, cgks_val=cgks_val)
                                 if res1 == "empty":
                                     continue
                                 if res1 is True:
