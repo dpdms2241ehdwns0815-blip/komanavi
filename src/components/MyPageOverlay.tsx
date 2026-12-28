@@ -9,7 +9,7 @@ import {
   getExpandableSheetOverlayClass,
   useExpandableSheet,
 } from '@/lib/useSwipeToClose';
-import { SheetGrabberBar } from '@/components/ModalPortal';
+import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { PhotoLightbox } from '@/components/PhotoLightbox';
 import { compressImageFileToDataUrl } from '@/lib/timetableParser';
@@ -19,6 +19,7 @@ import { prepareBrowserRenderableImageFile } from '@/lib/media/imageFileSupport'
 import { ImageUploadPreviewModal } from '@/components/ImageUploadPreviewModal';
 import { useImageUploadPreview } from '@/hooks/useImageUploadPreview';
 import { useOverlayLock } from '@/lib/overlayNavigation';
+import { prefersReducedMotion } from '@/lib/motionTokens';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import { DOODLE_LIST, RANK_POINT_UNIT, UNIS, computeCampusRankProfile } from '@/data/constants';
 import { ProvisionalUpgradeBanner } from '@/components/AcJpUpgradeModal';
@@ -84,7 +85,8 @@ export function RankSheet({
     : 100;
 
   return (
-    <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-40')}>
+    <ModalPortal>
+    <div ref={swipe.overlayRef} className={getExpandableSheetOverlayClass(swipe.isFullscreen, 'z-[76]')}>
       <div onClick={swipe.animateClose} className="absolute inset-0 bg-[#191F28]/30 anim-fade" />
       <div
         ref={swipe.sheetRef}
@@ -177,6 +179,7 @@ export function RankSheet({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
 
@@ -381,6 +384,30 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
   const [cacheClearedNotice, setCacheClearedNotice] = useState(false);
   const [showPushSettings, setShowPushSettings] = useState(false);
+  const [isExiting, setIsExiting] = useState(false);
+  const exitTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleAnimatedClose = () => {
+    if (isExiting) return;
+    if (prefersReducedMotion()) {
+      props.onClose();
+      return;
+    }
+    setIsExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      props.onClose();
+    }, 220);
+  };
 
   useOverlayLock(showPushSettings, () => setShowPushSettings(false));
   useOverlayLock(showQrModal, () => {
@@ -641,19 +668,24 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
   };
 
   return (
+    <ModalPortal>
     <TabletFloatingWindow
-      zIndexClass="z-40"
+      zIndexClass="z-[74]"
       mobileBgClass="bg-[var(--kn-bg)]"
-      onBackdropClick={props.onClose}
+      onBackdropClick={handleAnimatedClose}
     >
-      <div className="relative w-full min-w-0 max-w-full h-full overflow-hidden box-border pt-[var(--sat)] lg:pt-0 bg-[var(--kn-bg)] lg:bg-[#FFFFFF] flex flex-col anim-slide lg:animate-none">
+      <div
+        className={`relative w-full min-w-0 max-w-full h-full overflow-hidden box-border pt-[var(--sat)] lg:pt-0 bg-[var(--kn-bg)] lg:bg-[#FFFFFF] flex flex-col ${
+          isExiting ? 'kn-detail-pop-out' : 'kn-post-page-in lg:animate-none'
+        }`}
+      >
       <AppHeader
         variant="canvas"
         title="マイページ"
         left={
           <button
             type="button"
-            onClick={props.onClose}
+            onClick={handleAnimatedClose}
             aria-label="閉じる"
             className="size-[44px] shrink-0 inline-flex items-center justify-center rounded-full text-[var(--kn-text-primary)] smooth-tap"
           >
@@ -919,5 +951,6 @@ export function MyPageOverlay(props: MyPageOverlayProps) {
 
       </div>
     </TabletFloatingWindow>
+    </ModalPortal>
   );
 }

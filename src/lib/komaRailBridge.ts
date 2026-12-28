@@ -4,6 +4,7 @@ const SELECT_TAB_EVENT = 'komanavi:koma-rail-select-tab';
 const ACTIVE_TAB_EVENT = 'komanavi:koma-rail-active-tab';
 const CLOSE_OVERLAY_EVENT = 'komanavi:koma-rail-close-overlay';
 const MY_OPEN_EVENT = 'komanavi:koma-rail-my-open';
+const GROUP_DETAIL_OPEN_EVENT = 'komanavi:koma-group-detail-open';
 
 let currentKomaRailTab: KomaRailSubTab = 'groups';
 
@@ -69,4 +70,18 @@ export function subscribeKomaMyProfileOpen(listener: (open: boolean) => void): (
   };
   window.addEventListener(MY_OPEN_EVENT, handler);
   return () => window.removeEventListener(MY_OPEN_EVENT, handler);
+}
+
+export function dispatchKomaGroupDetailOpen(open: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<boolean>(GROUP_DETAIL_OPEN_EVENT, { detail: open }));
+}
+
+export function subscribeKomaGroupDetailOpen(listener: (open: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: Event) => {
+    listener(Boolean((event as CustomEvent<boolean>).detail));
+  };
+  window.addEventListener(GROUP_DETAIL_OPEN_EVENT, handler);
+  return () => window.removeEventListener(GROUP_DETAIL_OPEN_EVENT, handler);
 }

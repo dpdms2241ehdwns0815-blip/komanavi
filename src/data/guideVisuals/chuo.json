@@ -1,0 +1,94 @@
+{
+  "id": "chuo",
+  "name": "中央大学",
+  "summary": "中央大学（ちゅうおうだいがく、英語: Chuo University）は、日本の私立大学。東京都八王子市東中野に本部を置く。1885年創立、1920年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/FOREST_GATEWAY_CHUO.jpg/960px-FOREST_GATEWAY_CHUO.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/FOREST_GATEWAY_CHUO.jpg/960px-FOREST_GATEWAY_CHUO.jpg",
+    "width": 960,
+    "height": 888,
+    "alt": "中央大学 キャンパス風景",
+    "caption": "中央大学 キャンパス風景",
+    "credit": "Buckeyecookies · CC BY-SA 4.0",
+    "author": "Buckeyecookies",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:FOREST_GATEWAY_CHUO.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/0d/%E4%B8%AD%E5%A4%AE%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.PNG",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0d/%E4%B8%AD%E5%A4%AE%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.PNG",
+    "width": 960,
+    "height": 714,
+    "alt": "中央大学 キャンパス施設",
+    "caption": "中央大学市ヶ谷キャンパス外観。2005年撮影",
+    "credit": "Wikimedia Commons (CC BY-SA 2.5)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/FOREST_GATEWAY_CHUO.jpg/960px-FOREST_GATEWAY_CHUO.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/FOREST_GATEWAY_CHUO.jpg/960px-FOREST_GATEWAY_CHUO.jpg",
+      "width": 960,
+      "height": 888,
+      "alt": "中央大学 キャンパス風景",
+      "caption": "中央大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/0d/%E4%B8%AD%E5%A4%AE%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.PNG",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0d/%E4%B8%AD%E5%A4%AE%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.PNG",
+      "width": 960,
+      "height": 714,
+      "alt": "中央大学 キャンパス施設",
+      "caption": "中央大学市ヶ谷キャンパス外観。2005年撮影",
+      "credit": "No machine-readable author provided. 水銀燈~commonswiki assumed (based on copyright claims). · CC BY-SA 2.5",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 水銀燈~commonswiki assumed (based on copyright claims).",
+      "license": "CC BY-SA 2.5",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E4%B8%AD%E5%A4%AE%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.PNG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Korakuen_Okayama26s3872.jpg/960px-Korakuen_Okayama26s3872.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Korakuen_Okayama26s3872.jpg/960px-Korakuen_Okayama26s3872.jpg",
+      "width": 960,
+      "height": 643,
+      "alt": "中央大学 キャンパス風景",
+      "caption": "中央大学 キャンパス風景",
+      "credit": "663highland · CC BY 2.5",
+      "useInGuide": true,
+      "author": "663highland",
+      "license": "CC BY 2.5",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Korakuen_Okayama26s3872.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/%E5%BE%8C%E6%A5%BD%E5%9C%92%E3%81%AE%E6%95%A3%E6%AD%A9%E9%81%93_by_takeokahp_-_panoramio.jpg/960px-%E5%BE%8C%E6%A5%BD%E5%9C%92%E3%81%AE%E6%95%A3%E6%AD%A9%E9%81%93_by_takeokahp_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/%E5%BE%8C%E6%A5%BD%E5%9C%92%E3%81%AE%E6%95%A3%E6%AD%A9%E9%81%93_by_takeokahp_-_panoramio.jpg/960px-%E5%BE%8C%E6%A5%BD%E5%9C%92%E3%81%AE%E6%95%A3%E6%AD%A9%E9%81%93_by_takeokahp_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "中央大学 キャンパス風景",
+      "caption": "後楽園の散歩道 by takeokahp",
+      "credit": "takeokahp · CC BY 3.0",
+      "useInGuide": true,
+      "author": "takeokahp",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%BE%8C%E6%A5%BD%E5%9C%92%E3%81%AE%E6%95%A3%E6%AD%A9%E9%81%93_by_takeokahp_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%BE%8C%E6%A5%BD%E5%9C%92_by_takeokahp_-_panoramio_%283%29.jpg/960px-%E5%BE%8C%E6%A5%BD%E5%9C%92_by_takeokahp_-_panoramio_%283%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%BE%8C%E6%A5%BD%E5%9C%92_by_takeokahp_-_panoramio_%283%29.jpg/960px-%E5%BE%8C%E6%A5%BD%E5%9C%92_by_takeokahp_-_panoramio_%283%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "中央大学 キャンパス風景",
+      "caption": "後楽園 by takeokahp",
+      "credit": "takeokahp · CC BY 3.0",
+      "useInGuide": true,
+      "author": "takeokahp",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%BE%8C%E6%A5%BD%E5%9C%92_by_takeokahp_-_panoramio_(3).jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "id": "ryukoku",
+  "name": "龍谷大学",
+  "summary": "龍谷大学（りゅうこくだいがく、英語: Ryukoku University）は、日本の私立大学。京都府京都市伏見区深草塚本町に本部を置く。1639年創立、1922年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Ryukoku_University_02.JPG/960px-Ryukoku_University_02.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Ryukoku_University_02.JPG/960px-Ryukoku_University_02.JPG",
+    "width": 960,
+    "height": 584,
+    "alt": "龍谷大学 キャンパス風景",
+    "caption": "龍谷大学 キャンパス風景",
+    "credit": "Kakidai · CC BY-SA 4.0",
+    "author": "Kakidai",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ryukoku_University_02.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG/960px-%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG/960px-%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG",
+    "width": 960,
+    "height": 720,
+    "alt": "龍谷大学 キャンパス風景",
+    "caption": "龍谷大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Ryukoku_University_02.JPG/960px-Ryukoku_University_02.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Ryukoku_University_02.JPG/960px-Ryukoku_University_02.JPG",
+      "width": 960,
+      "height": 584,
+      "alt": "龍谷大学 キャンパス風景",
+      "caption": "龍谷大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG/960px-%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG/960px-%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "龍谷大学 キャンパス風景",
+      "caption": "龍谷大学 キャンパス風景",
+      "credit": "tomohiro0000 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "tomohiro0000",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%80%AC%E7%94%B0%E8%A5%BF%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%81%E3%82%A7%E3%83%B3%E3%82%B8_0666.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/%E6%98%AD%E5%92%8C32%E5%B9%B4%E7%80%AC%E7%94%B0%E4%B8%AD%E5%AD%A6%E6%A0%A1%E4%BD%93%E8%82%B2%E9%A4%A8%E5%89%8D.jpg/960px-%E6%98%AD%E5%92%8C32%E5%B9%B4%E7%80%AC%E7%94%B0%E4%B8%AD%E5%AD%A6%E6%A0%A1%E4%BD%93%E8%82%B2%E9%A4%A8%E5%89%8D.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/%E6%98%AD%E5%92%8C32%E5%B9%B4%E7%80%AC%E7%94%B0%E4%B8%AD%E5%AD%A6%E6%A0%A1%E4%BD%93%E8%82%B2%E9%A4%A8%E5%89%8D.jpg/960px-%E6%98%AD%E5%92%8C32%E5%B9%B4%E7%80%AC%E7%94%B0%E4%B8%AD%E5%AD%A6%E6%A0%A1%E4%BD%93%E8%82%B2%E9%A4%A8%E5%89%8D.jpg",
+      "width": 960,
+      "height": 696,
+      "alt": "龍谷大学 キャンパス風景",
+      "caption": "昭和32年頃に瀬田中学校体育館前にて撮影",
+      "credit": "二子玉川商店街振興組合 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "二子玉川商店街振興組合",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%98%AD%E5%92%8C32%E5%B9%B4%E7%80%AC%E7%94%B0%E4%B8%AD%E5%AD%A6%E6%A0%A1%E4%BD%93%E8%82%B2%E9%A4%A8%E5%89%8D.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E7%80%AC%E7%94%B0%E6%96%B9%E5%90%91_-_panoramio.jpg/960px-%E7%80%AC%E7%94%B0%E6%96%B9%E5%90%91_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E7%80%AC%E7%94%B0%E6%96%B9%E5%90%91_-_panoramio.jpg/960px-%E7%80%AC%E7%94%B0%E6%96%B9%E5%90%91_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "龍谷大学 キャンパス風景",
+      "caption": "瀬田方向",
+      "credit": "YOSHIFUMI OGISO · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "YOSHIFUMI OGISO",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%80%AC%E7%94%B0%E6%96%B9%E5%90%91_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/%E7%98%A1%E5%AE%88%E7%A8%B2%E8%8D%B7%E7%A5%9E%E7%A4%BE%EF%BC%88%E7%80%AC%E7%94%B0%EF%BC%89_Seta_Ksamori_inari_shrine_-_panoramio.jpg/960px-%E7%98%A1%E5%AE%88%E7%A8%B2%E8%8D%B7%E7%A5%9E%E7%A4%BE%EF%BC%88%E7%80%AC%E7%94%B0%EF%BC%89_Seta_Ksamori_inari_shrine_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/%E7%98%A1%E5%AE%88%E7%A8%B2%E8%8D%B7%E7%A5%9E%E7%A4%BE%EF%BC%88%E7%80%AC%E7%94%B0%EF%BC%89_Seta_Ksamori_inari_shrine_-_panoramio.jpg/960px-%E7%98%A1%E5%AE%88%E7%A8%B2%E8%8D%B7%E7%A5%9E%E7%A4%BE%EF%BC%88%E7%80%AC%E7%94%B0%EF%BC%89_Seta_Ksamori_inari_shrine_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "龍谷大学 キャンパス風景",
+      "caption": "瘡守稲荷神社（瀬田） Seta Ksamori_inari shrine",
+      "credit": "yamai36 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "yamai36",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%98%A1%E5%AE%88%E7%A8%B2%E8%8D%B7%E7%A5%9E%E7%A4%BE%EF%BC%88%E7%80%AC%E7%94%B0%EF%BC%89_Seta_Ksamori_inari_shrine_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/170325_Ryukoku_University_Fukakusa_Campus_Kyoto_Japan02n.jpg/960px-170325_Ryukoku_University_Fukakusa_Campus_Kyoto_Japan02n.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/170325_Ryukoku_University_Fukakusa_Campus_Kyoto_Japan02n.jpg/960px-170325_Ryukoku_University_Fukakusa_Campus_Kyoto_Japan02n.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "龍谷大学 深草キャンパス",
+      "credit": "663highland · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:170325_Ryukoku_University_Fukakusa_Campus_Kyoto_Japan02n.jpg",
+      "useInGuide": true,
+      "author": "663highland",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

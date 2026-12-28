@@ -1,0 +1,94 @@
+{
+  "id": "kwangaku",
+  "name": "関西学院大学",
+  "summary": "関西学院大学（かんせいがくいんだいがく、字音仮名遣い：くゎんせいがくゐんだいがく、英語: Kwansei Gakuin University）は、学校法人関西学院が運営する日本の私立大学。兵庫県西宮市を中心にキャンパスを置く。 略称として関学（商標登録番号3033847）、関学大（商標登録番号5197255）、K. G.（商標登録番号3108177）ケージーなどがある。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg/960px-170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg/960px-170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "関西学院大学 キャンパス風景",
+    "caption": "関西学院大学 キャンパス風景",
+    "credit": "663highland · CC BY-SA 4.0",
+    "author": "663highland",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Kobe-Sanda_Premium_Outlets002.jpg/960px-Kobe-Sanda_Premium_Outlets002.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Kobe-Sanda_Premium_Outlets002.jpg/960px-Kobe-Sanda_Premium_Outlets002.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "関西学院大学 キャンパス風景",
+    "caption": "関西学院大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg/960px-170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg/960px-170311_Kwansei_Gakuin_University_Nishinomiya_Hyogo_pref_Japan08n.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "関西学院大学 キャンパス風景",
+      "caption": "関西学院大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Kobe-Sanda_Premium_Outlets002.jpg/960px-Kobe-Sanda_Premium_Outlets002.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Kobe-Sanda_Premium_Outlets002.jpg/960px-Kobe-Sanda_Premium_Outlets002.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "関西学院大学 キャンパス風景",
+      "caption": "関西学院大学 キャンパス風景",
+      "credit": "Hashi photo · CC BY 3.0",
+      "useInGuide": true,
+      "author": "Hashi photo",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kobe-Sanda_Premium_Outlets002.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta._-_panoramio.jpg/960px-%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta._-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta._-_panoramio.jpg/960px-%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta._-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "関西学院大学 キャンパス風景",
+      "caption": "神戸電鉄 三田駅 Sanda Sta.",
+      "credit": "iloverjoa · CC BY 3.0",
+      "useInGuide": true,
+      "author": "iloverjoa",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta._-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta_-_panoramio.jpg/960px-%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta_-_panoramio.jpg/960px-%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "関西学院大学 キャンパス風景",
+      "caption": "神戸電鉄 三田駅 Sanda Sta",
+      "credit": "iloverjoa · CC BY 3.0",
+      "useInGuide": true,
+      "author": "iloverjoa",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%A5%9E%E6%88%B8%E9%9B%BB%E9%89%84_%E4%B8%89%E7%94%B0%E9%A7%85_Sanda_Sta_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/%E9%96%A2%E8%A5%BF%E5%AD%A6%E9%99%A2%E5%A4%A7%E5%AD%A6%E7%A5%9E%E6%88%B8%E4%B8%89%E7%94%B0%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E6%AD%A3%E9%96%80%E4%BB%98%E8%BF%91.jpg/960px-%E9%96%A2%E8%A5%BF%E5%AD%A6%E9%99%A2%E5%A4%A7%E5%AD%A6%E7%A5%9E%E6%88%B8%E4%B8%89%E7%94%B0%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E6%AD%A3%E9%96%80%E4%BB%98%E8%BF%91.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/%E9%96%A2%E8%A5%BF%E5%AD%A6%E9%99%A2%E5%A4%A7%E5%AD%A6%E7%A5%9E%E6%88%B8%E4%B8%89%E7%94%B0%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E6%AD%A3%E9%96%80%E4%BB%98%E8%BF%91.jpg/960px-%E9%96%A2%E8%A5%BF%E5%AD%A6%E9%99%A2%E5%A4%A7%E5%AD%A6%E7%A5%9E%E6%88%B8%E4%B8%89%E7%94%B0%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E6%AD%A3%E9%96%80%E4%BB%98%E8%BF%91.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "関西学院大学 キャンパス風景",
+      "caption": "快晴の神戸三田キャンパス回廊 2020年4月撮影",
+      "credit": "AKIAKI21 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "AKIAKI21",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%96%A2%E8%A5%BF%E5%AD%A6%E9%99%A2%E5%A4%A7%E5%AD%A6%E7%A5%9E%E6%88%B8%E4%B8%89%E7%94%B0%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E6%AD%A3%E9%96%80%E4%BB%98%E8%BF%91.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

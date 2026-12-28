@@ -1,6 +1,7 @@
 package jp.komanavi.app;
 
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,6 +9,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.webkit.WebView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.JSArray;
@@ -336,6 +338,22 @@ public class NativeMapBoundsPlugin extends Plugin {
     public void setMapVisible(PluginCall call) {
         final String mapId = call.getString("mapId", "");
         final boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", true));
+        final boolean pauseWhenHidden = Boolean.TRUE.equals(call.getBoolean("pause", false));
+        final Double leftDp = call.getDouble("left");
+        final Double topDp = call.getDouble("top");
+        final Double widthDp = call.getDouble("width");
+        final Double heightDp = call.getDouble("height");
+        final boolean hasBounds =
+            leftDp != null &&
+            topDp != null &&
+            widthDp != null &&
+            heightDp != null &&
+            Double.isFinite(leftDp) &&
+            Double.isFinite(topDp) &&
+            Double.isFinite(widthDp) &&
+            Double.isFinite(heightDp) &&
+            widthDp >= 20.0 &&
+            heightDp >= 20.0;
         if (mapId == null || mapId.isEmpty()) {
             call.resolve();
             return;
@@ -343,20 +361,68 @@ public class NativeMapBoundsPlugin extends Plugin {
 
         getBridge().executeOnMainThread(() -> {
             try {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 View tagged = findTaggedContainer(mapId);
                 int targetVisibility = visible ? View.VISIBLE : View.INVISIBLE;
                 if (tagged != null) {
                     View mapViewRaw = findMapViewRecursive(tagged);
                     if (visible) {
+                        tagged.setTranslationX(0f);
+                        tagged.setTranslationY(0f);
+                        tagged.setBackgroundColor(Color.TRANSPARENT);
                         tagged.setVisibility(targetVisibility);
                         if (mapViewRaw != null) {
+                            if (hasBounds && webView != null) {
+                                float density = webView.getResources().getDisplayMetrics().density;
+                                int targetLeftPx = (int) Math.round(leftDp * density);
+                                int targetTopPx = (int) Math.round(topDp * density);
+                                int targetWidthPx = Math.max(1, (int) Math.round(widthDp * density));
+                                int targetHeightPx = Math.max(1, (int) Math.round(heightDp * density));
+                                ViewGroup.LayoutParams rawLp = mapViewRaw.getLayoutParams();
+                                if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+                                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+                                    boolean layoutChanged =
+                                        lp.leftMargin != targetLeftPx ||
+                                        lp.topMargin != targetTopPx ||
+                                        lp.width != targetWidthPx ||
+                                        lp.height != targetHeightPx;
+                                    mapViewRaw.setTranslationX(0f);
+                                    mapViewRaw.setTranslationY(0f);
+                                    if (layoutChanged) {
+                                        lp.leftMargin = targetLeftPx;
+                                        lp.topMargin = targetTopPx;
+                                        lp.width = targetWidthPx;
+                                        lp.height = targetHeightPx;
+                                        mapViewRaw.setLayoutParams(lp);
+                                        mapViewRaw.requestLayout();
+                                    }
+                                }
+                            }
                             mapViewRaw.setVisibility(targetVisibility);
                             resumeMapViewIfPaused(mapViewRaw);
                             mapViewRaw.invalidate();
                         }
+                        if (tagged.getWidth() == 0 || tagged.getHeight() == 0) {
+                            tagged.requestLayout();
+                        }
+                        // Guarantee WebView stays transparent and above the native MapView container.
+                        if (webView != null) {
+                            webView.setBackgroundColor(Color.TRANSPARENT);
+                            ViewParent parent = webView.getParent();
+                            if (parent instanceof ViewGroup) {
+                                ViewGroup group = (ViewGroup) parent;
+                                int childCount = group.getChildCount();
+                                if (childCount > 1 && group.indexOfChild(webView) != childCount - 1) {
+                                    webView.bringToFront();
+                                }
+                            }
+                            webView.invalidate();
+                        }
                     } else {
                         if (mapViewRaw != null) {
-                            pauseMapViewIfActive(mapViewRaw);
+                            if (pauseWhenHidden) {
+                                pauseMapViewIfActive(mapViewRaw);
+                            }
                             mapViewRaw.setVisibility(targetVisibility);
                         }
                         tagged.setVisibility(targetVisibility);

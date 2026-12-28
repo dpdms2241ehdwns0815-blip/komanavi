@@ -1,0 +1,96 @@
+{
+  "id": "ritsumei",
+  "name": "立命館大学",
+  "summary": "立命館大学（りつめいかんだいがく、英語: Ritsumeikan University）は、京都府京都市中京区西ノ京朱雀町1に本部を置く日本の私立大学である。1900年創立、1922年大学設置。略称は立命、立命館、Rits（リッツ）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg/960px-Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg/960px-Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg",
+    "width": 960,
+    "height": 658,
+    "alt": "立命館大学 キャンパス風景",
+    "caption": "立命館大学 キャンパス風景",
+    "credit": "AngloFrench91 · CC BY-SA 4.0",
+    "author": "AngloFrench91",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg/960px-Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg/960px-Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "立命館大学 大阪いばらきキャンパス・A棟のコモンズ",
+    "caption": "立命館大学 大阪いばらきキャンパス・A棟のコモンズ",
+    "credit": "Araisyohei · CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg",
+    "useInGuide": true
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg/960px-Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg/960px-Zonshinkan_Hall_at_Ritsumeikan_Univ.jpg",
+      "width": 960,
+      "height": 658,
+      "alt": "立命館大学 キャンパス風景",
+      "caption": "立命館大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg/960px-Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg/960px-Building_A%2C_Osaka_Ibaraki_Campus%2C_Ritsumeikan_University_2019-08-08%282%29_sa.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "立命館大学 大阪いばらきキャンパス・A棟のコモンズ",
+      "caption": "立命館大学 大阪いばらきキャンパス・A棟のコモンズ",
+      "credit": "Araisyohei · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Building_A,_Osaka_Ibaraki_Campus,_Ritsumeikan_University_2019-08-08(2)_sa.jpg",
+      "useInGuide": true,
+      "author": "Araisyohei",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Open-air_cafe_at_Kinugasa_Campus_of_Ritsumeikan_University.jpg/960px-Open-air_cafe_at_Kinugasa_Campus_of_Ritsumeikan_University.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Open-air_cafe_at_Kinugasa_Campus_of_Ritsumeikan_University.jpg/960px-Open-air_cafe_at_Kinugasa_Campus_of_Ritsumeikan_University.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "立命館大学 衣笠キャンパスの屋外カフェスペース（2016年撮影）",
+      "caption": "立命館大学 衣笠キャンパスの屋外カフェスペース（2016年撮影）",
+      "credit": "AngloFrench91 · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Open-air_cafe_at_Kinugasa_Campus_of_Ritsumeikan_University.jpg",
+      "useInGuide": true,
+      "author": "AngloFrench91",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/BKC_Quince_Stadium_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG/960px-BKC_Quince_Stadium_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/BKC_Quince_Stadium_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG/960px-BKC_Quince_Stadium_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG",
+      "width": 960,
+      "height": 640,
+      "alt": "立命館大学 びわこ・くさつキャンパスのクインススタジアム",
+      "caption": "立命館大学 びわこ・くさつキャンパスのクインススタジアム",
+      "credit": "RoyHalzenski · Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:BKC_Quince_Stadium_(Biwako_Kusatsu_Campus,_Ritsumeikan_University,_Japan).JPG",
+      "useInGuide": true,
+      "author": "RoyHalzenski",
+      "license": "Public domain",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Campus_Promenade_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG/960px-Campus_Promenade_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Campus_Promenade_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG/960px-Campus_Promenade_%28Biwako_Kusatsu_Campus%2C_Ritsumeikan_University%2C_Japan%29.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "立命館大学 びわこ・くさつキャンパスのプロムナード",
+      "caption": "立命館大学 びわこ・くさつキャンパスのプロムナード",
+      "credit": "RoyHalzenski · Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Campus_Promenade_(Biwako_Kusatsu_Campus,_Ritsumeikan_University,_Japan).JPG",
+      "useInGuide": true,
+      "author": "RoyHalzenski",
+      "license": "Public domain",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

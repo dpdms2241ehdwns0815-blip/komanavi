@@ -72,8 +72,8 @@ export function useCampusFeedPeople({
     const focusAreas = (matched?.specs.holiday ?? '').split(/\s*\|\|\s*/)
       .map((s) => s.trim()).filter((s) => s.length >= 2 && s !== '非公開' && s !== '土日休み');
     return {
-      userId: peerId, name: peerName, faculty: faculty || matched?.faculty || '?ⓨ???',
-      year: year || (matched?.yearNum ? `${matched.yearNum}亮?` : ''),
+      userId: peerId, name: peerName, faculty: faculty || matched?.faculty || '在学生',
+      year: year || (matched?.yearNum ? `${matched.yearNum}年生` : ''),
       doodleIdx: matched?.doodleIdx ?? doodleIdx, avatarUrl: primaryPhoto, photos: peerPhotos,
       gender: matched?.gender, showFaculty: matched?.showFaculty ?? true, showGrade: matched?.showGrade ?? true,
       age: matched?.specs.age, birthplace: matched?.specs.birthplace,
@@ -87,7 +87,7 @@ export function useCampusFeedPeople({
   const directoryPeople = useMemo<KomaProfileTarget[]>(() => {
     const map = new Map<string, KomaProfileTarget>();
     map.set(userId, {
-      userId, name: myName.trim() || '?귙겒??', faculty: myFaculty || '?ⓨ???', year: myYear || '',
+      userId, name: myName.trim() || 'あなた', faculty: myFaculty || '在学生', year: myYear || '',
       doodleIdx: myDoodleIdx,
       avatarUrl: myAvatarUrl ?? myPhotos.find((p) => Boolean(p.customUrl))?.customUrl ?? null,
       photos: myPhotos, gender: myGender, showFaculty: myShowFaculty, showGrade: myShowGrade,

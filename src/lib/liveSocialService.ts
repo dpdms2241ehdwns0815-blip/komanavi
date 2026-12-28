@@ -348,6 +348,7 @@ export async function uploadImageToBucket(
       file: parsed.blob,
       purpose,
       mode: effectiveMode,
+      hasFallback: true,
     });
     if (hybrid.ok && hybrid.publicUrl) {
       return hybrid.publicUrl;

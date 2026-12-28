@@ -99,7 +99,7 @@ test('Turnstile fails closed without a secret and only permits explicit server d
 
 test('store privacy manifest, account Storage purge queue, and crawler denylist guards are present', () => {
   const plistPath = path.join(repoRoot, 'ios/App/App/PrivacyInfo.xcprivacy');
-  const plist = fs.readFileSync(plistPath, 'utf8');
+  const plist = fs.readFileSync(plistPath, 'utf8').replace(/\r\n/g, '\n');
   assert.ok(plist.includes('<key>NSPrivacyTracking</key>\n\t<false/>'));
   for (const token of ['CA92.1', 'C617.1', 'E174.1', '35F9.1', 'NSPrivacyCollectedDataTypes']) assert.ok(plist.includes(token));
   const migration = fs.readFileSync(path.join(repoRoot, 'supabase/migrations/20261210020000_security_hardening_audit_fixes.sql'), 'utf8');

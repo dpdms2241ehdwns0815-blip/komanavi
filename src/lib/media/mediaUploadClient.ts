@@ -79,6 +79,8 @@ export async function uploadImageHybrid(params: {
   preprocessed?: ProcessedImageResult;
   /** When true, leaves `media_assets.status = 'pending'` until `confirmUploadedMediaAsset` is called on publish. */
   deferConfirm?: boolean;
+  /** When true, cancels the progress task silently on non-NSFW failure so a caller fallback never flashes a premature error toast. */
+  hasFallback?: boolean;
   /** Optional progress callback reporting integer percentage `0..100`. */
   onProgress?: (pct: number) => void;
 }): Promise<HybridUploadOutcome> {
@@ -96,10 +98,12 @@ export async function uploadImageHybrid(params: {
       },
     });
     if (res.ok) task.done(params.purpose === 'chat' ? '送信しました' : 'アップロードしました');
+    else if (params.hasFallback || res.nsfwBlocked) task.cancel();
     else task.fail();
     return res;
   } catch (err) {
-    task.fail();
+    if (params.hasFallback) task.cancel();
+    else task.fail();
     throw err;
   }
 }

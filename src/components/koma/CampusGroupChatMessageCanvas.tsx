@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import type { CampusOpenChatMessage, CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaAvatarPeerHint } from '@/components/koma/komaShared';
 import { sliceProgressiveWindow } from '@/hooks/useProgressiveList';
@@ -561,9 +562,7 @@ export function CampusGroupChatMessageCanvas({
                         className="w-full max-h-[260px] object-contain bg-[var(--kn-text-primary)]"
                       />
                     ) : msg.mediaUrl ? (
-                      <div className="w-full h-[140px] flex items-center justify-center text-[11px] text-white/70">
-                        動画を読み込み中...
-                      </div>
+                      <SkeletonLoader variant="videoBubble" />
                     ) : null}
                     <div className="px-3 py-1 bg-[var(--kn-surface)] flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-semibold text-[var(--kn-text-primary)] truncate">{msg.fileName || '動画'}</span>
@@ -862,7 +861,7 @@ export function CampusGroupChatMessageCanvas({
                   data-chat-date-label={dateLabel}
                   className={`flex flex-col items-end rounded-xl transition-colors ${
                     msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
-                  } ${openChatHighlightedMsgId === msg.id ? 'bg-[var(--kn-badge-yellow-bg)] ring-1 ring-[var(--kn-chat-highlight)] p-1' : isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
+                  } ${openChatHighlightedMsgId === msg.id || isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
                 >
                   {renderDateDividerIfNeeded()}
                   <div
@@ -925,7 +924,7 @@ export function CampusGroupChatMessageCanvas({
                 data-chat-date-label={dateLabel}
                 className={`flex flex-col items-start rounded-xl transition-colors ${
                   msgIdx === 0 ? '' : cluster.isClusterStart ? 'mt-2.5' : 'mt-1'
-                } ${openChatHighlightedMsgId === msg.id ? 'bg-[var(--kn-badge-yellow-bg)] ring-1 ring-[var(--kn-chat-highlight)] p-1' : isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
+                } ${openChatHighlightedMsgId === msg.id || isHighlighted ? 'bg-[var(--kn-badge-yellow-bg)] p-1' : ''}`}
               >
                 {renderDateDividerIfNeeded()}
                 <div className="flex items-start gap-2.5 min-w-0 w-full">
@@ -978,12 +977,12 @@ export function CampusGroupChatMessageCanvas({
                         {msg.isMe ? (myName.trim() || msg.senderName) : msg.senderName}
                       </span>
                       {senderMember?.role === 'manager' && (
-                        <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)] shrink-0">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
                           マネージャー
                         </span>
                       )}
                       {senderMember?.role === 'sub_manager' && (
-                        <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-1.5 py-0.5 text-[11px] font-bold shrink-0">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">
                           副マネージャー
                         </span>
                       )}

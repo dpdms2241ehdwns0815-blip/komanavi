@@ -4,7 +4,6 @@ import { useState, type ReactNode } from 'react';
 import { CampusFeedAuthorPosts } from '@/components/koma/CampusFeedAuthorPosts';
 import { CampusFeedCommentComposer } from '@/components/koma/CampusInstagramFeedComments';
 import { CampusInstagramPostOverlay } from '@/components/koma/CampusInstagramPostOverlay';
-import { InstagramFeedSearchOverlay } from '@/components/koma/InstagramFeedSearchOverlay';
 import { CampusFollowListSheet } from '@/components/koma/CampusFollowListSheet';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -145,7 +144,7 @@ function FeedEditPostSheet({
   );
 }
 
-type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotoFiles' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReeditComposerPhoto' | 'handleRetryAllFailedFeedPhotos' | 'handleRetryComposerPhoto' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'myPageSwipe' | 'newCaption' | 'newFilter' | 'newPhotoMetaMap' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'newTitle' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onSharePost' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotoMetaMap' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setNewTitle' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
+type OverlayValueKeys = Record<'FILTER_CSS' | 'FeedCommentsThread' | 'KomaEditorialVisual' | 'activeFollowingIds' | 'blockedAuthorNames' | 'blockedListOpen' | 'blockedListSheet' | 'blockedUserIds' | 'blockedUserSet' | 'closeImagePreview' | 'commentDraft' | 'commentSheet' | 'commentSheetPost' | 'composeTool' | 'composerError' | 'composerOpen' | 'composerSheet' | 'confirmImagePreview' | 'currentFreePeriod' | 'detailPost' | 'detailPostId' | 'editCaption' | 'editError' | 'editSaving' | 'editSpotLabel' | 'editingPostId' | 'eligibleGroupRooms' | 'feedInlineComposerRef' | 'feedNowMs' | 'feedPeerHints' | 'followSheetState' | 'followingSet' | 'fullscreenMedia' | 'handleAddComment' | 'handleComposerPhotoFiles' | 'handleComposerPhotos' | 'handleDeletePost' | 'handleHidePost' | 'handlePublishPost' | 'handleReeditComposerPhoto' | 'handleRetryAllFailedFeedPhotos' | 'handleRetryComposerPhoto' | 'handleReportPost' | 'handleSaveEditPost' | 'handleSendIcebreaker' | 'handleToggleFollowUser' | 'iceError' | 'iceMessage' | 'iceSheet' | 'icebreakerTarget' | 'imagePreviewTask' | 'isGuest' | 'isMasterUser' | 'knownFollowUsers' | 'komaProfiles' | 'myAvatarUrl' | 'myDoodleIdx' | 'myName' | 'newCaption' | 'newFilter' | 'newPhotoMetaMap' | 'newPhotos' | 'newPhotosRef' | 'newSpot' | 'newTagsText' | 'newTitle' | 'onBlockUser' | 'onOpenLinkedGroup' | 'onOpenProfileSettings' | 'onSharePost' | 'onToast' | 'onUnblockUser' | 'openCommenterProfile' | 'openEditPostModal' | 'openPeerProfile' | 'openTalkRequestModal' | 'pendingConfirm' | 'photoInput' | 'photosUploading' | 'postMenuId' | 'posts' | 'profileAvatarPhotoIdx' | 'profileAvatarPreviewOpen' | 'profileFollowSummary' | 'profileGridPosts' | 'profileQuery' | 'profileSearchOpen' | 'profileTab' | 'profileVoicePlaying' | 'publishing' | 'renderFeedPostText' | 'renderFeedTimelinePost' | 'renderMyChrome' | 'replyTargetComment' | 'requests' | 'resolvedProfileTarget' | 'sentTodayCount' | 'setActiveTagFilter' | 'setBlockedListOpen' | 'setCommentDraft' | 'setComposeTool' | 'setComposerError' | 'setComposerOpen' | 'setDetailPostId' | 'setEditCaption' | 'setEditSpotLabel' | 'setEditingPostId' | 'setFollowSheetState' | 'setFullscreenMedia' | 'setIceError' | 'setIceMessage' | 'setNewCaption' | 'setNewFilter' | 'setNewPhotoMetaMap' | 'setNewPhotos' | 'setNewSpot' | 'setNewTagsText' | 'setNewTitle' | 'setPendingConfirm' | 'setPostMenuId' | 'setProfileAvatarPhotoIdx' | 'setProfileAvatarPreviewOpen' | 'setProfileQuery' | 'setProfileTab' | 'setProfileTarget' | 'setReplyTargetComment' | 'setShareFreePeriod' | 'setSharedGroupDraft' | 'setSlideIndices' | 'shareFreePeriod' | 'sharedGroupDraft' | 'slideIndices' | 'spotInput' | 'tagsInput' | 'toggleBookmark' | 'toggleLike' | 'toggleProfileVoice' | 'uni' | 'userId', any>;
 
 export function CampusInstagramFeedOverlays({
   values,
@@ -211,7 +210,6 @@ export function CampusInstagramFeedOverlays({
     onUnblockUser,
     openCommenterProfile,
     openEditPostModal,
-    openPeerProfile,
     pendingConfirm,
     postMenuId,
     posts,
@@ -247,8 +245,7 @@ export function CampusInstagramFeedOverlays({
     <>
       <CampusInstagramPostOverlay values={values} />
 
-      <InstagramFeedSearchOverlay values={values} />
-
+      {/* Old IG profile overlay replaced by unified MemberProfilePage */}
       {/* KomaTomo Profile Avatar & Gallery Swipe Lightbox */}
       {resolvedProfileTarget && (() => {
         const galleryPhotos = resolvedProfileTarget.photos ?? [];
@@ -337,7 +334,7 @@ export function CampusInstagramFeedOverlays({
       {/* Purpose-Tagged 1-Shot Talk Request Modal */}
       {icebreakerTarget && (
         <ModalPortal>
-          <div ref={iceSheet.overlayRef} className={getExpandableSheetOverlayClass(iceSheet.isFullscreen, 'z-[60]')}>
+          <div ref={iceSheet.overlayRef} className={getExpandableSheetOverlayClass(iceSheet.isFullscreen, 'z-[70]')}>
             <div onClick={iceSheet.animateClose} className="absolute inset-0 kn-overlay-scrim anim-fade" />
             <div
               ref={iceSheet.sheetRef}

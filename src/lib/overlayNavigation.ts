@@ -113,12 +113,84 @@ export function handleUnifiedBackPress(): boolean {
   return false;
 }
 
+/**
+ * Canonical z-index ladder so child sub-flows ALWAYS stack above their origin
+ * without closing/destroying the screen the user started from.
+ */
+export const OVERLAY_Z_LAYERS = {
+  inbox: 55,
+  chatThread: 56,
+  memberProfile: 65,
+  profileEditor: 68,
+  talkRequestSheet: 70,
+  myPage: 74,
+  myPageChild: 76,
+  confirmDialog: 80,
+  authGate: 80,
+} as const;
+
+interface ReturnActionEntry {
+  action: () => void;
+  tag?: string;
+}
+
+const returnActionStack: ReturnActionEntry[] = [];
+
+/**
+ * Registers a one-shot return action when a flow must temporarily jump from an
+ * origin view into a different full-screen view (e.g. Profile -> 1:1 DM).
+ * Pressing header Back or hardware Back consumes the matching action and
+ * returns the user to the exact origin state.
+ */
+export function pushOverlayReturnAction(action: () => void, tag?: string): void {
+  if (tag) {
+    // Replace any existing entry with the same tag so stale origins never pile up.
+    for (let i = returnActionStack.length - 1; i >= 0; i -= 1) {
+      if (returnActionStack[i]?.tag === tag) {
+        returnActionStack.splice(i, 1);
+      }
+    }
+  }
+  returnActionStack.push({ action, tag });
+}
+
+/** Executes and removes the most recent return action (optionally scoped by tag). */
+export function consumeOverlayReturnAction(tag?: string): boolean {
+  for (let i = returnActionStack.length - 1; i >= 0; i -= 1) {
+    const entry = returnActionStack[i];
+    if (!tag || entry?.tag === tag) {
+      returnActionStack.splice(i, 1);
+      entry?.action();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Clears pending return actions (optionally scoped by tag) on intentional tab/flow reset. */
+export function clearOverlayReturnActions(tag?: string): void {
+  if (!tag) {
+    returnActionStack.length = 0;
+    return;
+  }
+  for (let i = returnActionStack.length - 1; i >= 0; i -= 1) {
+    if (returnActionStack[i]?.tag === tag) {
+      returnActionStack.splice(i, 1);
+    }
+  }
+}
+
+export function getPendingReturnActionCount(): number {
+  return returnActionStack.length;
+}
+
 let closingAllDepth = 0;
 
 export function closeAllOverlays(options?: { excludeTags?: string[] }): void {
   if (closingAllDepth > 0) return;
   closingAllDepth += 1;
   try {
+    clearOverlayReturnActions();
     const excluded = options?.excludeTags?.length ? new Set(options.excludeTags) : null;
     const snapshot = [...overlayStack].reverse();
     snapshot.forEach((entry) => {

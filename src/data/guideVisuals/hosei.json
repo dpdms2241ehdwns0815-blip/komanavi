@@ -1,0 +1,84 @@
+{
+  "id": "hosei",
+  "name": "法政大学",
+  "summary": "法政大学（ほうせいだいがく、英語: Hosei University）は、東京都千代田区富士見二丁目17番1号に本部を置く日本の私立大学。1880年創立、1920年大学設置。大学の略称は法政（ほうせい）、法大（ほうだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "法政大学 キャンパス風景",
+    "caption": "法政大学 キャンパス風景",
+    "credit": "Unagi special · CC BY-SA 4.0",
+    "author": "Unagi special",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/HUbousyou.jpg",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bc/HUbousyou.jpg",
+    "width": 960,
+    "height": 719,
+    "alt": "法政大学 キャンパス風景",
+    "caption": "制帽の帽章",
+    "credit": "Wikimedia Commons (Public domain)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-%E6%B3%95%E6%94%BF%E5%A4%A7%E5%AD%A6%E5%B8%82%E3%83%B6%E8%B0%B7%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "法政大学 キャンパス風景",
+      "caption": "法政大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/HUbousyou.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bc/HUbousyou.jpg",
+      "width": 960,
+      "height": 719,
+      "alt": "法政大学 キャンパス風景",
+      "caption": "制帽の帽章",
+      "credit": "Wikimedia Commons (Public domain)"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/HoseiUniversity20120407.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c4/HoseiUniversity20120407.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "法政大学 キャンパス風景",
+      "caption": "法政大学 キャンパス風景",
+      "credit": "三人日 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "三人日",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:HoseiUniversity20120407.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Housei_Univ._Gate_-_panoramio.jpg/960px-Housei_Univ._Gate_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Housei_Univ._Gate_-_panoramio.jpg/960px-Housei_Univ._Gate_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "法政大学 キャンパス風景",
+      "caption": "法政大学 キャンパス風景",
+      "credit": "hasano_jp · CC BY 3.0",
+      "useInGuide": true,
+      "author": "hasano_jp",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Housei_Univ._Gate_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/3/31/Oldschoolhouse7.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/3/31/Oldschoolhouse7.jpg",
+      "width": 960,
+      "height": 825,
+      "alt": "法政大学 キャンパス風景",
+      "caption": "御城の外濠に映る旧第一校舎",
+      "credit": "Wikimedia Commons (Public domain)"
+    }
+  ]
+}

@@ -314,6 +314,7 @@ export function useHomeBoardComposer(props: HomeBoardChapterProps, boardDraftSco
             purpose: 'board',
             mode: safeMode,
             deferConfirm: true,
+            hasFallback: Boolean(isSupabaseConfigured && supabase && props.userId),
             onProgress: handleProgress,
           }));
 

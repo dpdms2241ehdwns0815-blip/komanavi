@@ -1,17 +1,22 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { CampusFollowListSheet } from '@/components/koma/CampusFollowListSheet';
+import { useCategorySwipe, useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import { EditorialPhoto, KomaPhotoAvatar } from '@/components/EditorialPhoto';
 import { KomaAvatarLightbox } from '@/components/koma/KomaAvatarLightbox';
 import { StarConnectSvg } from '@/components/koma/komaShared';
 import { ModalPortal } from '@/components/ModalPortal';
 import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { UserAvatar } from '@/components/UserAvatar';
-import { fetchFollowSummaryRemote, type CampusFollowSummary } from '@/lib/campusFollowService';
+import { fetchFollowSummaryRemote, type CampusFollowSummary, type FollowListKind } from '@/lib/campusFollowService';
 import { useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import type { KomaPhotoItem, KomaPurposeBadge, UniversityName } from '@/types/komanavi';
+import type { CampusFeedPost } from '@/lib/campusFeed';
+import type { CampusGroupRoom } from '@/lib/campusGroups';
+import { CachedNextImage } from '@/components/CachedImage';
 
 export interface MemberProfilePageData {
   id: string;
@@ -30,6 +35,8 @@ export interface MemberProfilePageData {
   bio?: string;
   birthplace?: string;
   focusAreas?: string;
+  interests?: string;
+  themes?: string;
   lifeStyle?: string;
   photos?: KomaPhotoItem[];
   commonCourses?: string[];
@@ -38,6 +45,8 @@ export interface MemberProfilePageData {
   voiceIntroDurationSec?: number;
   liked?: boolean;
   matched?: boolean;
+  showFollowStats?: boolean;
+  showGroups?: boolean;
 }
 
 export interface MemberProfilePageProps {
@@ -51,6 +60,23 @@ export interface MemberProfilePageProps {
   requestCooldownMessage?: string | null;
   playingVoice?: boolean;
   canKickFromGroup?: boolean;
+  joinedGroups?: CampusGroupRoom[];
+  authoredFeeds?: CampusFeedPost[];
+  activityLoading?: boolean;
+  feedsError?: boolean;
+  groupsError?: boolean;
+  onRetryActivity?: () => void;
+  initialTab?: 'feeds' | 'groups' | 'info';
+  currentUserId?: string | null;
+  followingIds?: string[];
+  knownUsers?: Array<{ id: string; nickname: string; avatarUrl?: string | null; doodleIdx?: number; faculty?: string; grade?: string }>;
+  onToggleFollowById?: (targetId: string) => Promise<void> | void;
+  onOpenGroup?: (roomId: string) => void;
+  onOpenFeedPost?: (postId: string) => void;
+  bottomChrome?: React.ReactNode;
+  onSwipeToTalk?: () => void;
+  onCreatePost?: () => void;
+  onExploreGroups?: () => void;
   onClose: () => void;
   onStartDirectChat?: () => void;
   onEditMyProfile?: () => void;
@@ -77,10 +103,11 @@ type ProfileRowIconKey =
   | 'purpose'
   | 'birthplace'
   | 'focus'
+  | 'theme'
   | 'lifeStyle';
 
 function CuteProfileRowIcon({ kind }: { kind: ProfileRowIconKey }) {
-  const cls = 'w-[18px] h-[18px] shrink-0';
+  const cls = 'w-[19px] h-[19px] shrink-0';
   switch (kind) {
     case 'university':
       return (
@@ -161,6 +188,21 @@ function CuteProfileRowIcon({ kind }: { kind: ProfileRowIconKey }) {
           <circle cx="5.4" cy="18.4" r="1.4" fill="#93C5FD" />
         </svg>
       );
+    case 'theme':
+      return (
+        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
+          <path
+            d="M5.2 4.8a2.2 2.2 0 0 1 2.2-2.2h6.8c.6 0 1.2.2 1.6.7l4.2 4.2c.9.9.9 2.3 0 3.2l-6.1 6.1c-.9.9-2.3.9-3.2 0l-4.2-4.2c-.4-.4-.7-1-.7-1.6V4.8z"
+            fill="#E8F3FF"
+          />
+          <path
+            d="M7.4 2.6h6.8c.6 0 1.2.2 1.6.7l4.2 4.2c.9.9.9 2.3 0 3.2l-1.8 1.8-7.9-7.9 1.6-1.6c-.4-.3-1-.4-1.5-.4H7.4z"
+            fill="#60A5FA"
+          />
+          <circle cx="9.6" cy="7.2" r="1.6" fill="#3182F6" />
+          <path d="M5.6 14.5l4.2 4.2c.8.8 2 .8 2.8 0l2.2-2.2" stroke="#93C5FD" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+        </svg>
+      );
     case 'lifeStyle':
       return (
         <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
@@ -198,6 +240,23 @@ export function MemberProfilePage({
   requestCooldownMessage,
   playingVoice = false,
   canKickFromGroup = false,
+  joinedGroups,
+  authoredFeeds,
+  activityLoading = false,
+  feedsError = false,
+  groupsError = false,
+  onRetryActivity,
+  initialTab = 'feeds',
+  currentUserId,
+  followingIds = [],
+  knownUsers = [],
+  onToggleFollowById,
+  onOpenGroup,
+  onOpenFeedPost,
+  bottomChrome,
+  onSwipeToTalk,
+  onCreatePost,
+  onExploreGroups,
   onClose,
   onStartDirectChat,
   onEditMyProfile,
@@ -211,16 +270,107 @@ export function MemberProfilePage({
 }: MemberProfilePageProps) {
   useOverlayLock(true, onClose);
   useSystemBarOverride(true, {
-    topColor: '#3182F6',
+    topColor: '#EBF4FF',
     bottomColor: '#FFFFFF',
-    dark: true,
+    dark: false,
   });
 
   const [followSummary, setFollowSummary] = useState<CampusFollowSummary | null>(null);
   const [lightboxState, setLightboxState] = useState<{ mode: 'avatar' | 'gallery'; index: number } | null>(null);
   const [kickConfirm, setKickConfirm] = useState(false);
+  const [activeTab, setActiveTab] = useState<'feeds' | 'groups' | 'info'>(initialTab);
+  const [tabAnimClass, setTabAnimClass] = useState('');
+  const [followListKind, setFollowListKind] = useState<FollowListKind | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const tabBarRef = useRef<HTMLDivElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  useOverlayLock(Boolean(followListKind), () => setFollowListKind(null));
 
-  const canFetchFollow = showFollowStats && !profile.isSelf && UUID_RE.test(profile.id);
+  useEffect(() => {
+    setActiveTab(initialTab);
+    setTabAnimClass('');
+  }, [profile.id, initialTab]);
+
+  const allowFollowStatsVisible = Boolean(profile.isSelf || profile.showFollowStats !== false);
+  const allowGroupsVisible = Boolean(profile.isSelf || profile.showGroups !== false);
+  const canOpenFollowList = Boolean(showFollowStats && allowFollowStatsVisible && UUID_RE.test(profile.id) && onToggleFollowById);
+  const canFetchFollow = showFollowStats && allowFollowStatsVisible && UUID_RE.test(profile.id);
+  const effectiveActiveTab: 'feeds' | 'groups' | 'info' =
+    activeTab === 'groups' && !allowGroupsVisible ? 'feeds' : activeTab;
+  const visibleTabIds = useMemo<Array<'feeds' | 'groups' | 'info'>>(
+    () => (allowGroupsVisible ? ['feeds', 'groups', 'info'] : ['feeds', 'info']),
+    [allowGroupsVisible]
+  );
+  const switchTab = useCallback(
+    (nextTab: 'feeds' | 'groups' | 'info') => {
+      if (nextTab === effectiveActiveTab) return;
+      const fromIdx = visibleTabIds.indexOf(effectiveActiveTab);
+      const toIdx = visibleTabIds.indexOf(nextTab);
+      setTabAnimClass(toIdx > fromIdx ? 'koma-subtab-enter-right' : 'koma-subtab-enter-left');
+      setActiveTab(nextTab);
+      const scroller = scrollRef.current;
+      const tabBar = tabBarRef.current;
+      if (scroller && tabBar && scroller.scrollTop > tabBar.offsetTop) {
+        scroller.scrollTo({ top: tabBar.offsetTop, behavior: 'auto' });
+      }
+    },
+    [effectiveActiveTab, visibleTabIds]
+  );
+  const activeTabIdx = Math.max(0, visibleTabIds.indexOf(effectiveActiveTab));
+  const applyPageDragOffset = useCallback((dx: number | null) => {
+    const page = scrollRef.current;
+    if (!page) return;
+    if (dx === null) {
+      page.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+      page.style.transform = '';
+      return;
+    }
+    page.style.transition = 'none';
+    page.style.transform = `translate3d(${dx}px, 0, 0)`;
+  }, []);
+  const handleTabDragOffset = useCallback(
+    (dx: number | null) => {
+      const indicator = indicatorRef.current;
+      const isLeavingToTalk = dx !== null && dx > 0 && activeTabIdx === 0 && Boolean(onSwipeToTalk);
+      if (isLeavingToTalk) {
+        applyPageDragOffset(dx);
+        if (indicator) {
+          indicator.style.transition = 'none';
+          indicator.style.transform = `translate3d(${-dx * 0.18}%, 0, 0)`;
+        }
+        return true;
+      }
+      if (dx === null) {
+        applyPageDragOffset(null);
+        if (indicator) {
+          indicator.style.transition = '';
+          indicator.style.transform = `translate3d(${activeTabIdx * 100}%, 0, 0)`;
+        }
+        return;
+      }
+      if (!indicator) return;
+      const nextIdx = dx < 0 ? activeTabIdx + 1 : activeTabIdx - 1;
+      if (nextIdx < 0 || nextIdx >= visibleTabIds.length) {
+        indicator.style.transition = 'none';
+        indicator.style.transform = `translate3d(${activeTabIdx * 100 - dx * 0.18}%, 0, 0)`;
+        return;
+      }
+      const progress = Math.max(-0.85, Math.min(0.85, -dx / 120));
+      indicator.style.transition = 'none';
+      indicator.style.transform = `translate3d(${(activeTabIdx + progress) * 100}%, 0, 0)`;
+    },
+    [activeTabIdx, applyPageDragOffset, onSwipeToTalk, visibleTabIds.length]
+  );
+  const tabSwipeHandlers = useCategorySwipe(visibleTabIds, effectiveActiveTab, switchTab, {
+    right: onSwipeToTalk,
+    onDragOffset: handleTabDragOffset,
+    disabled: Boolean(followListKind || lightboxState),
+  });
+  const headerSwipeHandlers = useCommunitySwipe({
+    right: onSwipeToTalk,
+    onDragOffset: applyPageDragOffset,
+    disabled: !onSwipeToTalk || Boolean(followListKind || lightboxState),
+  });
   useEffect(() => {
     if (!canFetchFollow) {
       setFollowSummary(null);
@@ -244,7 +394,8 @@ export function MemberProfilePage({
     : undefined;
 
   const hasBio = isMeaningfulText(profile.bio);
-  const infoRows: Array<{ label: string; value: string; icon: ProfileRowIconKey }> = [
+  const birthplaceSet = isMeaningfulText(profile.birthplace);
+  const infoRows: Array<{ label: string; value: string; icon: ProfileRowIconKey; muted?: boolean }> = [
     ...(isMeaningfulText(profile.universityName)
       ? [{ label: '所属大学', value: String(profile.universityName), icon: 'university' as const }]
       : []),
@@ -257,19 +408,25 @@ export function MemberProfilePage({
     ...(isMeaningfulText(profile.purposeBadge)
       ? [{ label: '目的', value: String(profile.purposeBadge), icon: 'purpose' as const }]
       : []),
-    ...(isMeaningfulText(profile.birthplace)
-      ? [{ label: '出身地', value: String(profile.birthplace), icon: 'birthplace' as const }]
+    {
+      label: '出身地',
+      value: birthplaceSet ? String(profile.birthplace).trim() : '未設定',
+      icon: 'birthplace' as const,
+      muted: !birthplaceSet,
+    },
+    ...(isMeaningfulText(profile.interests)
+      ? [{ label: '興味', value: String(profile.interests), icon: 'focus' as const }]
       : []),
-    ...(isMeaningfulText(profile.focusAreas)
-      ? [{ label: '興味・テーマ', value: String(profile.focusAreas), icon: 'focus' as const }]
+    ...(isMeaningfulText(profile.themes)
+      ? [{ label: 'テーマ', value: String(profile.themes), icon: 'theme' as const }]
+      : []),
+    ...(!isMeaningfulText(profile.interests) && !isMeaningfulText(profile.themes) && isMeaningfulText(profile.focusAreas)
+      ? [{ label: '興味', value: String(profile.focusAreas), icon: 'focus' as const }]
       : []),
     ...(isMeaningfulText(profile.lifeStyle)
       ? [{ label: '大学生活', value: String(profile.lifeStyle), icon: 'lifeStyle' as const }]
       : []),
   ];
-
-  const hasSecondaryActions =
-    !profile.isSelf && Boolean(onToggleFollow || (profile.voiceIntroUrl && onToggleVoicePlay));
 
   const handleDirectChatTap = () => {
     if (!onStartDirectChat) return;
@@ -284,7 +441,7 @@ export function MemberProfilePage({
     <ModalPortal>
       <TabletFloatingWindow
         zIndexClass="z-[65]"
-        mobileBgClass="bg-[var(--kn-bg)]"
+        mobileBgClass="bg-[#EBF4FF]"
         widthClass="lg:w-[min(560px,calc(100%-48px))]"
         heightClass="lg:h-[min(88dvh,840px)]"
         onBackdropClick={onClose}
@@ -294,455 +451,754 @@ export function MemberProfilePage({
           aria-modal="true"
           aria-label={`${profile.name}のプロフィール`}
           data-no-chapter-swipe="strict"
-          className="relative w-full h-full flex flex-col bg-[var(--kn-bg)] overflow-hidden anim-slide lg:animate-none"
+          className={`relative w-full h-full flex flex-col bg-[#FFFFFF] overflow-hidden ${
+            bottomChrome ? 'lg:animate-none' : 'kn-post-page-in lg:animate-none'
+          }`}
         >
-          {/* Scrollable Full-Screen Single Page */}
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar">
-            {/* Clean Toss Blue Aurora Banner (No Center Title — Spacious Back/Report Only) */}
-            <div className="kn-toss-credit-card rounded-b-[28px] pt-[max(12px,var(--sat))] lg:pt-4 pb-[108px] px-4">
-            <div className="flex items-center justify-between gap-2 min-h-[40px]">
-              <button
-                type="button"
-                aria-label="戻る"
-                onClick={onClose}
-                className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
-              >
-                <AppIcon name="chevronLeft" className="w-5 h-5" />
-              </button>
-              {!profile.isSelf && onBlockOrReport ? (
+          {/* Scrollable KomaTomo x Instagram x X Profile */}
+          <div
+            ref={scrollRef}
+            className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar ${
+              bottomChrome ? 'koma-subtab-enter-right pb-[calc(var(--sab)+88px)]' : 'pb-[max(20px,var(--sab))]'
+            }`}
+          >
+            <div {...headerSwipeHandlers}>
+            {/* 1. X / Twitter–Style Soft KomaTomo Sky Banner (Matches #EBF4FF Status Bar) */}
+            <div className="relative h-[108px] pt-[max(10px,var(--sat))] px-3.5 bg-[linear-gradient(180deg,#EBF4FF_0%,#DCEBFF_100%)] overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -bottom-10 w-36 h-36 rounded-full bg-[#BFDBFE]/55"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-20 top-2 w-16 h-16 rounded-full bg-white/60"
+              />
+              <div className="relative z-10 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={onBlockOrReport}
-                  className="h-9 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap"
+                  aria-label="戻る"
+                  onClick={onClose}
+                  className="w-9 h-9 rounded-full bg-white text-[#191F28] shadow-[0_2px_10px_rgba(49,130,246,0.12)] flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap"
                 >
-                  通報
+                  <AppIcon name="chevronLeft" className="w-[19px] h-[19px]" />
                 </button>
-              ) : (
-                <span className="w-9 shrink-0" aria-hidden="true" />
-              )}
+                {!profile.isSelf && onBlockOrReport ? (
+                  <button
+                    type="button"
+                    onClick={onBlockOrReport}
+                    className="h-9 px-3 rounded-full bg-white text-[#4E5968] hover:text-[var(--kn-status-danger)] shadow-[0_2px_10px_rgba(49,130,246,0.10)] text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap"
+                  >
+                    通報
+                  </button>
+                ) : (
+                  <span className="w-9 shrink-0" aria-hidden="true" />
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Overlapping Pure-White Identity Card & Centered 92px Avatar */}
-          <div className="px-4 -mt-[52px] relative z-10">
-            <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_10px_30px_-10px_rgba(25,31,40,0.08)] px-5 pt-0 pb-5 flex flex-col items-center text-center">
+            {/* 2. Overlapping Avatar (Left) + Inline Solid Action Buttons (Right) */}
+            <div className="px-4 flex items-end justify-between gap-3">
               <button
                 type="button"
                 aria-label={`${profile.name}のプロフィール写真を見る`}
                 onClick={() => setLightboxState({ mode: 'avatar', index: 0 })}
-                className="relative -mt-[46px] rounded-full ring-[4px] ring-[var(--kn-surface)] shadow-[0_8px_22px_rgba(25,31,40,0.14)] bg-[var(--kn-surface)] shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)]"
+                className="relative -mt-[40px] rounded-full ring-[4px] ring-[#FFFFFF] shadow-[0_4px_14px_rgba(25,31,40,0.10)] bg-[#FFFFFF] shrink-0 cursor-pointer smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)]"
               >
                 {avatarPhotoItem ? (
                   <KomaPhotoAvatar
                     photo={avatarPhotoItem}
                     doodleIdx={profile.doodleIdx}
                     name={profile.name}
-                    sizeClass="w-[92px] h-[92px]"
+                    sizeClass="w-[80px] h-[80px]"
                   />
                 ) : (
                   <UserAvatar
                     doodleIdx={profile.doodleIdx}
                     customPhotoUrl={primaryPhotoUrl}
-                    sizeClass="w-[92px] h-[92px]"
+                    sizeClass="w-[80px] h-[80px]"
                   />
                 )}
                 {uploadedPhotos.length > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[var(--kn-surface)] ring-2 ring-[var(--kn-surface)] shadow-[0_3px_10px_rgba(25,31,40,0.16)] text-[var(--kn-brand)] flex items-center justify-center"
+                    className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#3182F6] ring-2 ring-[#FFFFFF] text-white flex items-center justify-center"
                   >
-                    <AppIcon name="camera" className="w-3.5 h-3.5" />
+                    <AppIcon name="camera" className="w-3 h-3" />
                   </span>
                 )}
               </button>
 
-              <div className="mt-3 flex items-center justify-center gap-1.5 flex-wrap max-w-full">
-                <h1 className="text-[21px] font-extrabold tracking-[-0.025em] text-[var(--kn-text-primary)] leading-tight [overflow-wrap:anywhere]">
-                  {profile.name}
-                </h1>
-                {profile.isSelf && (
-                  <span className="px-2 py-0.5 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] shrink-0">
-                    自分
-                  </span>
-                )}
-                {profile.groupRole === 'manager' && (
-                  <span className="px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shrink-0">
-                    マネージャー
-                  </span>
-                )}
-                {profile.groupRole === 'sub_manager' && (
-                  <span className="px-2 py-0.5 kn-tag kn-chat-sub-manager shrink-0">
-                    副マネージャー
-                  </span>
-                )}
-                {profile.isObOg && (
-                  <span className="px-2 py-0.5 kn-tag bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] shrink-0">
-                    OB/OG
-                  </span>
-                )}
-              </div>
-
-              <p className="mt-1 text-[13px] font-medium text-[var(--kn-text-secondary)] [overflow-wrap:anywhere]">
-                {profile.metaLine}
-              </p>
-
-              {followSummary && !profile.isSelf && (
-                <p className="mt-1.5 font-num tabular-nums text-[12px] font-semibold text-[var(--kn-text-muted)]">
-                  {followSummary.followingCount} フォロー · {followSummary.followerCount} フォロワー
-                </p>
-              )}
-
-              {(profile.groupTitle || profile.purposeBadge) && (
-                <div className="mt-2.5 flex items-center justify-center gap-1.5 flex-wrap max-w-full">
-                  {profile.groupTitle && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 kn-tag bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] max-w-full">
-                      <AppIcon name="users" className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{profile.groupTitle}</span>
-                    </span>
-                  )}
-                  {profile.purposeBadge && (
-                    <span className="px-2.5 py-1 kn-tag bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)]">
-                      {profile.purposeBadge}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Compact Secondary Actions Only (Primary 1:1 Chat Lives Exclusively in Sticky Footer) */}
-              {hasSecondaryActions && (
-                <div className="mt-3.5 pt-3.5 border-t border-[var(--kn-border-subtle)] w-full flex items-center justify-center gap-2">
-                  {onToggleFollow && (
+              <div className="flex items-center gap-1.5 pt-2.5 flex-wrap justify-end min-w-0">
+                {profile.isSelf ? (
+                  onEditMyProfile ? (
                     <button
                       type="button"
-                      aria-pressed={isFollowing}
-                      onClick={onToggleFollow}
-                      className={`flex-1 min-h-[44px] px-4 rounded-[14px] text-[13.5px] font-bold inline-flex items-center justify-center gap-2 transition-colors duration-150 kn-press smooth-tap ${
-                        isFollowing
-                          ? 'bg-[#F2F4F6] hover:bg-[#E7EBEF] text-[#333D4B]'
-                          : 'kn-toss-credit-bar-fill text-white shadow-[0_8px_18px_-8px_rgba(49,130,246,0.42)]'
-                      }`}
+                      onClick={onEditMyProfile}
+                      className="h-[34px] px-4 rounded-full bg-[#FFFFFF] hover:bg-[#F2F4F6] border border-[#D8DFE8] text-[#191F28] text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors kn-press smooth-tap"
                     >
-                      {isFollowing ? (
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="w-[16px] h-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          <circle cx="9.5" cy="8" r="3.5" />
-                          <path d="M3.5 19c0-3 2.7-5.2 6-5.2s6 2.2 6 5.2" />
-                          <path d="M16.5 11.5l2 2 3.5-4" />
-                        </svg>
-                      ) : (
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.1"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="w-[16px] h-[16px] shrink-0"
-                          aria-hidden="true"
-                        >
-                          <circle cx="9.5" cy="8" r="3.5" />
-                          <path d="M3.5 19c0-3 2.7-5.2 6-5.2s6 2.2 6 5.2" />
-                          <path d="M19 8v6M16 11h6" />
-                        </svg>
-                      )}
-                      <span>{isFollowing ? 'フォロー中' : 'フォローする'}</span>
+                      <AppIcon name="edit" className="w-3.5 h-3.5 shrink-0" />
+                      <span>プロフィールを編集</span>
                     </button>
-                  )}
-                  {profile.voiceIntroUrl && onToggleVoicePlay && (
-                    <button
-                      type="button"
-                      onClick={onToggleVoicePlay}
-                      aria-label={playingVoice ? '音声を停止' : '音声プロフィールを再生'}
-                      className={`${onToggleFollow ? 'px-4 shrink-0' : 'flex-1 px-4'} min-h-[42px] rounded-[14px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors kn-press smooth-tap ${
-                        playingVoice
-                          ? 'bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)]'
-                          : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
-                      }`}
-                    >
-                      <AppIcon name={playingVoice ? 'pause' : 'mic'} className="w-4 h-4 shrink-0 text-[var(--kn-brand)]" />
-                      <span>{playingVoice ? '停止' : '音声を聴く'}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Pure-White Unified Shadow Info Cards Stack */}
-          <div className={`px-4 pb-6 space-y-3 ${hasBio ? 'pt-3.5' : 'pt-3'}`}>
-            {/* Uploaded Photo Gallery */}
-            {uploadedPhotos.length > 0 && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[12px] font-bold text-[var(--kn-text-secondary)]">写真</h2>
-                  <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-text-muted)]">
-                    {uploadedPhotos.length}枚
-                  </span>
-                </div>
-                <div className={`grid gap-2 ${uploadedPhotos.length === 1 ? 'grid-cols-1' : uploadedPhotos.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                  {uploadedPhotos.map((ph, idx) => (
-                    <button
-                      key={`${ph.customUrl}-${idx}`}
-                      type="button"
-                      aria-label={`写真 ${idx + 1}枚目を拡大`}
-                      onClick={() => setLightboxState({ mode: 'gallery', index: idx })}
-                      className={`relative rounded-[16px] overflow-hidden bg-[var(--kn-surface-subtle)] kn-press smooth-tap ${
-                        uploadedPhotos.length === 1 ? 'aspect-[4/3]' : 'aspect-square'
-                      }`}
-                    >
-                      <EditorialPhoto scene={ph.scene} caption={ph.caption} customUrl={ph.customUrl} />
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Self Introduction / Bio */}
-            {hasBio && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-4 space-y-1.5">
-                <h2 className="text-[12px] font-bold text-[var(--kn-text-secondary)]">自己紹介</h2>
-                <p className="text-[14px] leading-[1.68] text-[var(--kn-text-primary)] whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {profile.bio!.trim()}
-                </p>
-              </section>
-            )}
-
-            {/* Campus Profile Rows (Light-Blue Icon Badges, No Duplicate Group Row) */}
-            {infoRows.length > 0 && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] overflow-hidden">
-                <div className="px-4 pt-3.5 pb-1">
-                  <h2 className="text-[12px] font-bold text-[var(--kn-text-secondary)]">基本プロフィール</h2>
-                </div>
-                <div className="divide-y divide-[var(--kn-border-subtle)]">
-                  {infoRows.map((row) => (
-                    <div key={row.label} className="px-4 py-3.5 flex items-center justify-between gap-4">
-                      <span className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[var(--kn-text-secondary)] shrink-0">
-                        <CuteProfileRowIcon kind={row.icon} />
-                        <span>{row.label}</span>
-                      </span>
-                      <span className="text-[13.5px] font-semibold text-[var(--kn-text-primary)] text-right min-w-0 [overflow-wrap:anywhere]">
-                        {row.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Common Courses */}
-            {(profile.commonCourses?.length ?? 0) > 0 && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[12px] font-bold text-[var(--kn-text-secondary)]">共通の履修授業</h2>
-                  <span className="font-num tabular-nums text-[11px] font-semibold text-[var(--kn-text-muted)]">
-                    {profile.commonCourses!.length}科目
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {profile.commonCourses!.map((course) => (
-                    <span
-                      key={course}
-                      className="px-3 py-1 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[12px] font-bold"
-                    >
-                      {course}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Common Free Slots */}
-            {(profile.freeSlots?.length ?? 0) > 0 && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-4 space-y-2.5">
-                <h2 className="text-[12px] font-bold text-[var(--kn-text-secondary)]">共通の空きコマ</h2>
-                <div className="flex flex-wrap gap-1.5">
-                  {profile.freeSlots!.map((slot) => (
-                    <span
-                      key={slot}
-                      className="px-3 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)] text-[12px] font-semibold"
-                    >
-                      {slot}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Voice Profile Card (Toss Blue Gradient Play Button) */}
-            {profile.voiceIntroUrl && onToggleVoicePlay && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-[14px] bg-[var(--kn-badge-blue-bg)] text-[var(--kn-brand)] flex items-center justify-center shrink-0">
-                    <AppIcon name="mic" className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-bold text-[var(--kn-text-primary)]">音声プロフィール</div>
-                    <div className="font-num text-[11.5px] text-[var(--kn-text-secondary)] mt-0.5">
-                      {profile.voiceIntroDurationSec ? `${profile.voiceIntroDurationSec}秒クリップ` : 'タップして聴く'}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onToggleVoicePlay}
-                  className="kn-toss-credit-card px-4 h-9 rounded-full text-white text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 kn-press smooth-tap"
-                >
-                  <AppIcon name={playingVoice ? 'pause' : 'play'} className="w-3 h-3" />
-                  <span>{playingVoice ? '停止' : '再生'}</span>
-                </button>
-              </section>
-            )}
-
-            {/* Group Manager Kick Action */}
-            {!profile.isSelf && canKickFromGroup && onKickFromGroup && (
-              <section className="rounded-[22px] bg-[var(--kn-surface)] shadow-[0_2px_12px_-2px_rgba(25,31,40,0.05)] p-3.5">
-                {kickConfirm ? (
-                  <div className="space-y-2.5">
-                    <p className="text-[12.5px] font-semibold text-[var(--kn-text-primary)] px-1">
-                      {profile.name}さんをこのグループから退出させますか？
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
+                  ) : null
+                ) : (
+                  <>
+                    {profile.voiceIntroUrl && onToggleVoicePlay && (
                       <button
                         type="button"
-                        onClick={() => setKickConfirm(false)}
-                        className="min-h-[42px] rounded-[14px] bg-[var(--kn-surface-subtle)] text-[13px] font-bold text-[var(--kn-text-secondary)] kn-press smooth-tap"
+                        aria-label={playingVoice ? '音声を停止' : '音声プロフィールを再生'}
+                        onClick={onToggleVoicePlay}
+                        className={`w-[34px] h-[34px] rounded-full inline-flex items-center justify-center shrink-0 transition-colors kn-press smooth-tap ${
+                          playingVoice
+                            ? 'bg-[#3182F6] text-white'
+                            : 'bg-[#FFFFFF] border border-[#D8DFE8] hover:bg-[#F2F4F6] text-[#191F28]'
+                        }`}
                       >
-                        キャンセル
+                        <AppIcon name={playingVoice ? 'pause' : 'mic'} className="w-4 h-4" />
                       </button>
+                    )}
+
+                    {onToggleFollow && (
+                      <button
+                        type="button"
+                        aria-pressed={isFollowing}
+                        onClick={onToggleFollow}
+                        className={`h-[34px] px-3.5 rounded-full text-[12.5px] font-bold inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
+                          isFollowing
+                            ? 'bg-[#FFFFFF] border border-[#D8DFE8] hover:bg-[#F2F4F6] text-[#191F28]'
+                            : 'bg-[#E8F3FF] hover:bg-[#DCEBFF] text-[#1B64DA]'
+                        }`}
+                      >
+                        {isFollowing ? 'フォロー中' : 'フォローする'}
+                      </button>
+                    )}
+
+                    {allowDirectChat && onStartDirectChat ? (
+                      <button
+                        type="button"
+                        onClick={handleDirectChatTap}
+                        className={`h-[34px] px-3.5 rounded-full text-[12.5px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
+                          isMessagingApproved
+                            ? 'bg-[#3182F6] hover:bg-[#1B64DA] text-white'
+                            : 'bg-[#F2F4F6] text-[#8B95A1]'
+                        }`}
+                      >
+                        <AppIcon name={isMessagingApproved ? 'message' : 'lock'} className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isMessagingApproved ? '1:1トーク' : '承認待ち'}</span>
+                      </button>
+                    ) : showRequestFooter ? (
                       <button
                         type="button"
                         onClick={() => {
-                          setKickConfirm(false);
-                          onKickFromGroup();
+                          if (!isMessagingApproved) {
+                            onRequireVerifyToast?.('本人確認が完了するとトークリクエストを送れます');
+                            return;
+                          }
+                          if (onOpenMsgLike) {
+                            onOpenMsgLike();
+                          } else {
+                            onRequestLike?.();
+                          }
                         }}
-                        className="min-h-[42px] rounded-[14px] bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] text-[13px] font-bold kn-press smooth-tap"
+                        className={`h-[34px] px-3.5 rounded-full text-[12.5px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors kn-press smooth-tap ${
+                          !isMessagingApproved || requestCooldownMessage
+                            ? 'bg-[#F2F4F6] text-[#8B95A1]'
+                            : profile.liked
+                              ? 'bg-[#F2F4F6] border border-[#D1D6DB] text-[#191F28]'
+                              : 'bg-[#3182F6] hover:bg-[#1B64DA] text-white'
+                        }`}
                       >
-                        退出させる
+                        {!isMessagingApproved ? (
+                          <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <StarConnectSvg filled={Boolean(profile.liked)} className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {!isMessagingApproved
+                            ? '事務局承認待ち'
+                            : requestCooldownMessage
+                              ? '申請制限中'
+                              : profile.liked
+                                ? 'リクエスト済'
+                                : 'トークリクエストを送る'}
+                        </span>
                       </button>
-                    </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Name, KomaTomo Badges, Bio & Twitter-Style Inline Metadata */}
+            <div className="px-4 pt-3 space-y-2">
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h1 className="text-[21px] font-extrabold tracking-[-0.03em] text-[#191F28] leading-tight [overflow-wrap:anywhere]">
+                    {profile.name}
+                  </h1>
+                  {profile.isSelf && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F2F4F6] text-[#4E5968] text-[11px] font-semibold leading-none shrink-0">
+                      自分
+                    </span>
+                  )}
+                  {profile.groupRole === 'manager' && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
+                      マネージャー
+                    </span>
+                  )}
+                  {profile.groupRole === 'sub_manager' && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">
+                      副マネージャー
+                    </span>
+                  )}
+                  {profile.isObOg && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
+                      OB/OG
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-[13px] font-medium text-[#6B7684] [overflow-wrap:anywhere]">
+                  {profile.metaLine}
+                </p>
+              </div>
+
+              {hasBio && (
+                <p className="text-[14px] leading-[1.58] text-[#191F28] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {profile.bio!.trim()}
+                </p>
+              )}
+
+              {/* X / Twitter–Style Compact Metadata Row */}
+              {(profile.universityName || birthplaceSet || profile.purposeBadge || profile.groupTitle) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-medium text-[#6B7684]">
+                  {isMeaningfulText(profile.universityName) && (
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      <AppIcon name="school" className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
+                      <span className="truncate">{profile.universityName}</span>
+                    </span>
+                  )}
+                  {birthplaceSet && (
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      <AppIcon name="pinOutline" className="w-3.5 h-3.5 text-[#8B95A1] shrink-0" />
+                      <span className="truncate">{profile.birthplace}</span>
+                    </span>
+                  )}
+                  {profile.purposeBadge && (
+                    <span className="inline-flex items-center gap-1 min-w-0 text-[#1B64DA] font-semibold">
+                      <AppIcon name="target" className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{profile.purposeBadge}</span>
+                    </span>
+                  )}
+                  {profile.groupTitle && (
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      <AppIcon name="users" className="w-3.5 h-3.5 text-[#3182F6] shrink-0" />
+                      <span className="truncate text-[#333D4B] font-semibold">{profile.groupTitle}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Stats Row: 投稿 · 写真 · フォロー · フォロワー */}
+              <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-0.5 font-num tabular-nums text-[12.5px] text-[#6B7684]">
+                <button
+                  type="button"
+                  onClick={() => switchTab('feeds')}
+                  className="inline-flex items-center gap-1 hover:text-[#191F28] transition-colors smooth-tap"
+                >
+                  <strong className="font-extrabold text-[#191F28]">{authoredFeeds?.length ?? 0}</strong>
+                  <span>投稿</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('info')}
+                  className="hover:text-[#191F28] transition-colors smooth-tap"
+                >
+                  <strong className="font-extrabold text-[#191F28]">{uploadedPhotos.length}</strong> 写真
+                </button>
+                {allowFollowStatsVisible && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!canOpenFollowList}
+                      onClick={() => setFollowListKind('following')}
+                      className="inline-flex items-center gap-1 enabled:hover:text-[#191F28] enabled:cursor-pointer disabled:cursor-default transition-colors smooth-tap"
+                    >
+                      <strong className="font-extrabold text-[#191F28]">{followSummary?.followingCount ?? 0}</strong>
+                      <span>フォロー</span>
+                      {profile.isSelf && profile.showFollowStats === false && (
+                        <AppIcon name="lock" className="w-3 h-3 text-[#8B95A1]" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canOpenFollowList}
+                      onClick={() => setFollowListKind('followers')}
+                      className="inline-flex items-center gap-1 enabled:hover:text-[#191F28] enabled:cursor-pointer disabled:cursor-default transition-colors smooth-tap"
+                    >
+                      <strong className="font-extrabold text-[#191F28]">{followSummary?.followerCount ?? 0}</strong>
+                      <span>フォロワー</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+            </div>
+
+            {/* 4. Sticky Tab Bar (KomaNavi Brand Blue Sliding Indicator) */}
+            {(() => {
+              const visibleTabs = [
+                { id: 'feeds' as const, label: 'フィード', icon: 'image' as const },
+                ...(allowGroupsVisible ? [{ id: 'groups' as const, label: 'グループ', icon: 'users' as const }] : []),
+                { id: 'info' as const, label: 'プロフィール', icon: 'user' as const },
+              ];
+              const gridCls = visibleTabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2';
+              const activeIdx = Math.max(0, visibleTabs.findIndex((t) => t.id === effectiveActiveTab));
+              return (
+                <div ref={tabBarRef} className={`mt-3.5 border-b border-[#E8EDF3] grid ${gridCls} bg-[#FFFFFF] sticky top-0 z-10`}>
+                  {visibleTabs.map((tab) => {
+                    const active = effectiveActiveTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => switchTab(tab.id)}
+                        className={`relative h-[44px] flex items-center justify-center gap-1.5 text-[13px] font-bold transition-colors smooth-tap ${
+                          active ? 'text-[#191F28]' : 'text-[#8B95A1] hover:text-[#4E5968]'
+                        }`}
+                      >
+                        <AppIcon name={tab.icon} className="w-[15px] h-[15px] shrink-0" />
+                        <span>{tab.label}</span>
+                        {tab.id === 'groups' && profile.isSelf && profile.showGroups === false && (
+                          <AppIcon name="lock" className="w-3 h-3 text-[#8B95A1] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                  <span
+                    ref={indicatorRef}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-0 flex justify-center transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{
+                      width: `${100 / visibleTabs.length}%`,
+                      transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
+                    }}
+                  >
+                    <span className="w-12 h-[2.5px] rounded-full bg-[#3182F6]" />
+                  </span>
+                </div>
+              );
+            })()}
+
+            {/* 5. Active Tab Content on Signature KomaNavi Soft #F2F4F6 Canvas (Swipeable) */}
+            <div {...tabSwipeHandlers} className="bg-[#F2F4F6] min-h-[380px] overflow-x-hidden">
+            <div key={effectiveActiveTab} data-community-panel className={tabAnimClass}>
+            {effectiveActiveTab === 'feeds' && (
+              <div>
+                {activityLoading && (!authoredFeeds || authoredFeeds.length === 0) ? (
+                  <div className="px-4 py-4 space-y-4" aria-busy="true" aria-label="フィードを読み込み中">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <div key={idx} className="space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="kn-skeleton-block w-9 h-9 rounded-full shrink-0" />
+                          <div className="flex-1 space-y-1.5">
+                            <div className="kn-skeleton-block h-3.5 w-28 rounded" />
+                            <div className="kn-skeleton-block h-3 w-20 rounded" />
+                          </div>
+                        </div>
+                        <div className="kn-skeleton-block h-4 w-full rounded" />
+                        <div className="kn-skeleton-block h-36 w-full rounded-[14px]" />
+                      </div>
+                    ))}
+                  </div>
+                ) : feedsError && (!authoredFeeds || authoredFeeds.length === 0) ? (
+                  <div className="py-14 px-6 flex flex-col items-center text-center gap-2">
+                    <span className="w-14 h-14 rounded-full bg-[#F2F6FB] flex items-center justify-center text-[#3182F6]">
+                      <AppIcon name="alert" className="w-6 h-6" />
+                    </span>
+                    <p className="text-[14.5px] font-bold text-[#191F28] mt-1">フィードを読み込めませんでした</p>
+                    <p className="text-[12.5px] text-[#8B95A1]">
+                      通信状況を確認してもう一度お試しください
+                    </p>
+                    {onRetryActivity && (
+                      <button
+                        type="button"
+                        onClick={onRetryActivity}
+                        className="mt-2 h-9 px-4 rounded-full bg-[#3182F6] text-white text-[13px] font-bold kn-press smooth-tap"
+                      >
+                        再読み込み
+                      </button>
+                    )}
+                  </div>
+                ) : !authoredFeeds || authoredFeeds.length === 0 ? (
+                  <div className="py-16 px-6 flex flex-col items-center text-center gap-2">
+                    <span className="w-14 h-14 rounded-full bg-[#F2F6FB] flex items-center justify-center text-[#3182F6]">
+                      <AppIcon name="camera" className="w-6 h-6" />
+                    </span>
+                    <p className="text-[14.5px] font-bold text-[#191F28] mt-1">まだ投稿がありません</p>
+                    <p className="text-[12.5px] text-[#8B95A1]">
+                      投稿したフィードがここに並びます
+                    </p>
+                    {profile.isSelf && onCreatePost && (
+                      <button
+                        type="button"
+                        onClick={onCreatePost}
+                        className="mt-2 h-9 px-4 rounded-full bg-[#3182F6] text-white text-[13px] font-bold kn-press smooth-tap"
+                      >
+                        投稿してみる
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setKickConfirm(true)}
-                    className="w-full min-h-[44px] rounded-[14px] text-[13px] font-bold text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] transition-colors kn-press smooth-tap"
-                  >
-                    このグループから退出させる
-                  </button>
-                )}
-              </section>
-            )}
-          </div>
-        </div>
+                  <ul className="px-4 py-3 space-y-3">
+                    {authoredFeeds.map((post) => {
+                      const photos = (post.photoUrls && post.photoUrls.length > 0
+                        ? post.photoUrls
+                        : post.photoUrl
+                          ? [post.photoUrl]
+                          : []).slice(0, 6);
+                      return (
+                        <li key={post.id}>
+                          <button
+                            type="button"
+                            disabled={!onOpenFeedPost}
+                            onClick={() => onOpenFeedPost?.(post.id)}
+                            className="w-full rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] p-4 text-left hover:bg-[#FAFBFD] transition-colors space-y-2.5 kn-press smooth-tap"
+                          >
+                            {/* HelloTalk Moments Header */}
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                {avatarPhotoItem ? (
+                                  <KomaPhotoAvatar
+                                    photo={avatarPhotoItem}
+                                    doodleIdx={profile.doodleIdx}
+                                    name={profile.name}
+                                    sizeClass="w-9 h-9 shrink-0"
+                                  />
+                                ) : (
+                                  <UserAvatar
+                                    doodleIdx={profile.doodleIdx}
+                                    customPhotoUrl={primaryPhotoUrl}
+                                    sizeClass="w-9 h-9 shrink-0"
+                                  />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[14px] font-bold text-[#191F28] truncate">
+                                      {profile.name}
+                                    </span>
+                                    <span className="px-2 py-[1px] rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[10.5px] font-semibold shrink-0">
+                                      {post.category}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11.5px] text-[#8B95A1] truncate">
+                                    {profile.metaLine}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="text-[11.5px] text-[#8B95A1] font-num shrink-0">
+                                {post.createdAt}
+                              </span>
+                            </div>
 
-        {/* Sticky Safe-Area Primary Action Footer (Single Toss Blue Gradient CTA) */}
-        <footer className="shrink-0 bg-[var(--kn-surface)] border-t border-[var(--kn-border-subtle)] px-4 pt-3 pb-[max(14px,var(--sab))]">
-          {profile.isSelf ? (
-            onEditMyProfile ? (
-              <button
-                type="button"
-                onClick={onEditMyProfile}
-                className="kn-toss-credit-card w-full min-h-[50px] px-4 rounded-[18px] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 kn-press smooth-tap"
-              >
-                <AppIcon name="edit" className="w-4 h-4 shrink-0" />
-                <span>プロフィールを編集</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full min-h-[50px] px-4 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[15px] font-bold transition-colors kn-press smooth-tap"
-              >
-                閉じる
-              </button>
-            )
-          ) : allowDirectChat && onStartDirectChat ? (
-            <button
-              type="button"
-              onClick={handleDirectChatTap}
-              className={`w-full min-h-[50px] px-4 rounded-[18px] text-[15px] font-bold inline-flex items-center justify-center gap-2 kn-press smooth-tap ${
-                isMessagingApproved
-                  ? 'kn-toss-credit-card text-white'
-                  : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-              }`}
-            >
-              <AppIcon name={isMessagingApproved ? 'message' : 'lock'} className="w-[18px] h-[18px] shrink-0" />
-              <span>{isMessagingApproved ? '1:1トークを送る' : '事務局承認待ち'}</span>
-            </button>
-          ) : showRequestFooter ? (
-            <div className="flex items-center gap-2.5">
-              {onRequestLike && (
-                <button
-                  type="button"
-                  onClick={onRequestLike}
-                  className={`flex-1 min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors smooth-tap ${
-                    requestCooldownMessage
-                      ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] opacity-70'
-                      : profile.liked
-                        ? 'bg-[var(--kn-surface)] ring-1 ring-inset ring-[var(--kn-text-primary)] text-[var(--kn-text-primary)]'
-                        : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
-                  }`}
-                >
-                  <StarConnectSvg filled={Boolean(profile.liked)} className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {requestCooldownMessage ? '申請制限中' : profile.liked ? 'リクエスト済' : 'トーク申請'}
-                  </span>
-                </button>
-              )}
-              {profile.matched && onStartDirectChat ? (
-                <button
-                  type="button"
-                  onClick={handleDirectChatTap}
-                  className={`flex-1 min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 kn-press smooth-tap ${
-                    isMessagingApproved
-                      ? 'kn-toss-credit-card text-white'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-                  }`}
-                >
-                  <AppIcon name={isMessagingApproved ? 'message' : 'lock'} className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{isMessagingApproved ? 'メッセージを送る' : '事務局承認待ち'}</span>
-                </button>
-              ) : onOpenMsgLike ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!isMessagingApproved) {
-                      onRequireVerifyToast?.('本人確認が完了するとトーク申請できます');
-                      return;
-                    }
-                    onOpenMsgLike();
-                  }}
-                  className={`flex-[1.25] min-w-0 h-12 px-3 rounded-[18px] text-[13px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1.5 kn-press smooth-tap ${
-                    isMessagingApproved
-                      ? 'kn-toss-credit-card text-white'
-                      : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
-                  }`}
-                >
-                  {!isMessagingApproved && <AppIcon name="lock" className="w-3.5 h-3.5 shrink-0" />}
-                  <span className="truncate">{isMessagingApproved ? 'トーク申請' : '事務局承認待ち'}</span>
-                </button>
-              ) : null}
+                            {/* Body Text */}
+                            {post.caption?.trim() && (
+                              <p className="text-[14.5px] leading-[1.6] text-[#191F28] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                {post.caption.trim()}
+                              </p>
+                            )}
+
+                            {/* HelloTalk Moments Photo Layout */}
+                            {photos.length === 1 && (
+                              <div className="relative aspect-[16/10] w-full rounded-[16px] overflow-hidden border border-[#EEF2F7] bg-[#F2F4F6]">
+                                <CachedNextImage
+                                  src={photos[0]}
+                                  alt=""
+                                  fill
+                                  sizes="(max-width: 560px) 92vw, 520px"
+                                  className="object-cover"
+                                />
+                              </div>
+                            )}
+                            {photos.length === 2 && (
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {photos.map((src, i) => (
+                                  <div
+                                    key={`${post.id}-p-${i}`}
+                                    className="relative aspect-square rounded-[14px] overflow-hidden border border-[#EEF2F7] bg-[#F2F4F6]"
+                                  >
+                                    <CachedNextImage
+                                      src={src}
+                                      alt=""
+                                      fill
+                                      sizes="45vw"
+                                      className="object-cover"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {photos.length >= 3 && (
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {photos.map((src, i) => (
+                                  <div
+                                    key={`${post.id}-p-${i}`}
+                                    className="relative aspect-square rounded-[12px] overflow-hidden border border-[#EEF2F7] bg-[#F2F4F6]"
+                                  >
+                                    <CachedNextImage
+                                      src={src}
+                                      alt=""
+                                      fill
+                                      sizes="31vw"
+                                      className="object-cover"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Action Counters Row */}
+                            <div className="flex items-center gap-5 pt-0.5 text-[12.5px] text-[#6B7684] font-num tabular-nums">
+                              <span className="inline-flex items-center gap-1.5">
+                                <AppIcon name="heart" className="w-4 h-4" />
+                                <span>{post.likeCount ?? 0}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <AppIcon name="messageOutline" className="w-4 h-4" />
+                                <span>{post.comments?.length ?? 0}</span>
+                              </span>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {effectiveActiveTab === 'groups' && allowGroupsVisible && (
+              <div className="px-4 py-3">
+                {activityLoading && (!joinedGroups || joinedGroups.length === 0) ? (
+                  <div className="space-y-2.5" aria-busy="true" aria-label="グループを読み込み中">
+                    <div className="kn-skeleton-block h-14 w-full rounded-[14px]" />
+                    <div className="kn-skeleton-block h-14 w-full rounded-[14px]" />
+                  </div>
+                ) : groupsError && (!joinedGroups || joinedGroups.length === 0) ? (
+                  <div className="py-14 px-6 flex flex-col items-center text-center gap-2">
+                    <span className="w-14 h-14 rounded-full bg-[#F2F6FB] flex items-center justify-center text-[#3182F6]">
+                      <AppIcon name="alert" className="w-6 h-6" />
+                    </span>
+                    <p className="text-[14px] font-bold text-[#191F28] mt-1">グループを読み込めませんでした</p>
+                    {onRetryActivity && (
+                      <button
+                        type="button"
+                        onClick={onRetryActivity}
+                        className="mt-2 h-9 px-4 rounded-full bg-[#3182F6] text-white text-[13px] font-bold kn-press smooth-tap"
+                      >
+                        再読み込み
+                      </button>
+                    )}
+                  </div>
+                ) : !joinedGroups || joinedGroups.length === 0 ? (
+                  <div className="py-14 px-6 flex flex-col items-center text-center gap-2">
+                    <span className="w-14 h-14 rounded-full bg-[#F2F6FB] flex items-center justify-center text-[#3182F6]">
+                      <AppIcon name="users" className="w-6 h-6" />
+                    </span>
+                    <p className="text-[14px] font-bold text-[#191F28] mt-1">参加中のグループはありません</p>
+                    {profile.isSelf && onExploreGroups && (
+                      <button
+                        type="button"
+                        onClick={onExploreGroups}
+                        className="mt-2 h-9 px-4 rounded-full bg-[#3182F6] text-white text-[13px] font-bold kn-press smooth-tap"
+                      >
+                        グループを探す
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <ul className="space-y-2.5">
+                    {joinedGroups.map((room) => {
+                      const memberCount = room.members?.length || room.memberNames.length;
+                      const capacityText = room.isUnlimited || !room.maxMembers
+                        ? `${memberCount}名`
+                        : `${memberCount}/${room.maxMembers}名`;
+                      return (
+                        <li key={room.id}>
+                          <button
+                            type="button"
+                            disabled={!onOpenGroup}
+                            onClick={() => onOpenGroup?.(room.id)}
+                            className="w-full p-3.5 rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] hover:bg-[#F7FAFF] flex items-center gap-3 text-left transition-colors kn-press smooth-tap"
+                          >
+                            <div className="relative w-12 h-12 rounded-[12px] overflow-hidden bg-[#E8F3FF] shrink-0 flex items-center justify-center">
+                              {room.coverImageUrl ? (
+                                <CachedNextImage
+                                  src={room.coverImageUrl}
+                                  alt={room.title}
+                                  fill
+                                  sizes="48px"
+                                  className="object-cover"
+                                />
+                              ) : (
+                                <AppIcon name="users" className="w-5 h-5 text-[#3182F6]" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[14px] font-bold text-[#191F28] truncate">
+                                {room.title}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                                <span className="px-2 py-[1px] rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[10.5px] font-semibold shrink-0">
+                                  {room.category}
+                                </span>
+                                <span className="font-num tabular-nums text-[12px] text-[#6B7684] truncate">
+                                  {capacityText}
+                                </span>
+                              </div>
+                            </div>
+                            {onOpenGroup && (
+                              <AppIcon name="chevronRight" className="w-4 h-4 text-[#B0B8C1] shrink-0" />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {effectiveActiveTab === 'info' && (
+              <div className="px-4 py-3.5 space-y-3">
+                {uploadedPhotos.length > 0 && (
+                  <section className="rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-[12.5px] font-bold text-[#4E5968]">写真</h2>
+                      <span className="font-num tabular-nums text-[11.5px] font-semibold text-[#8B95A1]">
+                        {uploadedPhotos.length}枚
+                      </span>
+                    </div>
+                    <div className={`grid gap-2 ${uploadedPhotos.length === 1 ? 'grid-cols-1' : uploadedPhotos.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                      {uploadedPhotos.map((ph, idx) => (
+                        <button
+                          key={`${ph.customUrl}-${idx}`}
+                          type="button"
+                          aria-label={`写真 ${idx + 1}枚目を拡大`}
+                          onClick={() => setLightboxState({ mode: 'gallery', index: idx })}
+                          className={`relative rounded-[14px] overflow-hidden border border-[#EEF2F7] bg-[#F2F4F6] kn-press smooth-tap ${
+                            uploadedPhotos.length === 1 ? 'aspect-[16/10]' : 'aspect-square'
+                          }`}
+                        >
+                          <EditorialPhoto scene={ph.scene} caption={ph.caption} customUrl={ph.customUrl} />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {infoRows.length > 0 && (
+                  <section className="rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] overflow-hidden">
+                    <div className="px-4 pt-3.5 pb-1">
+                      <h2 className="text-[12.5px] font-bold text-[#4E5968]">基本プロフィール</h2>
+                    </div>
+                    <div className="divide-y divide-[#EEF2F7]">
+                      {infoRows.map((row) => (
+                        <div key={row.label} className="px-4 py-3 flex items-center justify-between gap-4">
+                          <span className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#4E5968] shrink-0">
+                            <CuteProfileRowIcon kind={row.icon} />
+                            <span>{row.label}</span>
+                          </span>
+                          <span
+                            className={`text-[13.5px] text-right min-w-0 [overflow-wrap:anywhere] ${
+                              row.muted
+                                ? 'font-medium text-[#8B95A1]'
+                                : 'font-semibold text-[#191F28]'
+                            }`}
+                          >
+                            {row.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {(profile.commonCourses?.length ?? 0) > 0 && (
+                  <section className="rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] p-4 space-y-2.5">
+                    <h2 className="text-[12.5px] font-bold text-[#4E5968]">共通の履修授業</h2>
+                    <div className="flex flex-wrap gap-1.5">
+                      {profile.commonCourses!.map((course) => (
+                        <span
+                          key={course}
+                          className="px-2.5 py-1 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[12px] font-semibold"
+                        >
+                          {course}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {!profile.isSelf && canKickFromGroup && onKickFromGroup && (
+                  <section className="rounded-[20px] bg-[#FFFFFF] border border-[#E8EDF3] p-3.5">
+                    {kickConfirm ? (
+                      <div className="space-y-2.5">
+                        <p className="text-[12.5px] font-semibold text-[#191F28] px-1">
+                          {profile.name}さんをこのグループから退出させますか？
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setKickConfirm(false)}
+                            className="min-h-[40px] rounded-[12px] bg-[#FFFFFF] border border-[#E5E8EB] text-[13px] font-bold text-[#4E5968] kn-press smooth-tap"
+                          >
+                            キャンセル
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKickConfirm(false);
+                              onKickFromGroup();
+                            }}
+                            className="min-h-[40px] rounded-[12px] bg-[var(--kn-status-danger)] text-white text-[13px] font-bold kn-press smooth-tap"
+                          >
+                            退出させる
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setKickConfirm(true)}
+                        className="w-full min-h-[40px] rounded-[12px] text-[13px] font-bold text-[var(--kn-status-danger)] hover:bg-[var(--kn-badge-pink-bg)] transition-colors kn-press smooth-tap"
+                      >
+                        このグループから退出させる
+                      </button>
+                    )}
+                  </section>
+                )}
+              </div>
+            )}
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full min-h-[50px] px-4 rounded-[18px] bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] text-[14.5px] font-bold transition-colors kn-press smooth-tap"
-            >
-              トークに戻る
-            </button>
-          )}
-        </footer>
-      </div>
+            </div>
+          </div>
+          {bottomChrome}
+        </div>
       </TabletFloatingWindow>
+
+      <CampusFollowListSheet
+        open={followListKind !== null}
+        targetUserId={profile.id}
+        targetName={profile.name}
+        initialKind={followListKind ?? 'following'}
+        currentUserId={currentUserId}
+        isGuest={isGuest}
+        followingIds={new Set(followingIds)}
+        knownUsers={knownUsers}
+        onToggleFollow={(tid) => onToggleFollowById?.(tid)}
+        onClose={() => setFollowListKind(null)}
+      />
 
       <KomaAvatarLightbox
         open={lightboxState !== null}

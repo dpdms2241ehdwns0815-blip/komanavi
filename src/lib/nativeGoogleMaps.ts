@@ -21,7 +21,15 @@ interface NativeMapBoundsPluginInterface {
     rects?: Array<{ left: number; top: number; right: number; bottom: number }>;
     clear?: boolean;
   }): Promise<void>;
-  setMapVisible(options: { mapId: string; visible: boolean }): Promise<void>;
+  setMapVisible(options: {
+    mapId: string;
+    visible: boolean;
+    pause?: boolean;
+    left?: number;
+    top?: number;
+    width?: number;
+    height?: number;
+  }): Promise<void>;
   captureSnapshot(options: {
     mapId: string;
     maxWidthPx?: number;
@@ -148,10 +156,30 @@ export async function setNativeMapObstacleRects(
   }
 }
 
-export async function setNativeMapVisible(mapId: string, visible: boolean): Promise<void> {
+export async function setNativeMapVisible(
+  mapId: string,
+  visible: boolean,
+  options?: {
+    pause?: boolean;
+    bounds?: NormalizedMapRect | null;
+  }
+): Promise<void> {
   if (typeof window === 'undefined' || !Capacitor.isNativePlatform() || !mapId) return;
   try {
-    await NativeMapBounds.setMapVisible({ mapId, visible });
+    const b = options?.bounds;
+    await NativeMapBounds.setMapVisible({
+      mapId,
+      visible,
+      ...(typeof options?.pause === 'boolean' ? { pause: options.pause } : {}),
+      ...(b && Number.isFinite(b.left) && Number.isFinite(b.top) && Number.isFinite(b.width) && Number.isFinite(b.height)
+        ? {
+            left: Math.round(b.left),
+            top: Math.round(b.top),
+            width: Math.round(b.width),
+            height: Math.round(b.height),
+          }
+        : {}),
+    });
   } catch {
     // Graceful no-op on iOS or pre-snapshot APK builds
   }

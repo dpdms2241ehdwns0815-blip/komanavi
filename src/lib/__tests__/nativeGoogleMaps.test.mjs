@@ -760,10 +760,14 @@ test('chat attachments keep a clipped map while standalone meetup modals support
   assert.ok(locationPickerSrc.includes('className="absolute inset-0"'));
   assert.ok(locationPickerSrc.includes("isNativeMap ? '!bg-transparent' : ''"));
 
-  assert.ok(locationPickerSrc.includes("hasBottomDock ? 'osm' : resolveConfiguredMapProvider()"));
+  assert.ok(locationPickerSrc.includes('resolveConfiguredMapProvider()'));
+  assert.ok(locationPickerSrc.includes("const provider: MapProvider = 'osm';"));
   assert.ok(locationPickerSrc.includes('provider={provider}'));
-  assert.ok(!chatOverlaysSrc.includes('isNativeLocationAttach'));
-  assert.ok(!tgAttachSrc.includes('isNativeLocationAttach'));
+  assert.ok(locationPickerSrc.includes('data-native-map-sheet'));
+  assert.ok(chatOverlaysSrc.includes('isNativeLocationAttach'));
+  assert.ok(tgAttachSrc.includes('isNativeLocationAttach'));
+  assert.ok(chatOverlaysSrc.includes('data-native-map-scope'));
+  assert.ok(tgAttachSrc.includes('data-native-map-scope'));
   assert.ok(chatOverlaysSrc.includes('isNativeMapPicker'));
   assert.ok(chatOverlaysSrc.includes('isNativeMeetupViewer'));
   assert.ok(tgAttachSrc.includes("getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')"));

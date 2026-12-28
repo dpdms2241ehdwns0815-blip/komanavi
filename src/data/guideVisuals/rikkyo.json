@@ -1,0 +1,94 @@
+{
+  "id": "rikkyo",
+  "name": "立教大学",
+  "summary": "立教大学（りっきょうだいがく、英語: Rikkyo University）は、東京都豊島区西池袋に本部を置く日本の私立大学。1874年創立、1883年大学設置。大学の略称は立教（りっきょう）、立大（りつだい）、英語でのスクール・ニックネームはSaint Paul's。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Rikkyo_University_Bldg._1.jpg/960px-Rikkyo_University_Bldg._1.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Rikkyo_University_Bldg._1.jpg/960px-Rikkyo_University_Bldg._1.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "立教大学池袋キャンパス 本館（モリス館）",
+    "caption": "立教大学池袋キャンパス 本館（モリス館）",
+    "author": "Aw1805",
+    "license": "CC BY-SA 4.0",
+    "credit": "Aw1805 · CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rikkyo_University_Bldg._1.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Rikkyo_school_bus.jpg/960px-Rikkyo_school_bus.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Rikkyo_school_bus.jpg/960px-Rikkyo_school_bus.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "立教大学 キャンパス風景",
+    "caption": "立教学院のスクールバス",
+    "credit": "Wikimedia Commons (CC0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Rikkyo_University_1.jpg/960px-Rikkyo_University_1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Rikkyo_University_1.jpg/960px-Rikkyo_University_1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "立教大学 キャンパス風景",
+      "caption": "立教大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Rikkyo_school_bus.jpg/960px-Rikkyo_school_bus.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Rikkyo_school_bus.jpg/960px-Rikkyo_school_bus.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "立教大学 キャンパス風景",
+      "caption": "立教学院のスクールバス",
+      "credit": "Dashi-chazuke · CC0",
+      "useInGuide": true,
+      "author": "Dashi-chazuke",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rikkyo_school_bus.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg/960px-All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg/960px-All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "立教大学 キャンパス風景",
+      "caption": "立教大学 キャンパス風景",
+      "credit": "phosphor · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "phosphor",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:All_Saints_Chapel_(%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82)_in_Rikkyo_(St._Paul%27s)_University_(%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6)_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio_-_phosphor.jpg/960px-All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio_-_phosphor.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio_-_phosphor.jpg/960px-All_Saints_Chapel_%28%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82%29_in_Rikkyo_%28St._Paul%27s%29_University_%28%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6%29_-_panoramio_-_phosphor.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "立教大学 キャンパス風景",
+      "caption": "立教大学 キャンパス風景",
+      "credit": "phosphor · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "phosphor",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:All_Saints_Chapel_(%E8%AB%B8%E8%81%96%E5%BE%92%E7%A4%BC%E6%8B%9D%E5%A0%82)_in_Rikkyo_(St._Paul%27s)_University_(%E7%AB%8B%E6%95%99%E5%A4%A7%E5%AD%A6)_-_panoramio_-_phosphor.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Rikkyo_University_Niiza.JPG/960px-Rikkyo_University_Niiza.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Rikkyo_University_Niiza.JPG/960px-Rikkyo_University_Niiza.JPG",
+      "width": 960,
+      "height": 636,
+      "alt": "立教大学 キャンパス風景",
+      "caption": "立教大学 キャンパス風景",
+      "credit": "Nyao148 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Nyao148",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rikkyo_University_Niiza.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

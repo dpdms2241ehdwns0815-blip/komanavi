@@ -1,0 +1,102 @@
+{
+  "id": "hokudai",
+  "name": "北海道大学",
+  "summary": "北海道大学（ほっかいどうだいがく、英語: Hokkaido University）は、北海道札幌市北区および函館市にある国立大学である。略称は北大（ほくだい）。 1876年（明治9年）創立の札幌農学校を前身とする。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg/960px-Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg/960px-Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "北海道大学 キャンパス風景",
+    "caption": "北海道大学 キャンパス風景",
+    "credit": "T DMY · CC BY 3.0",
+    "author": "T DMY",
+    "license": "CC BY 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/%E3%82%A8%E3%82%BE%E3%82%AA%E3%82%AA%E3%82%AB%E3%83%9F%E5%89%A5%E8%A3%BD%E3%83%BB%E9%96%8B%E6%8B%93%E8%A8%98%E5%BF%B5%E9%A4%A8%EF%BC%91%EF%BC%99%EF%BC%98%EF%BC%94%EF%BC%90%EF%BC%99%EF%BC%91%EF%BC%94.jpg",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/40/%E3%82%A8%E3%82%BE%E3%82%AA%E3%82%AA%E3%82%AB%E3%83%9F%E5%89%A5%E8%A3%BD%E3%83%BB%E9%96%8B%E6%8B%93%E8%A8%98%E5%BF%B5%E9%A4%A8%EF%BC%91%EF%BC%99%EF%BC%98%EF%BC%94%EF%BC%90%EF%BC%99%EF%BC%91%EF%BC%94.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "北海道大学 キャンパス風景",
+    "caption": "* Photographer: Hiroshi Kibe Photo: User: katsuya Shooting date: 1984.09.14 Lo…",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg/960px-Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg/960px-Hokkaido_Univ.%EF%BC%8F%E5%8C%97%E5%A4%A7%E8%BE%B2%E5%AD%A6%E9%83%A8_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "北海道大学 キャンパス風景",
+      "caption": "北海道大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/%E3%82%A8%E3%82%BE%E3%82%AA%E3%82%AA%E3%82%AB%E3%83%9F%E5%89%A5%E8%A3%BD%E3%83%BB%E9%96%8B%E6%8B%93%E8%A8%98%E5%BF%B5%E9%A4%A8%EF%BC%91%EF%BC%99%EF%BC%98%EF%BC%94%EF%BC%90%EF%BC%99%EF%BC%91%EF%BC%94.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/40/%E3%82%A8%E3%82%BE%E3%82%AA%E3%82%AA%E3%82%AB%E3%83%9F%E5%89%A5%E8%A3%BD%E3%83%BB%E9%96%8B%E6%8B%93%E8%A8%98%E5%BF%B5%E9%A4%A8%EF%BC%91%EF%BC%99%EF%BC%98%EF%BC%94%EF%BC%90%EF%BC%99%EF%BC%91%EF%BC%94.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "北海道大学 キャンパス風景",
+      "caption": "* Photographer: Hiroshi Kibe Photo: User: katsuya Shooting date: 1984.09.14 Lo…",
+      "credit": "Ｋａｔｕｕｙａ at Japanese Wikipedia · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Ｋａｔｕｕｙａ at Japanese Wikipedia",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E3%82%A8%E3%82%BE%E3%82%AA%E3%82%AA%E3%82%AB%E3%83%9F%E5%89%A5%E8%A3%BD%E3%83%BB%E9%96%8B%E6%8B%93%E8%A8%98%E5%BF%B5%E9%A4%A8%EF%BC%91%EF%BC%99%EF%BC%98%EF%BC%94%EF%BC%90%EF%BC%99%EF%BC%91%EF%BC%94.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/92/Kimadara.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/9/92/Kimadara.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "北海道大学 キャンパス風景",
+      "caption": "ja:キマダラセセリ",
+      "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/2025%E5%B9%B4_%2854952954694%29.jpg/960px-2025%E5%B9%B4_%2854952954694%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/2025%E5%B9%B4_%2854952954694%29.jpg/960px-2025%E5%B9%B4_%2854952954694%29.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "北海道大学 キャンパス風景",
+      "caption": "北海道大学 キャンパス風景",
+      "credit": "MIKI Yoshihito from Sapporo City,Hokkaido., JAPAN · CC BY 4.0",
+      "useInGuide": true,
+      "author": "MIKI Yoshihito from Sapporo City,Hokkaido., JAPAN",
+      "license": "CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2025%E5%B9%B4_(54952954694).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Omega_pipes.jpg/960px-Omega_pipes.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Omega_pipes.jpg/960px-Omega_pipes.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "北海道大学 キャンパス風景",
+      "caption": "北海道大学 キャンパス風景",
+      "credit": "MIKI Yoshihito · CC BY 4.0",
+      "useInGuide": true,
+      "author": "MIKI Yoshihito",
+      "license": "CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Omega_pipes.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Ginkgo_tree-lined_avenue_in_Hokkaido_University_03.jpg/960px-Ginkgo_tree-lined_avenue_in_Hokkaido_University_03.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Ginkgo_tree-lined_avenue_in_Hokkaido_University_03.jpg/960px-Ginkgo_tree-lined_avenue_in_Hokkaido_University_03.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "北海道大学 札幌キャンパスのイチョウ並木",
+      "credit": "ノボホショコロトソ · CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ginkgo_tree-lined_avenue_in_Hokkaido_University_03.jpg",
+      "useInGuide": true,
+      "author": "ノボホショコロトソ",
+      "license": "CC BY 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

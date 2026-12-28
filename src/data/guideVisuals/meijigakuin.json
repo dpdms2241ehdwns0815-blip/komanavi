@@ -1,0 +1,94 @@
+{
+  "id": "meijigakuin",
+  "name": "明治学院大学",
+  "summary": "明治学院大学（めいじがくいんだいがく、英語: Meiji Gakuin University）は、東京都港区白金台一丁目2番37号に本部を置く日本の私立大学。1863年創立、1949年大学設置。大学の略称は英称MGU、明学（めいがく）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Meiji_gakuin_university.jpg/960px-Meiji_gakuin_university.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Meiji_gakuin_university.jpg/960px-Meiji_gakuin_university.jpg",
+    "width": 960,
+    "height": 644,
+    "alt": "明治学院大学 キャンパス風景",
+    "caption": "明治学院大学 キャンパス風景",
+    "credit": "Kakidai · CC BY 4.0",
+    "author": "Kakidai",
+    "license": "CC BY 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meiji_gakuin_university.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "明治学院大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Meiji_gakuin_university.jpg/960px-Meiji_gakuin_university.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Meiji_gakuin_university.jpg/960px-Meiji_gakuin_university.jpg",
+      "width": 960,
+      "height": 644,
+      "alt": "明治学院大学 キャンパス風景",
+      "caption": "明治学院大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "明治学院大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Dumpsters_of_in_Tokyo.jpg/960px-Dumpsters_of_in_Tokyo.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Dumpsters_of_in_Tokyo.jpg/960px-Dumpsters_of_in_Tokyo.jpg",
+      "width": 960,
+      "height": 622,
+      "alt": "明治学院大学 キャンパス風景",
+      "caption": "明治学院大学 キャンパス風景",
+      "credit": "A disciple of Dr. Hepburn · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "A disciple of Dr. Hepburn",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dumpsters_of_in_Tokyo.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/MeijiGakuinUNIV_yokohama.jpg/960px-MeijiGakuinUNIV_yokohama.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/MeijiGakuinUNIV_yokohama.jpg/960px-MeijiGakuinUNIV_yokohama.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "明治学院大学 キャンパス風景",
+      "caption": "明治学院大学横浜キャンパス正門",
+      "credit": "IZUMI SAKAI · Copyrighted free use",
+      "useInGuide": true,
+      "author": "IZUMI SAKAI",
+      "license": "Copyrighted free use",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:MeijiGakuinUNIV_yokohama.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Meiji_Gakuin_University%2C_Takanawa_Building.JPG/960px-Meiji_Gakuin_University%2C_Takanawa_Building.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Meiji_Gakuin_University%2C_Takanawa_Building.JPG/960px-Meiji_Gakuin_University%2C_Takanawa_Building.JPG",
+      "width": 960,
+      "height": 694,
+      "alt": "明治学院大学 キャンパス風景",
+      "caption": "明治学院大学 キャンパス風景",
+      "credit": "Nyao148 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Nyao148",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meiji_Gakuin_University,_Takanawa_Building.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

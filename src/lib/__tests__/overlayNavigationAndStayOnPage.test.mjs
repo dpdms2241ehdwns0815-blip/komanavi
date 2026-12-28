@@ -32,7 +32,7 @@ test('overlayNavigation handles overlay transitions, back press, and fallback wi
 });
 
 test('overlayNavigation.ts defers history.back() to prevent premature popstate during overlay-to-overlay transitions', () => {
-  const src = fs.readFileSync(path.join(repoRoot, 'src/lib/overlayNavigation.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(repoRoot, 'src/lib/overlayNavigation.ts'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(src.includes('scheduleWebHistorySentinelSync'), 'must coalesce sentinel sync');
   assert.ok(src.includes('sentinelSyncTimer'), 'must defer history.back() until React commit settles');
   assert.ok(
@@ -67,20 +67,137 @@ test('KomaTomo profile edit and profile viewing stay on current page/tab without
   const quickProfileSnippet = komaSrc.slice(Math.max(0, quickProfileIdx - 280), quickProfileIdx);
   assert.equal(quickProfileSnippet.includes("setKomaMainView('feed')"), false);
 
-  // myEditOpen renders as a standalone overlay stacking cleanly at z-[60]
-  assert.ok(komaSrc.includes('zIndexClass="z-[60]"') || komaSrc.includes('fixed inset-0 z-[60]'));
+  // myEditOpen renders as a standalone overlay stacking cleanly above MemberProfilePage (z-[65])
+  assert.ok(
+    komaSrc.includes('zIndexClass="z-[68]"') || komaSrc.includes('zIndexClass="z-[60]"') || komaSrc.includes('fixed inset-0 z-[60]')
+  );
 
-  // CampusInstagramFeed keeps profileTarget open when opening profile settings and syncs live props
-  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8') + fs.readFileSync(path.join(repoRoot, 'src/components/koma/InstagramFeedSearchOverlay.tsx'), 'utf8');
-  assert.ok(feedSrc.includes('resolvedProfileTarget'));
-  const editBtnIdx = feedSrc.indexOf('プロフィール編集');
-  assert.ok(editBtnIdx > 0);
-  const editBtnSnippet = feedSrc.slice(Math.max(0, editBtnIdx - 350), editBtnIdx + 40);
-  assert.ok(editBtnSnippet.includes('onOpenProfileSettings?.()'));
+  // KomaTomoUserDetailOverlay keeps the origin profile mounted across Talk Request, Edit, AuthGate, and Verify Toast
+  const userDetailSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/KomaTomoUserDetailOverlay.tsx'),
+    'utf8'
+  );
+  const openMsgLikeIdx = userDetailSrc.indexOf('onOpenMsgLike=');
+  assert.ok(openMsgLikeIdx > 0);
+  const openMsgLikeBlock = userDetailSrc.slice(openMsgLikeIdx, userDetailSrc.indexOf('onRequireVerifyToast=', openMsgLikeIdx));
+  assert.equal(openMsgLikeBlock.includes('closeProfileSheet()'), false, 'onOpenMsgLike must keep profile mounted beneath Talk Request sheet');
+
+  const editMyProfileIdx = userDetailSrc.indexOf('onEditMyProfile=');
+  assert.ok(editMyProfileIdx > 0);
+  const editMyProfileBlock = userDetailSrc.slice(editMyProfileIdx, userDetailSrc.indexOf('onToggleFollow=', editMyProfileIdx));
+  assert.equal(editMyProfileBlock.includes('closeProfileSheet()'), false, 'onEditMyProfile must keep profile mounted beneath profile editor');
+
+  const verifyToastIdx = userDetailSrc.indexOf('onRequireVerifyToast=');
+  assert.ok(verifyToastIdx > 0);
+  const verifyToastBlock = userDetailSrc.slice(verifyToastIdx, userDetailSrc.indexOf('onClose=', verifyToastIdx));
+  assert.equal(verifyToastBlock.includes('setInboxOpen(true)'), false, 'onRequireVerifyToast must not teleport away to inbox');
+  assert.equal(verifyToastBlock.includes('closeProfileSheet()'), false, 'onRequireVerifyToast must keep profile open');
+
+  // msgLikeTarget sheet stacks strictly above MemberProfilePage (z-[65])
+  assert.ok(komaSrc.includes("getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-[70]')"));
+
+  // Unified MemberProfilePage keeps origin mounted when opening profile editor
+  const feedOverlaysCheck = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'), 'utf8');
+  assert.equal(feedOverlaysCheck.includes('<InstagramFeedSearchOverlay'), false);
+  assert.ok(userDetailSrc.includes('openProfileSettings();'));
+});
+
+test('return-to-origin stack executes LIFO, scopes by tag, and clears safely', async () => {
+  const {
+    pushOverlayReturnAction,
+    consumeOverlayReturnAction,
+    clearOverlayReturnActions,
+    getPendingReturnActionCount,
+    OVERLAY_Z_LAYERS,
+  } = await import('../overlayNavigation.ts');
+
+  clearOverlayReturnActions();
+  const order = [];
+  pushOverlayReturnAction(() => order.push('group'), 'group-flow');
+  pushOverlayReturnAction(() => order.push('profile-old'), 'koma-dm');
+  pushOverlayReturnAction(() => order.push('profile-new'), 'koma-dm');
+
+  assert.equal(getPendingReturnActionCount(), 2, 'same tag replaces stale origin');
+  assert.equal(consumeOverlayReturnAction('koma-dm'), true);
+  assert.deepEqual(order, ['profile-new']);
+  assert.equal(consumeOverlayReturnAction('koma-dm'), false, 'one-shot consumption');
+  assert.equal(consumeOverlayReturnAction('group-flow'), true);
+  assert.deepEqual(order, ['profile-new', 'group']);
+  assert.equal(getPendingReturnActionCount(), 0);
+
+  // Enforce canonical z-index ladder so sub-flows never hide beneath their origin
+  assert.ok(OVERLAY_Z_LAYERS.memberProfile > OVERLAY_Z_LAYERS.chatThread);
+  assert.ok(OVERLAY_Z_LAYERS.profileEditor > OVERLAY_Z_LAYERS.memberProfile);
+  assert.ok(OVERLAY_Z_LAYERS.talkRequestSheet > OVERLAY_Z_LAYERS.memberProfile);
+  assert.ok(OVERLAY_Z_LAYERS.myPage > OVERLAY_Z_LAYERS.profileEditor);
+  assert.ok(OVERLAY_Z_LAYERS.myPageChild > OVERLAY_Z_LAYERS.myPage);
+  assert.ok(OVERLAY_Z_LAYERS.confirmDialog > OVERLAY_Z_LAYERS.myPageChild);
+
+  const myPageSrc = fs.readFileSync(path.join(repoRoot, 'src/components/MyPageOverlay.tsx'), 'utf8');
+  assert.ok(myPageSrc.includes('<ModalPortal>') && myPageSrc.includes('zIndexClass="z-[74]"'));
+
+  // Unified MemberProfilePage Return-to-Origin contracts for feed posts, author more-link, and removed showFeeds toggle
+  const feedSrc = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusInstagramFeed.tsx'), 'utf8');
+  assert.ok(
+    feedSrc.includes("consumeOverlayReturnAction('koma-feed')"),
+    'goBackFromPost must consume koma-feed return action to reopen origin profile'
+  );
+  const detailOverlaySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/InstagramPostDetailOverlay.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    detailOverlaySrc.includes("openFeedAuthorProfile(detailPost, 'feeds')"),
+    'post detail author/more links must open unified profile on feeds tab without destroying post detail'
+  );
+  const feedOverlaysSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/CampusInstagramFeedOverlays.tsx'),
+    'utf8'
+  );
   assert.equal(
-    editBtnSnippet.includes('setProfileTarget(null)'),
+    feedOverlaysSrc.includes('<InstagramFeedSearchOverlay'),
     false,
-    'Clicking プロフィール編集 must keep profileTarget open underneath myEditOpen'
+    'old IG profile overlay must no longer be rendered in CampusInstagramFeedOverlays'
+  );
+  const profileOverlaySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/KomaTomoProfileOverlay.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    profileOverlaySrc.includes('投稿したフィードを表示'),
+    false,
+    'showFeeds visibility toggle must stay removed'
+  );
+  const userDetailOverlaySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/KomaTomoUserDetailOverlay.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    userDetailOverlaySrc.includes('sheetProfileMeta?.isSelf && sheetProfileMeta?.openedFromMyTab'),
+    'bottomChrome and onSwipeToTalk must only attach when opened from My tab'
+  );
+  assert.equal(
+    userDetailOverlaySrc.includes("dynamic(\n  () => import('@/components/koma/KomaProfileDetailModal')"),
+    false,
+    'KomaProfileDetailModal must be statically imported so Talk -> My never flashes Recruit'
+  );
+  const komaOverlaysSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/KomaTomoOverlays.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    komaOverlaysSrc.includes("dynamic(\n  () => import('@/components/koma/KomaInboxModal')"),
+    false,
+    'KomaInboxModal must be statically imported so My -> Talk never flashes Recruit'
+  );
+  const feedPeopleSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/koma/useCampusFeedPeople.ts'),
+    'utf8'
+  );
+  assert.equal(
+    /\?[ⓨ亮귙]/.test(feedPeopleSrc),
+    false,
+    'useCampusFeedPeople.ts must not contain mojibake fallback strings'
   );
 });
 

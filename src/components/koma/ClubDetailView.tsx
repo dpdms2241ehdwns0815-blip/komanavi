@@ -22,89 +22,24 @@ import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh
 type GroupRowIconKind = 'time' | 'place' | 'mode' | 'target' | 'count' | 'intro' | 'calendar' | 'notice';
 
 function CuteGroupRowIcon({ kind }: { kind: GroupRowIconKind }) {
-  const cls = 'w-[20px] h-[20px] shrink-0';
+  const cls = 'w-4 h-4 text-[var(--kn-text-muted)] shrink-0';
   switch (kind) {
     case 'time':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <circle cx="12" cy="12" r="9.2" fill="#E8F3FF" />
-          <circle cx="12" cy="12" r="7" fill="#4B9BFF" />
-          <circle cx="12" cy="12" r="5" fill="#FFFFFF" />
-          <path d="M12 8.6v3.5l2.4 1.6" stroke="#3182F6" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-          <circle cx="12" cy="12" r="1.1" fill="#FBBF24" />
-        </svg>
-      );
+      return <AppIcon name="clock" className={cls} />;
     case 'place':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <ellipse cx="12" cy="20.4" rx="4.4" ry="1.6" fill="#DBEAFE" />
-          <path
-            d="M12 2.8c-4.1 0-7.3 3.1-7.3 7.1 0 4.8 5.2 9.4 6.7 10.6a1 1 0 0 0 1.2 0c1.5-1.2 6.7-5.8 6.7-10.6 0-4-3.2-7.1-7.3-7.1z"
-            fill="#FF7E8B"
-          />
-          <circle cx="12" cy="9.9" r="3.1" fill="#FFFFFF" />
-          <path d="M7.8 7.1a4.8 4.8 0 0 1 2.2-1.8" stroke="#FFD6DC" strokeWidth="1.4" strokeLinecap="round" fill="none" />
-        </svg>
-      );
+      return <AppIcon name="pinOutline" className={cls} />;
     case 'mode':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <circle cx="12" cy="12" r="9" fill="#34D399" />
-          <circle cx="12" cy="12" r="6.4" fill="#6EE7B7" />
-          <path d="M8.5 12.2l2.5 2.5 4.8-5.1" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </svg>
-      );
+      return <AppIcon name="check" className={cls} />;
     case 'target':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <circle cx="16.2" cy="8.8" r="3.2" fill="#93C5FD" />
-          <path d="M12.4 18.8c0-2.6 1.7-4.5 3.9-4.5s3.9 1.9 3.9 4.5a1 1 0 0 1-1 1h-5.8a1 1 0 0 1-1-1z" fill="#60A5FA" />
-          <circle cx="9.2" cy="8.2" r="3.8" fill="#4B9BFF" />
-          <path d="M3.6 18.9c0-3.1 2.4-5.4 5.6-5.4s5.6 2.3 5.6 5.4a1.1 1.1 0 0 1-1.1 1.1H4.7a1.1 1.1 0 0 1-1.1-1.1z" fill="#3182F6" />
-        </svg>
-      );
+      return <AppIcon name="users" className={cls} />;
     case 'count':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <rect x="3.5" y="5" width="17" height="14" rx="4" fill="#E8F3FF" />
-          <rect x="6" y="10.5" width="12" height="3.4" rx="1.7" fill="#FFFFFF" />
-          <rect x="6" y="10.5" width="8" height="3.4" rx="1.7" fill="#3182F6" />
-          <circle cx="14.2" cy="12.2" r="1.1" fill="#FFF7D6" />
-        </svg>
-      );
+      return <AppIcon name="user" className={cls} />;
     case 'intro':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <rect x="4" y="3.5" width="16" height="17" rx="3.5" fill="#E8F3FF" />
-          <path d="M8 9h8M8 12.8h6.2M8 16.4h4.4" stroke="#4B9BFF" strokeWidth="1.9" strokeLinecap="round" />
-          <circle cx="17.2" cy="16.4" r="1.5" fill="#FBBF24" />
-        </svg>
-      );
+      return <AppIcon name="note" className={cls} />;
     case 'calendar':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <rect x="3.5" y="5.5" width="17" height="15" rx="3.5" fill="#E8F3FF" />
-          <path d="M3.5 9a3.5 3.5 0 0 1 3.5-3.5h10a3.5 3.5 0 0 1 3.5 3.5v1.6h-17V9z" fill="#4B9BFF" />
-          <rect x="7.5" y="3.4" width="2.4" height="4.2" rx="1.2" fill="#3182F6" />
-          <rect x="14.1" y="3.4" width="2.4" height="4.2" rx="1.2" fill="#3182F6" />
-          <circle cx="8.6" cy="14.2" r="1.3" fill="#60A5FA" />
-          <circle cx="12" cy="14.2" r="1.3" fill="#FF8A94" />
-          <circle cx="15.4" cy="14.2" r="1.3" fill="#60A5FA" />
-          <circle cx="8.6" cy="17.4" r="1.2" fill="#93C5FD" />
-          <circle cx="12" cy="17.4" r="1.2" fill="#93C5FD" />
-        </svg>
-      );
+      return <AppIcon name="calendar" className={cls} />;
     case 'notice':
-      return (
-        <svg viewBox="0 0 24 24" className={cls} aria-hidden="true">
-          <path
-            d="M12 3.2a6 6 0 0 0-6 6v3.7l-1.5 2.4a1.2 1.2 0 0 0 1 1.8h13a1.2 1.2 0 0 0 1-1.8L18 12.9V9.2a6 6 0 0 0-6-6z"
-            fill="#FBBF24"
-          />
-          <path d="M9.6 17.8a2.4 2.4 0 0 0 4.8 0H9.6z" fill="#F59E0B" />
-          <circle cx="17.6" cy="5.8" r="2.1" fill="#FF7E8B" />
-        </svg>
-      );
+      return <AppIcon name="bellOutline" className={cls} />;
   }
 }
 
@@ -450,20 +385,20 @@ export function ClubDetailView({
         className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar px-4 pt-1.5 pb-28 space-y-3.5"
       >
         {/* 1. Compact Group Summary Card */}
-        <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_2px_14px_-4px_rgba(25,31,40,0.06)] p-5 space-y-4">
+        <section className="rounded-[20px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 space-y-4">
           <div className="flex items-start justify-between gap-3.5">
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2.5 py-[3px] rounded-full bg-[var(--kn-badge-blue-bg)] text-[11px] font-bold tracking-[-0.01em] text-[var(--kn-badge-blue-ink)] [overflow-wrap:anywhere]">
+                <span className="px-2.5 py-[3px] rounded-full bg-[var(--kn-badge-blue-bg)] text-[11px] font-semibold tracking-[-0.01em] text-[var(--kn-badge-blue-ink)] [overflow-wrap:anywhere]">
                   {room.category}
                 </span>
                 {room.circleBadge?.label && (
-                  <span className={`${getCircleBadgeClass(room.circleBadge.tone)} max-w-full px-2.5 py-[3px] rounded-full text-[11px] font-bold tracking-[-0.01em] [overflow-wrap:anywhere]`}>
+                  <span className={`${getCircleBadgeClass(room.circleBadge.tone)} max-w-full px-2 py-[2px] rounded-md text-[11px] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]`}>
                     {room.circleBadge.label}
                   </span>
                 )}
                 <span
-                  className={`px-2.5 py-[3px] rounded-full text-[11px] font-bold font-num tabular-nums ${
+                  className={`px-2.5 py-[3px] rounded-full text-[11px] font-semibold font-num tabular-nums ${
                     closed || remaining === 0
                       ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)]'
                       : isAlmostFull
@@ -477,7 +412,7 @@ export function ClubDetailView({
                 </span>
               </div>
 
-              <h1 className="kn-readable text-[21.5px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--kn-text-primary)] [overflow-wrap:anywhere]">
+              <h1 className="kn-readable text-[21px] font-extrabold leading-[1.3] tracking-[-0.025em] text-[var(--kn-text-primary)] [overflow-wrap:anywhere]">
                 {room.title}
               </h1>
 
@@ -509,12 +444,12 @@ export function ClubDetailView({
             </div>
 
             {room.coverImageUrl && (
-              <div className="relative size-[64px] shrink-0 overflow-hidden rounded-[18px] bg-[var(--kn-surface-subtle)] shadow-[0_4px_14px_rgba(25,31,40,0.08)] ring-1 ring-inset ring-black/5">
+              <div className="relative size-[60px] shrink-0 overflow-hidden rounded-[14px] bg-[var(--kn-surface-subtle)] border border-[var(--kn-border-subtle)]">
                 <CachedNextImage
                   src={room.coverImageUrl}
                   alt={room.title}
                   fill
-                  sizes="64px"
+                  sizes="60px"
                   className="object-cover"
                 />
               </div>
@@ -575,8 +510,8 @@ export function ClubDetailView({
           )}
         </section>
 
-        {/* 2. Cute Icon List Card: Recruitment Details */}
-        <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_2px_14px_-4px_rgba(25,31,40,0.06)] overflow-hidden">
+        {/* 2. Recruitment Details Card */}
+        <section className="rounded-[20px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] overflow-hidden">
           <div className="px-5 pt-4 pb-1.5">
             <h2 className="text-[12.5px] font-bold text-[var(--kn-text-secondary)]">募集情報</h2>
           </div>
@@ -629,7 +564,7 @@ export function ClubDetailView({
 
         {/* 3. Description & Pinned Notice */}
         {(room.description?.trim() || room.pinnedAnnouncement) && (
-          <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_2px_14px_-4px_rgba(25,31,40,0.06)] p-5 space-y-4">
+          <section className="rounded-[20px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] p-5 space-y-4">
             {room.description?.trim() && (
               <div className="space-y-2">
                 <h2 className="inline-flex items-center gap-2 text-[12.5px] font-bold text-[var(--kn-text-secondary)]">
@@ -657,7 +592,7 @@ export function ClubDetailView({
         )}
 
         {/* 4. Clean Member List Card */}
-        <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_2px_14px_-4px_rgba(25,31,40,0.06)] overflow-hidden">
+        <section className="rounded-[20px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] overflow-hidden">
           <div className="px-5 pt-4 pb-1.5 flex items-center justify-between gap-2">
             <h2 className="flex items-baseline gap-1.5 text-[12.5px] font-bold text-[var(--kn-text-secondary)]">
               <span>メンバー</span>
@@ -726,12 +661,12 @@ export function ClubDetailView({
                               </span>
                             )}
                             {m.role === 'manager' && (
-                              <span className="px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[11px] font-bold text-[var(--kn-brand-ink)] shrink-0 leading-none">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
                                 マネージャー
                               </span>
                             )}
                             {m.role === 'sub_manager' && (
-                              <span className="px-2 py-0.5 rounded-full kn-chat-sub-manager text-[11px] font-bold shrink-0 leading-none">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">
                                 副マネージャー
                               </span>
                             )}
@@ -764,7 +699,7 @@ export function ClubDetailView({
         </section>
 
         {/* 5. Schedules List Card */}
-        <section className="rounded-[24px] bg-[var(--kn-surface)] shadow-[0_2px_14px_-4px_rgba(25,31,40,0.06)] overflow-hidden">
+        <section className="rounded-[20px] bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] overflow-hidden">
           <div className="px-5 pt-4 pb-2.5 flex items-center justify-between gap-2">
             <h2 className="inline-flex items-center gap-2 text-[12.5px] font-bold text-[var(--kn-text-secondary)]">
               <CuteGroupRowIcon kind="calendar" />
@@ -826,7 +761,7 @@ export function ClubDetailView({
                             className={`h-8 px-3.5 rounded-full text-[12px] font-bold transition-colors kn-press smooth-tap disabled:opacity-45 ${
                               isJoinedSch
                                 ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-primary)]'
-                                : 'kn-toss-btn-gradient text-white'
+                                : 'bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)]'
                             }`}
                           >
                             {isJoinedSch ? '参加中' : '参加'}
@@ -871,7 +806,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={onOpenChat}
-            className="kn-toss-credit-card flex-1 min-w-0 min-h-[52px] py-3.5 rounded-[18px] text-white text-[15px] font-bold truncate kn-press smooth-tap"
+            className="flex-1 min-w-0 min-h-[50px] py-3 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold truncate transition-colors kn-press smooth-tap"
           >
             グループトークへ (<span className="font-num tabular-nums">{room.messages.length}</span>)
           </button>
@@ -879,7 +814,7 @@ export function ClubDetailView({
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 min-h-[52px] py-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] text-[14px] font-bold"
+            className="flex-1 min-w-0 min-h-[50px] py-3 rounded-[16px] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-muted)] text-[14px] font-bold"
           >
             {status}
           </button>
@@ -887,7 +822,7 @@ export function ClubDetailView({
           <button
             type="button"
             disabled
-            className="flex-1 min-w-0 min-h-[52px] py-3.5 rounded-[18px] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[14px] font-bold"
+            className="flex-1 min-w-0 min-h-[50px] py-3 rounded-[16px] bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] text-[14px] font-bold"
           >
             参加申請中（承認待ち）
           </button>
@@ -895,7 +830,7 @@ export function ClubDetailView({
           <button
             type="button"
             onClick={() => setConfirmJoinOpen(true)}
-            className="kn-toss-credit-card flex-1 min-w-0 min-h-[52px] py-3.5 px-3 rounded-[18px] text-white text-[15px] font-bold truncate kn-press smooth-tap"
+            className="flex-1 min-w-0 min-h-[50px] py-3 px-3 rounded-[16px] bg-[var(--kn-brand)] hover:bg-[var(--kn-brand-hover)] text-[var(--kn-brand-ink)] text-[15px] font-bold truncate transition-colors kn-press smooth-tap"
           >
             {room.joinApprovalRequired && !isManager
               ? remaining !== null && remaining <= 3
@@ -1009,12 +944,12 @@ export function ClubDetailView({
                           <span className="text-[13px] font-bold text-[var(--kn-text-primary)]">{m.name}</span>
                           <span className="text-[11px] text-[var(--kn-text-muted)]">{m.campusMeta}</span>
                           {m.role === 'manager' && (
-                            <span className="px-1.5 py-[1px] rounded bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] text-[11px] font-bold">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
                               マネージャー
                             </span>
                           )}
                           {m.role === 'sub_manager' && (
-                            <span className="px-1.5 py-[1px] rounded kn-chat-sub-manager text-[11px] font-bold">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">
                               副マネージャー
                             </span>
                           )}

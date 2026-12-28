@@ -1,0 +1,94 @@
+{
+  "id": "fukuoka",
+  "name": "福岡大学",
+  "summary": "福岡大学（ふくおかだいがく、英語: Fukuoka University）は、福岡県福岡市城南区七隈8丁目19番1号に本部を置く日本の私立大学。1934年創立、1949年大学設置。 大学の略称は九州では福大（ふくだい）が使用されるが、全国においては福岡大（ふくおかだい）が使用されている。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Fukuoka-university.jpg/960px-Fukuoka-university.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Fukuoka-university.jpg/960px-Fukuoka-university.jpg",
+    "width": 960,
+    "height": 725,
+    "alt": "福岡大学 キャンパス風景",
+    "caption": "福岡大学 キャンパス風景",
+    "credit": "Ukihakko at Japanese Wikipedia · Public domain",
+    "author": "Ukihakko at Japanese Wikipedia",
+    "license": "Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fukuoka-university.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "福岡大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Fukuoka-university.jpg/960px-Fukuoka-university.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Fukuoka-university.jpg/960px-Fukuoka-university.jpg",
+      "width": 960,
+      "height": 725,
+      "alt": "福岡大学 キャンパス風景",
+      "caption": "福岡大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "福岡大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Fukudai_tunnel_20060718.jpg/960px-Fukudai_tunnel_20060718.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Fukudai_tunnel_20060718.jpg/960px-Fukudai_tunnel_20060718.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "福岡大学 キャンパス風景",
+      "caption": "福岡大学 キャンパス風景",
+      "credit": "User:Born-to-be-wild · Public domain",
+      "useInGuide": true,
+      "author": "User:Born-to-be-wild",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fukudai_tunnel_20060718.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Eboshiike_Pond_and_Fukuoka_University_2.jpg/960px-Eboshiike_Pond_and_Fukuoka_University_2.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Eboshiike_Pond_and_Fukuoka_University_2.jpg/960px-Eboshiike_Pond_and_Fukuoka_University_2.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "福岡大学 キャンパス風景",
+      "caption": "福岡大学と烏帽子池",
+      "credit": "そらみみ · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "そらみみ",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Eboshiike_Pond_and_Fukuoka_University_2.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Eboshiike_Pond_and_Fukuoka_University.jpg/960px-Eboshiike_Pond_and_Fukuoka_University.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Eboshiike_Pond_and_Fukuoka_University.jpg/960px-Eboshiike_Pond_and_Fukuoka_University.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "福岡大学 キャンパス風景",
+      "caption": "福岡大学と烏帽子池",
+      "credit": "そらみみ · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "そらみみ",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Eboshiike_Pond_and_Fukuoka_University.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

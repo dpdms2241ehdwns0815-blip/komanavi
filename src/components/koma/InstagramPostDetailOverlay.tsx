@@ -55,6 +55,7 @@ export interface CampusInstagramDetailModalProps {
   onOpenLinkedGroup?: (groupId: string, sourcePostId?: string) => void;
   onSharePost?: (post: CampusFeedPost) => void;
   openCommenterProfile: (comment: CampusFeedPost['comments'][number]) => void;
+  openFeedAuthorProfile?: (post: CampusFeedPost, initialTab?: 'feeds' | 'groups' | 'info') => void;
   openPeerProfile: (post: CampusFeedPost) => void;
   openTalkRequestModal: (authorId: string, authorName: string) => void;
   postMenuId: string | null;
@@ -103,6 +104,7 @@ export function CampusInstagramDetailModal({
     onOpenLinkedGroup,
     onSharePost,
     openCommenterProfile,
+    openFeedAuthorProfile,
     openPeerProfile,
     openTalkRequestModal,
     postMenuId,
@@ -288,8 +290,12 @@ export function CampusInstagramDetailModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setDetailPostId(null);
-                    openPeerProfile(detailPost);
+                    if (openFeedAuthorProfile) {
+                      openFeedAuthorProfile(detailPost, 'feeds');
+                    } else {
+                      setDetailPostId(null);
+                      openPeerProfile(detailPost);
+                    }
                   }}
                   className="flex-1 min-w-0 flex items-center gap-2 text-left anim-fade smooth-tap"
                 >
@@ -350,8 +356,12 @@ export function CampusInstagramDetailModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setDetailPostId(null);
-                    openPeerProfile(detailPost);
+                    if (openFeedAuthorProfile) {
+                      openFeedAuthorProfile(detailPost, 'feeds');
+                    } else {
+                      setDetailPostId(null);
+                      openPeerProfile(detailPost);
+                    }
                   }}
                   className="flex items-center gap-3 min-w-0 flex-1 text-left smooth-tap"
                 >
@@ -573,8 +583,12 @@ export function CampusInstagramDetailModal({
                     nowMs={feedNowMs}
                     onOpenPost={onOpenRelatedPost}
                     onOpenAuthor={() => {
-                      setDetailPostId(null);
-                      openPeerProfile(detailPost);
+                      if (openFeedAuthorProfile) {
+                        openFeedAuthorProfile(detailPost, 'feeds');
+                      } else {
+                        setDetailPostId(null);
+                        openPeerProfile(detailPost);
+                      }
                     }}
                   />
                 </>

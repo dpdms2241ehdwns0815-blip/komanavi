@@ -37,11 +37,13 @@ export function ChatThreadOverlays({
   const { bindVideo, canManagePinnedAnnouncement, closeImagePreview, composerFocusRef, confirmImagePreview, contextMenuMsgId, defaultMapCenter, deviceGalleryPhotos, drawerFiles, drawerInviteOpen, drawerVoices, fileInputRef, galleryPermissionRequired, groupStagedPhotos, getReplyPreviewText, handleCaptureTgCameraFrame, handleSendPendingPhoto, handleSendTgPhotos, handleToggleTgDevicePhoto, hasMoreGallery, imagePreviewTask, loadingGallery, loadingMoreGallery, loadMoreGalleryPhotos, localMessages, mapPickerOpen, mapPickerSheet, meetupViewerMapRef, meetupViewerSheet, myReactions, normalizeReactionEmoji, openImagePreview, openMediaBubble, partialGalleryAccess, pendingPhoto, pendingQualityMode, photoUploadError, pickedPin, pickedPinLabel, QUICK_REACTIONS, requestGalleryAccess, resolvedMediaMap, setContextMenuMsgId, setCustomSpotDraft, setDrawerInviteOpen, setDrawerOpen, setGroupStagedPhotos, setLocallyBlockedIds, setMapPickerOpen, setPendingPhoto, setPendingQualityMode, setPickedPin, setPickedPinLabel, setPinnedAnnouncementMessage, setReplyTarget, setSpotDrawerOpen, setTgAttachTab, setTgCaption, setTgStagedPhotos, setViewer, setViewingMeetupPin, startVoiceRecording, tgAttachSheet, tgAttachTab, tgCameraReady, tgCaption, tgPhotoInputRef, tgStagedPhotos, tgStagedUploadError, toggleReaction, totalGalleryCount, uploading, viewer, viewingMeetupPin } = state;
   const [mapPickerEngine, setMapPickerEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
   const [meetupViewerMapEngine, setMeetupViewerMapEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
+  const [locationAttachEngine, setLocationAttachEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
 
   const isNativeMapPicker = mapPickerEngine === 'google-native';
   const effectiveMapPickerFullscreen = mapPickerSheet.isFullscreen || isNativeMapPicker;
   const isNativeMeetupViewer = meetupViewerMapEngine === 'google-native';
   const effectiveMeetupViewerFullscreen = meetupViewerSheet.isFullscreen || isNativeMeetupViewer;
+  const isNativeLocationAttach = tgAttachTab === 'location' && locationAttachEngine === 'google-native';
 
   return (
     <>
@@ -189,17 +191,19 @@ export function ChatThreadOverlays({
           >
             <div
               onClick={tgAttachSheet.animateClose}
+              data-native-map-scrim={isNativeLocationAttach ? 'true' : undefined}
               className="absolute inset-0 kn-overlay-scrim anim-fade"
             />
             <div
               ref={tgAttachSheet.sheetRef}
-              {...tgAttachSheet.bodyHandlers}
+              {...(isNativeLocationAttach ? {} : tgAttachSheet.bodyHandlers)}
+              data-native-map-scope={isNativeLocationAttach ? 'true' : undefined}
               data-no-chapter-swipe="strict"
               className={`${getExpandableSheetFrameClass(
                 tgAttachSheet.isFullscreen,
                 tgAttachSheet.hasSheetInteracted,
                 'kn-attach-size rounded-t-[24px]'
-              )} shadow-2xl`}
+              )}${isNativeLocationAttach ? ' !bg-transparent' : ''} shadow-2xl`}
             >
               <TelegramAttachSheetHeader
                 activeTab={tgAttachTab}
@@ -215,7 +219,11 @@ export function ChatThreadOverlays({
               <div
                 ref={tgAttachSheet.scrollRef}
                 className={`relative flex-1 min-h-0 flex flex-col overflow-hidden ${
-                  tgAttachTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
+                  isNativeLocationAttach
+                    ? 'bg-transparent'
+                    : tgAttachTab === 'file'
+                      ? 'bg-[var(--kn-bg)]'
+                      : 'bg-[var(--kn-surface)]'
                 }`}
               >
                 {tgAttachTab === 'gallery' && (
@@ -415,6 +423,7 @@ export function ChatThreadOverlays({
                     setLabel={setPickedPinLabel}
                     isFullscreen={tgAttachSheet.isFullscreen}
                     hasBottomDock
+                    onEngineChange={setLocationAttachEngine}
                     send={() => {
                       const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
                       props.onSendMessage({ from: 'me', text, mediaType: 'text' });
@@ -586,6 +595,7 @@ export function ChatThreadOverlays({
                   <div className="absolute inset-0">
                     <CampusMapAdapter
                       ref={meetupViewerMapRef}
+                      provider="osm"
                       center={[viewingMeetupPin.lat, viewingMeetupPin.lng]}
                       totalRadiusMeters={0}
                       campusEdgeRadiusMeters={0}

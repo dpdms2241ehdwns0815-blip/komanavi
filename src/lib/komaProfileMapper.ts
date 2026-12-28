@@ -83,6 +83,8 @@ export function mapKomaDiscoveryProfile(row: DiscoveryProfileRow): KomaProfile {
       holiday: value('holiday'),
       meetPref: value('meetPref'),
       bio: value('bio'),
+      ...(typeof specsRaw.showFollowStats === 'boolean' ? { showFollowStats: specsRaw.showFollowStats } : {}),
+      ...(typeof specsRaw.showGroups === 'boolean' ? { showGroups: specsRaw.showGroups } : {}),
     },
     photos: photos.map((photo) => ({
       scene: photo.scene ?? 'campus_coffee', caption: photo.caption ?? '',

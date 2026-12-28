@@ -136,6 +136,20 @@ export const DEFAULT_CAMPUS_FOCUS_AREAS = [
   '学食・周辺カフェ開拓',
 ] as const;
 
+export const CAMPUS_THEME_AREAS = new Set<string>([
+  '期末試験・過去問対策',
+  'レポート・論文執筆',
+  'ゼミ・研究室選考',
+  'TOEIC・英語資格',
+  'ITパスポート・基本情報',
+  '簿記・会計・FP',
+  '公務員・教員採用試験',
+  '院試・大学院進学',
+  '27卒・28卒インターン',
+  'ES添削・面接練習',
+  '空きコマ勉強・作業',
+]);
+
 export function parseFocusAreaList(raw: string | undefined): string[] {
   if (!raw) return [];
   if (raw.includes(FOCUS_AREA_DELIMITER)) {
@@ -151,6 +165,23 @@ export function parseFocusAreaList(raw: string | undefined): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length >= 2 && s !== '土日休み' && s !== '非公開');
+}
+
+export function splitFocusAreasToInterestsAndThemes(raw: string | undefined): {
+  interests: string[];
+  themes: string[];
+} {
+  const items = parseFocusAreaList(raw);
+  const interests: string[] = [];
+  const themes: string[] = [];
+  for (const item of items) {
+    if (CAMPUS_THEME_AREAS.has(item)) {
+      themes.push(item);
+    } else {
+      interests.push(item);
+    }
+  }
+  return { interests, themes };
 }
 
 export interface KomaOnboardingWizardProps {

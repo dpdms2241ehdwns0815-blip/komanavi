@@ -1,0 +1,94 @@
+{
+  "id": "chiba",
+  "name": "千葉大学",
+  "summary": "千葉大学（ちばだいがく、英語: Chiba University）は、千葉県各地にキャンパスを置く国立大学。このほか、東京都墨田区にサテライトキャンパスを置く。旧制官立千葉医科大学の流れを汲む、旧官立大学の一つである。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Chiba_university.jpg/960px-Chiba_university.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Chiba_university.jpg/960px-Chiba_university.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "千葉大学 キャンパス風景",
+    "caption": "千葉大学 キャンパス風景",
+    "credit": "かなえゆうじん · CC0",
+    "author": "かなえゆうじん",
+    "license": "CC0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chiba_university.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "千葉大学 キャンパス風景",
+    "caption": "千葉大学教育学部附属特別支援学校（千葉市稲毛区）。同区内にある西千葉キャンパスとはかなり離れた所に所在する。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Chiba_university.jpg/960px-Chiba_university.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Chiba_university.jpg/960px-Chiba_university.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉大学 キャンパス風景",
+      "caption": "千葉大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉大学 キャンパス風景",
+      "caption": "千葉大学教育学部附属特別支援学校（千葉市稲毛区）。同区内にある西千葉キャンパスとはかなり離れた所に所在する。",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:School_of_SNE_Attached_to_Chiba_University_20131214-1.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/School_of_SNE_Attached_to_Chiba_University_20131214-2.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-2.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/School_of_SNE_Attached_to_Chiba_University_20131214-2.jpg/960px-School_of_SNE_Attached_to_Chiba_University_20131214-2.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉大学 キャンパス風景",
+      "caption": "千葉大学教育学部附属特別支援学校。同区内にある西千葉キャンパスとはかなり離れた所に所在する。",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:School_of_SNE_Attached_to_Chiba_University_20131214-2.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Chiba_University_Inage_House.jpg/960px-Chiba_University_Inage_House.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Chiba_University_Inage_House.jpg/960px-Chiba_University_Inage_House.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉大学 キャンパス風景",
+      "caption": "千葉大学稲毛寮",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chiba_University_Inage_House.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Chiba_University_International_House.jpg/960px-Chiba_University_International_House.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Chiba_University_International_House.jpg/960px-Chiba_University_International_House.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉大学 キャンパス風景",
+      "caption": "千葉大学国際交流会館（留学生寮）",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chiba_University_International_House.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

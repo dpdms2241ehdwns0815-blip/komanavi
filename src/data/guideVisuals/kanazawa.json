@@ -1,0 +1,94 @@
+{
+  "id": "kanazawa",
+  "name": "金沢大学",
+  "summary": "金沢大学（かなざわだいがく、英語: Kanazawa University）は、石川県金沢市および能美市にある国立大学である。略称は金大（きんだい）。 旧官立大学、旧六医科大学の一つである。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Administrative_Office_of_Kanazawa_University.JPG/960px-Administrative_Office_of_Kanazawa_University.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Administrative_Office_of_Kanazawa_University.JPG/960px-Administrative_Office_of_Kanazawa_University.JPG",
+    "width": 960,
+    "height": 640,
+    "alt": "金沢大学 キャンパス風景",
+    "caption": "金沢大学 キャンパス風景",
+    "credit": "Rinkoku · CC BY-SA 4.0",
+    "author": "Rinkoku",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Administrative_Office_of_Kanazawa_University.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg/960px-%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg/960px-%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "金沢大学 キャンパス風景",
+    "caption": "金沢大学角間キャンパス",
+    "credit": "Wikimedia Commons (CC BY 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Administrative_Office_of_Kanazawa_University.JPG/960px-Administrative_Office_of_Kanazawa_University.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Administrative_Office_of_Kanazawa_University.JPG/960px-Administrative_Office_of_Kanazawa_University.JPG",
+      "width": 960,
+      "height": 640,
+      "alt": "金沢大学 キャンパス風景",
+      "caption": "金沢大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg/960px-%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg/960px-%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "金沢大学 キャンパス風景",
+      "caption": "金沢大学角間キャンパス",
+      "credit": "kanesue · CC BY 3.0",
+      "useInGuide": true,
+      "author": "kanesue",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%87%91%E6%B2%A2%E5%A4%A7%E5%AD%A6%E8%A7%92%E9%96%93%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Kanazawa_uni_1.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Kanazawa_uni_1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "金沢大学 キャンパス風景",
+      "caption": "金沢大学 キャンパス風景",
+      "credit": "Danko Georgiev MD · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Danko Georgiev MD",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kanazawa_uni_1.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Kanazawa_uni_4.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Kanazawa_uni_4.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "金沢大学 キャンパス風景",
+      "caption": "金沢大学 キャンパス風景",
+      "credit": "Danko Georgiev MD · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Danko Georgiev MD",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kanazawa_uni_4.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Kanazawa_uni_9.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Kanazawa_uni_9.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "金沢大学 キャンパス風景",
+      "caption": "金沢大学 キャンパス風景",
+      "credit": "Danko Georgiev MD · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Danko Georgiev MD",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kanazawa_uni_9.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

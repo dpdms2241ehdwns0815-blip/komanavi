@@ -1,0 +1,107 @@
+{
+  "id": "kumamoto",
+  "name": "熊本大学",
+  "summary": "熊本大学（くまもとだいがく、英語: Kumamoto University）は、 熊本県熊本市中央区にある国立大学。略称は熊大（くまだい）。 1949年（昭和24年）の学制改革により、旧制第五高等学校など熊本市にあった諸学校を統合して発足した総合大学である。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kumamoto_University_Headquarters_building_2021.JPG/960px-Kumamoto_University_Headquarters_building_2021.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kumamoto_University_Headquarters_building_2021.JPG/960px-Kumamoto_University_Headquarters_building_2021.JPG",
+    "width": 960,
+    "height": 549,
+    "alt": "熊本大学 キャンパス風景",
+    "caption": "熊本大学 キャンパス風景",
+    "credit": "hyolee2 · CC BY-SA 4.0",
+    "author": "hyolee2",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kumamoto_University_Headquarters_building_2021.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg/960px-%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg/960px-%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "熊本大学 キャンパス風景",
+    "caption": "岐阜市立本荘小学校",
+    "credit": "Wikimedia Commons (CC BY-SA 4.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kumamoto_University_Headquarters_building_2021.JPG/960px-Kumamoto_University_Headquarters_building_2021.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kumamoto_University_Headquarters_building_2021.JPG/960px-Kumamoto_University_Headquarters_building_2021.JPG",
+      "width": 960,
+      "height": 549,
+      "alt": "熊本大学 キャンパス風景",
+      "caption": "熊本大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg/960px-%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg/960px-%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "熊本大学 キャンパス風景",
+      "caption": "岐阜市立本荘小学校",
+      "credit": "Opqr · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Opqr",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%B2%90%E9%98%9C%E5%B8%82%E7%AB%8B%E6%9C%AC%E8%8D%98%E5%B0%8F%E5%AD%A6%E6%A0%A1.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Yurihonjo_city_Otomo_elementary_school.jpg/960px-Yurihonjo_city_Otomo_elementary_school.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Yurihonjo_city_Otomo_elementary_school.jpg/960px-Yurihonjo_city_Otomo_elementary_school.jpg",
+      "width": 960,
+      "height": 543,
+      "alt": "熊本大学 キャンパス風景",
+      "caption": "由利本荘市立小友小学校",
+      "credit": "掬茶 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yurihonjo_city_Otomo_elementary_school.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Otomo_Elementary_School.png",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Otomo_Elementary_School.png",
+      "width": 960,
+      "height": 767,
+      "alt": "熊本大学 キャンパス風景",
+      "caption": "熊本大学 キャンパス風景",
+      "credit": "国土地理院 · CC BY 4.0",
+      "useInGuide": true,
+      "author": "国土地理院",
+      "license": "CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Otomo_Elementary_School.png",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/%E7%94%B1%E5%88%A9%E6%9C%AC%E8%8D%98%E5%B8%82%E7%AB%8B%E5%B0%BE%E5%B4%8E%E5%B0%8F%E5%AD%A6%E6%A0%A1%EF%BC%88%E6%9C%AC%E8%8D%98%E5%85%AC%E5%9C%92%E5%81%B4%E3%81%8B%E3%82%89%EF%BC%89.jpg/960px-%E7%94%B1%E5%88%A9%E6%9C%AC%E8%8D%98%E5%B8%82%E7%AB%8B%E5%B0%BE%E5%B4%8E%E5%B0%8F%E5%AD%A6%E6%A0%A1%EF%BC%88%E6%9C%AC%E8%8D%98%E5%85%AC%E5%9C%92%E5%81%B4%E3%81%8B%E3%82%89%EF%BC%89.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/%E7%94%B1%E5%88%A9%E6%9C%AC%E8%8D%98%E5%B8%82%E7%AB%8B%E5%B0%BE%E5%B4%8E%E5%B0%8F%E5%AD%A6%E6%A0%A1%EF%BC%88%E6%9C%AC%E8%8D%98%E5%85%AC%E5%9C%92%E5%81%B4%E3%81%8B%E3%82%89%EF%BC%89.jpg/960px-%E7%94%B1%E5%88%A9%E6%9C%AC%E8%8D%98%E5%B8%82%E7%AB%8B%E5%B0%BE%E5%B4%8E%E5%B0%8F%E5%AD%A6%E6%A0%A1%EF%BC%88%E6%9C%AC%E8%8D%98%E5%85%AC%E5%9C%92%E5%81%B4%E3%81%8B%E3%82%89%EF%BC%89.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "熊本大学 キャンパス風景",
+      "caption": "尾崎小学校（本荘公園側から）。2023年12月31日撮影。",
+      "credit": "須田拓樹 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "須田拓樹",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%94%B1%E5%88%A9%E6%9C%AC%E8%8D%98%E5%B8%82%E7%AB%8B%E5%B0%BE%E5%B4%8E%E5%B0%8F%E5%AD%A6%E6%A0%A1%EF%BC%88%E6%9C%AC%E8%8D%98%E5%85%AC%E5%9C%92%E5%81%B4%E3%81%8B%E3%82%89%EF%BC%89.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Kumamoto_university_main_gate1.jpg/960px-Kumamoto_university_main_gate1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Kumamoto_university_main_gate1.jpg/960px-Kumamoto_university_main_gate1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "熊本大学 黒髪キャンパスの正門",
+      "credit": "ハポニアラ · CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kumamoto_university_main_gate1.jpg",
+      "useInGuide": true,
+      "author": "ハポニアラ",
+      "license": "CC BY 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

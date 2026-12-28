@@ -5,9 +5,11 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { CampusIcon } from '@/components/ui/CampusIcon';
 import { useCommunitySwipe, categorySwipeOptions } from '@/components/koma/useCommunitySwipe';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
+import { clearOverlayReturnActions } from '@/lib/overlayNavigation';
 import {
   dispatchKomaActiveTab,
   dispatchKomaCloseOverlay,
+  subscribeKomaGroupDetailOpen,
   subscribeKomaMyProfileOpen,
   subscribeKomaRailTab,
 } from '@/lib/komaRailBridge';
@@ -105,6 +107,7 @@ export function useKomaTomoCommunityNavigation({
   }, [inboxOpen, searchTab, setSearchTab]);
 
   const selectCommunityTab = (tab: CommunityTab, talkTab: 'threads' | 'requests' = 'threads') => {
+    clearOverlayReturnActions('koma-dm');
     setSearchTab(null);
     if (tab === 'talk' || tab === 'my') {
       if (props.isGuest) {
@@ -143,14 +146,30 @@ export function useKomaTomoCommunityNavigation({
   selectTabRef.current = selectCommunityTab;
 
   const [myProfileOpen, setMyProfileOpen] = useState(false);
+  const [groupDetailOpen, setGroupDetailOpen] = useState(false);
 
   useEffect(() => {
     return subscribeKomaMyProfileOpen(setMyProfileOpen);
   }, []);
 
   useEffect(() => {
-    dispatchKomaActiveTab(myProfileOpen ? 'my' : inboxOpen ? 'talk' : komaMainView);
-  }, [myProfileOpen, inboxOpen, komaMainView]);
+    return subscribeKomaGroupDetailOpen(setGroupDetailOpen);
+  }, []);
+
+  const currentCommunityTab: CommunityTab = myProfileOpen ? 'my' : inboxOpen ? 'talk' : komaMainView;
+  const prevCommunityTabRef = useRef<CommunityTab>(currentCommunityTab);
+  const inboxEnterFromRef = useRef<'east' | 'west'>('east');
+  if (prevCommunityTabRef.current !== currentCommunityTab) {
+    if (currentCommunityTab === 'talk') {
+      inboxEnterFromRef.current = prevCommunityTabRef.current === 'my' ? 'west' : 'east';
+    }
+    prevCommunityTabRef.current = currentCommunityTab;
+  }
+  const inboxEnterFrom = inboxEnterFromRef.current;
+
+  useEffect(() => {
+    dispatchKomaActiveTab(currentCommunityTab);
+  }, [currentCommunityTab]);
 
   useEffect(() => {
     return subscribeKomaRailTab((targetTab) => {
@@ -398,7 +417,7 @@ export function useKomaTomoCommunityNavigation({
       )}
       {part !== 'header' && (
       <>
-      {!props.isGuest && (tab === 'groups' || tab === 'feed') && (
+      {!props.isGuest && ((tab === 'groups' && !groupDetailOpen) || tab === 'feed') && (
         <button
           type="button"
           aria-label={tab === 'groups' ? 'グループを作成' : '投稿を作成'}
@@ -464,6 +483,9 @@ export function useKomaTomoCommunityNavigation({
     feedResetSeq,
     groupFilter,
     groupResetSeq,
+    inboxEnterFrom,
+    myProfileOpen,
+    setMyProfileOpen,
     navigateFromMenu,
     openProfileSettings,
     renderCommunityChrome,

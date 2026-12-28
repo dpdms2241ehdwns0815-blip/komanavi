@@ -5,6 +5,7 @@ import { chatMapPinId } from '@/lib/chatMapPins';
 import { KomaTomoProfileOverlay, type OverlayValues } from '@/components/koma/KomaTomoProfileOverlay';
 import { KomaTomoUserDetailOverlay } from '@/components/koma/KomaTomoUserDetailOverlay';
 import { KomaTomoFilterOverlay } from '@/components/koma/KomaTomoFilterOverlay';
+import { KomaInboxModal } from '@/components/koma/KomaInboxModal';
 import dynamic from 'next/dynamic';
 import type { UnifiedChatMessage } from '@/components/RichChatThreadView';
 import { AppIcon } from '@/components/AppIcon';
@@ -16,16 +17,12 @@ import { KOMA_POST_ONBOARDING_STEPS, TutorialLiveCoachHud } from '@/components/T
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
 import { TabletFloatingWindow } from '@/components/layout/TabletFloatingWindow';
 import { dispatchKomaMyProfileOpen } from '@/lib/komaRailBridge';
-import { closeAllOverlays } from '@/lib/overlayNavigation';
+import { clearOverlayReturnActions, closeAllOverlays, consumeOverlayReturnAction } from '@/lib/overlayNavigation';
 import { deleteRemoteKomaThread } from '@/lib/liveSocialService';
 import { getExpandableSheetFrameClass, getExpandableSheetOverlayClass } from '@/lib/useSwipeToClose';
 import { buildGroupMemberKomaProfile, getKomaAccountAvatarPhoto, parseCampusMetaParts } from '@/components/koma/komaShared';
 import { normalizeUniversityCatalogId } from '@/data/universities';
 import type { KomaProfile } from '@/types/komanavi';
-const KomaInboxModal = dynamic(
-  () => import('@/components/koma/KomaInboxModal').then((m) => m.KomaInboxModal),
-  { ssr: false }
-);
 const NotificationInboxModal = dynamic(
   () => import('@/components/NotificationInboxModal').then((m) => m.NotificationInboxModal),
   { ssr: false }
@@ -87,6 +84,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
     searchTab,
     seenRequestIds,
     selectCommunityTab,
+    inboxEnterFrom,
     setActiveKthId,
     setDeletedKomaNotifIds,
     setFeedExternalPostId,
@@ -132,7 +130,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
       {/* Message-with-Connection-Request Modal */}
       {msgLikeTarget && (
         <ModalPortal>
-          <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-[58]')}>
+          <div ref={msgLikeSheet.overlayRef} className={getExpandableSheetOverlayClass(msgLikeSheet.isFullscreen, 'z-[70]')}>
             <div onClick={msgLikeSheet.animateClose} className="absolute inset-0 bg-black/35 anim-fade" />
             <div
               ref={msgLikeSheet.sheetRef}
@@ -224,6 +222,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
           searchOpen={searchTab === 'talk'}
           onCloseSearch={() => setSearchTab(null)}
           onSwipeTab={selectCommunityTab}
+          enterFrom={inboxEnterFrom}
           renderChrome={(close, part) => renderCommunityChrome('talk', close, part)}
           threads={props.threads.filter((t) => !deletedKthIds.includes(t.id) && !blockedSet.has(t.profileId))}
           groupRooms={joinedGroupRooms}
@@ -256,7 +255,7 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
             ? (req) => props.onSafetyReport!(req.profile.id, req.profile.name)
             : undefined}
           onInspectProfile={(prof) => {
-            openProfileSheet(prof);
+            openProfileSheet(prof, { fallbackProfile: prof });
           }}
           onTogglePinThread={toggleKomaPin}
           onToggleMuteThread={toggleKomaMute}
@@ -412,6 +411,10 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                     onBack={() => {
                       props.onMarkThreadRead(activeThread.id);
                       setActiveKthId(null);
+                      if (consumeOverlayReturnAction('koma-dm')) {
+                        returnFromDirectChatRef.current = false;
+                        return;
+                      }
                       if (returnFromDirectChatRef.current) {
                         returnFromDirectChatRef.current = false;
                       } else {
@@ -429,6 +432,8 @@ export function KomaTomoOverlays({ values }: { values: OverlayValues }) {
                         if (props.userId) {
                           void deleteRemoteKomaThread(activeThread.id, props.userId);
                         }
+                        clearOverlayReturnActions('koma-dm');
+                        returnFromDirectChatRef.current = false;
                         setActiveKthId(null);
                         setInboxOpen(true);
                       }}

@@ -114,6 +114,8 @@ function mapRemoteMyKomaProfileRow(raw: Record<string, unknown> | null | undefin
       holiday: specStr('holiday', ''),
       meetPref: specStr('meetPref', ''),
       bio: specStr('bio', ''),
+      ...(typeof specsRaw.showFollowStats === 'boolean' ? { showFollowStats: specsRaw.showFollowStats } : {}),
+      ...(typeof specsRaw.showGroups === 'boolean' ? { showGroups: specsRaw.showGroups } : {}),
     },
     purposeBadge,
     showFaculty: typeof specsRaw.showFaculty === 'boolean' ? specsRaw.showFaculty : true,

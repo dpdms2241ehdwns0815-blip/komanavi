@@ -311,8 +311,12 @@ export interface PostGuideImageAsset {
   alt: string;
   caption?: string;
   credit?: string;
+  author?: string;
+  license?: string;
   sourceUrl?: string;
+  fetchedAt?: string;
   fit?: 'contain';
+  aspect?: 'landscape' | 'portrait';
 }
 
 export interface PostGuideRichContent {
@@ -576,6 +580,8 @@ export interface KomaSpecs {
   replyPace?: string;
   meetPref: string;
   bio: string;
+  showFollowStats?: boolean;
+  showGroups?: boolean;
 }
 
 export interface KomaProfile {

@@ -748,8 +748,8 @@ export function CampusGroupOverlays<T extends OverlayValues>({ scope, values }: 
                                   <div className="flex items-center gap-1.5">
                                     <span className="truncate text-[13px] font-bold text-[var(--kn-text-primary)]">{isSelf ? roomMyName : member.name}</span>
                                     {isSelf && <span className="shrink-0 kn-tag bg-[var(--kn-surface-subtle)] px-1.5 py-0.5 text-[var(--kn-text-secondary)]">自分</span>}
-                                    {member.role === 'manager' && <span className="inline-flex items-center rounded-[5px] bg-[var(--kn-brand)] px-2 py-0.5 text-[11px] font-bold text-[var(--kn-brand-ink)] shrink-0">マネージャー</span>}
-                                    {member.role === 'sub_manager' && <span className="inline-flex items-center rounded-[5px] kn-chat-sub-manager px-2 py-0.5 text-[11px] font-bold shrink-0">副マネージャー</span>}
+                                    {member.role === 'manager' && <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">マネージャー</span>}
+                                    {member.role === 'sub_manager' && <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">副マネージャー</span>}
                                   </div>
                                   <div className="truncate text-[11px] text-[var(--kn-text-muted)]">{member.campusMeta}</div>
                                 </div>

@@ -1,0 +1,52 @@
+{
+  "id": "sophia",
+  "name": "上智大学",
+  "summary": "上智大学（じょうちだいがく、英語: Sophia University、ラテン語: Universitas Sedis Sapientiae）は、東京都千代田区紀尾井町7番1号に本部を置く日本の私立大学。1913年（大正2年）3月創立、1928年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Sophia_University_Yotsuya_Campus4.jpg/960px-Sophia_University_Yotsuya_Campus4.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Sophia_University_Yotsuya_Campus4.jpg/960px-Sophia_University_Yotsuya_Campus4.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "上智大学 キャンパス風景",
+    "caption": "上智大学 キャンパス風景",
+    "credit": "Keiichi Yasu · CC BY-SA 2.0",
+    "author": "Keiichi Yasu",
+    "license": "CC BY-SA 2.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sophia_University_Yotsuya_Campus4.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/St._Ignatius_Church_00.jpg",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c1/St._Ignatius_Church_00.jpg",
+    "width": 850,
+    "height": 638,
+    "alt": "聖イグナチオ教会 風景",
+    "caption": "聖イグナチオ教会",
+    "credit": "Wikimedia Commons"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Sophia_University_Yotsuya_Campus4.jpg/960px-Sophia_University_Yotsuya_Campus4.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Sophia_University_Yotsuya_Campus4.jpg/960px-Sophia_University_Yotsuya_Campus4.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "上智大学 キャンパス風景",
+      "caption": "上智大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/St._Ignatius_Church_00.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c1/St._Ignatius_Church_00.jpg",
+      "width": 850,
+      "height": 638,
+      "alt": "聖イグナチオ教会 風景",
+      "caption": "聖イグナチオ教会",
+      "credit": "Alex Tora · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Alex Tora",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:St._Ignatius_Church_00.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

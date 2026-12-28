@@ -21,14 +21,14 @@ import type { IncomingIcebreakerRequest } from '@/lib/campusFeedService';
 import type { HomeNoticeDeepLinkTarget } from '@/lib/pushNavigation';
 import type { ScheduleNoticeDraft } from '@/components/ScheduleNoticeApplyModal';
 
-function DelayedChapterFallback({ variant }: { variant: 'messages' | 'komatomo' }) {
+function DelayedChapterFallback({ variant }: { variant: 'timetable' | 'messages' | 'map' | 'komatomo' }) {
   const showSkeleton = useDelayedLoading(true);
   return showSkeleton ? <SkeletonLoader variant={variant} /> : null;
 }
 
 const TimetableChapter = dynamic(
   () => import('@/components/TimetableChapter').then((m) => m.TimetableChapter),
-  { ssr: false, loading: () => null }
+  { ssr: false, loading: () => <DelayedChapterFallback variant="timetable" /> }
 );
 const MessagesChapter = dynamic(
   () => import('@/components/MessagesChapter').then((m) => m.MessagesChapter),
@@ -36,7 +36,7 @@ const MessagesChapter = dynamic(
 );
 const MapChapter = dynamic(
   () => import('@/components/MapChapter').then((m) => m.MapChapter),
-  { ssr: false, loading: () => null }
+  { ssr: false, loading: () => <DelayedChapterFallback variant="map" /> }
 );
 const KomaTomoChapter = dynamic(
   () => import('@/components/KomaTomoChapter').then((m) => m.KomaTomoChapter),
@@ -709,6 +709,7 @@ export function HomeChapterViewport({ accountRoleMode, activeChapter, activeDmId
                   purchasedLikes={purchasedLikes}
                   welcomePackPurchased={welcomePackPurchased}
                   onOpenLegalCenter={(tab) => setLegalCenterState({ tab: tab ?? 'terms' })}
+                  onOpenMyPage={() => setShowMyPage(true)}
                   profiles={komaProfiles}
                   threads={unreadSummary.reconciledKomaThreads}
                   incomingIcebreakerRequests={incomingIcebreakerRequests}

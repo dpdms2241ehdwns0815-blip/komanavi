@@ -1,0 +1,94 @@
+{
+  "id": "tufs",
+  "name": "東京外国語大学",
+  "summary": "東京外国語大学（とうきょうがいこくごだいがく、英語: Tokyo University of Foreign Studies）は、日本の国立大学。東京都府中市朝日町に本部を置く。1873年創立、1949年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "東京外国語大学 キャンパス風景",
+    "caption": "東京外国語大学 キャンパス風景",
+    "credit": "kanesue · CC BY 3.0",
+    "author": "kanesue",
+    "license": "CC BY 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_(25).jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Tokyo_University_of_Foreign_Studies.jpg/960px-Tokyo_University_of_Foreign_Studies.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Tokyo_University_of_Foreign_Studies.jpg/960px-Tokyo_University_of_Foreign_Studies.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "東京外国語大学 キャンパス風景",
+    "caption": "東京外国語大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2825%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京外国語大学 キャンパス風景",
+      "caption": "東京外国語大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Tokyo_University_of_Foreign_Studies.jpg/960px-Tokyo_University_of_Foreign_Studies.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Tokyo_University_of_Foreign_Studies.jpg/960px-Tokyo_University_of_Foreign_Studies.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京外国語大学 キャンパス風景",
+      "caption": "東京外国語大学 キャンパス風景",
+      "credit": "The original uploader was Hykw-a4 at Japanese Wikipedia . · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "The original uploader was Hykw-a4 at Japanese Wikipedia .",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_University_of_Foreign_Studies.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Tokyo_University_of_Foreign_Studies_Building_for_lectures_and_studies.jpg/960px-Tokyo_University_of_Foreign_Studies_Building_for_lectures_and_studies.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Tokyo_University_of_Foreign_Studies_Building_for_lectures_and_studies.jpg/960px-Tokyo_University_of_Foreign_Studies_Building_for_lectures_and_studies.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京外国語大学 キャンパス風景",
+      "caption": "東京外国語大学 キャンパス風景",
+      "credit": "IchiroHayano · Public domain",
+      "useInGuide": true,
+      "author": "IchiroHayano",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_University_of_Foreign_Studies_Building_for_lectures_and_studies.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2810%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2810%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2810%29.jpg/960px-%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_%2810%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京外国語大学 キャンパス風景",
+      "caption": "東京外国語大学",
+      "credit": "kanesue · CC BY 3.0",
+      "useInGuide": true,
+      "author": "kanesue",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9D%B1%E4%BA%AC%E5%A4%96%E5%9B%BD%E8%AA%9E%E5%A4%A7%E5%AD%A6_-_panoramio_(10).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/TUFS_Citation_RPD.jpg/960px-TUFS_Citation_RPD.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/TUFS_Citation_RPD.jpg/960px-TUFS_Citation_RPD.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京外国語大学 キャンパス風景",
+      "caption": "東京外国語大学 キャンパス風景",
+      "credit": "Poonamsayshi · Public domain",
+      "useInGuide": true,
+      "author": "Poonamsayshi",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:TUFS_Citation_RPD.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

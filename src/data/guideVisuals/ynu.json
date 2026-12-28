@@ -1,0 +1,94 @@
+{
+  "id": "ynu",
+  "name": "横浜国立大学",
+  "summary": "横浜国立大学（よこはまこくりつだいがく、英語: Yokohama National University）は、神奈川県横浜市および藤沢市にキャンパスを置く国立大学。略称は横浜国大（よこはまこくだい）、横国（よここく）、YNU。このほか、東京都港区にサテライトキャンパスを置く。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg/960px-%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg/960px-%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "横浜国立大学 キャンパス風景",
+    "caption": "横浜国立大学 キャンパス風景",
+    "credit": "かなえゆうじん · CC0",
+    "author": "かなえゆうじん",
+    "license": "CC0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "横浜国立大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg/960px-%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg/960px-%E6%A8%AA%E6%B5%9C%E5%9B%BD%E7%AB%8B%E5%A4%A7%E5%AD%A6.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "横浜国立大学 キャンパス風景",
+      "caption": "横浜国立大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "横浜国立大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Front_gate_of_YNU.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/9/9a/Front_gate_of_YNU.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "横浜国立大学 キャンパス風景",
+      "caption": "横浜国立大学 キャンパス風景",
+      "credit": "Leven Iwasumi · Public domain",
+      "useInGuide": true,
+      "author": "Leven Iwasumi",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Front_gate_of_YNU.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/YNU_library.JPG/960px-YNU_library.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/YNU_library.JPG/960px-YNU_library.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "横浜国立大学 キャンパス風景",
+      "caption": "横浜国立大学 キャンパス風景",
+      "credit": "On-chan · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "On-chan",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:YNU_library.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/YNU_Center_plaza.JPG/960px-YNU_Center_plaza.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/YNU_Center_plaza.JPG/960px-YNU_Center_plaza.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "横浜国立大学 キャンパス風景",
+      "caption": "横浜国立大学 キャンパス風景",
+      "credit": "On-chan · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "On-chan",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:YNU_Center_plaza.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

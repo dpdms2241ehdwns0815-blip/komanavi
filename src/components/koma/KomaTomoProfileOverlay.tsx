@@ -116,7 +116,7 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
       {myEditOpen && (
         <ModalPortal>
           <TabletFloatingWindow
-            zIndexClass="z-[60]"
+            zIndexClass="z-[68]"
             solidBackdrop
             enterDirection="south"
             onBackdropClick={handleClosePage}
@@ -270,9 +270,15 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                       {values.props.myName || 'キャンパスメンバー'}
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[var(--kn-surface-subtle)] text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0 whitespace-nowrap">
-                    マイページで変更
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => values.props.onOpenMyPage?.()}
+                    disabled={!values.props.onOpenMyPage}
+                    className="inline-flex items-center gap-0.5 pl-3 pr-2 py-1.5 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11.5px] font-semibold text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)] shrink-0 whitespace-nowrap transition-colors kn-press smooth-tap disabled:pointer-events-none"
+                  >
+                    <span>マイページで変更</span>
+                    <AppIcon name="chevronRight" className="w-3.5 h-3.5 text-[var(--kn-text-muted)] shrink-0" />
+                  </button>
                 </div>
 
                 <div className="p-4 space-y-2">
@@ -362,6 +368,52 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                     />
                   </button>
                 </div>
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--kn-text-primary)]">フォロー・フォロワーを表示</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draftSpecs.showFollowStats !== false}
+                    onClick={() =>
+                      setDraftSpecs((prev) => ({
+                        ...prev,
+                        showFollowStats: prev.showFollowStats === false,
+                      }))
+                    }
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                      draftSpecs.showFollowStats !== false ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
+                        draftSpecs.showFollowStats !== false ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <span className="text-[13.5px] font-medium text-[var(--kn-text-primary)]">参加中のグループを表示</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draftSpecs.showGroups !== false}
+                    onClick={() =>
+                      setDraftSpecs((prev) => ({
+                        ...prev,
+                        showGroups: prev.showGroups === false,
+                      }))
+                    }
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
+                      draftSpecs.showGroups !== false ? 'bg-[var(--kn-brand)]' : 'bg-[var(--kn-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-[var(--kn-surface)] shadow-[var(--kn-shadow-xs)] transition-transform ${
+                        draftSpecs.showGroups !== false ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </section>
 
               {/* Details: Age, Birthplace, Interests, Campus Life */}
@@ -392,6 +444,13 @@ export function KomaTomoProfileOverlay({ values }: { values: OverlayValues }) {
                       onChange={(e) => setDraftSpecs((prev) => ({ ...prev, birthplace: e.target.value }))}
                       className="kn-input w-full px-3 py-2.5 text-[13.5px] font-medium"
                     >
+                      <option value="">未選択</option>
+                      {draftSpecs.birthplace.trim() &&
+                        !(PREFECTURES_47 as readonly string[]).includes(draftSpecs.birthplace.trim()) && (
+                          <option value={draftSpecs.birthplace.trim()}>
+                            {draftSpecs.birthplace.trim()}
+                          </option>
+                        )}
                       {PREFECTURES_47.map((pref) => (
                         <option key={pref} value={pref}>
                           {pref}

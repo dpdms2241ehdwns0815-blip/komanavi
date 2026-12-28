@@ -1,0 +1,94 @@
+{
+  "id": "nagoya",
+  "name": "名古屋大学",
+  "summary": "名古屋大学（なごやだいがく、英語: Nagoya University）は、愛知県にある国立大学である。 名古屋市千種区に本部、名古屋市内および豊川市にキャンパスを置き、国立大学法人東海国立大学機構によって運営されている。略称は名大（めいだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Nagoya_University_dk4591.jpg/960px-Nagoya_University_dk4591.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Nagoya_University_dk4591.jpg/960px-Nagoya_University_dk4591.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "名古屋大学 キャンパス風景",
+    "caption": "名古屋大学 キャンパス風景",
+    "credit": "DrKssn · CC BY-SA 3.0",
+    "author": "DrKssn",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nagoya_University_dk4591.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Clas_exterior.jpg/960px-Clas_exterior.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Clas_exterior.jpg/960px-Clas_exterior.jpg",
+    "width": 960,
+    "height": 636,
+    "alt": "名古屋大学 キャンパス風景",
+    "caption": "名古屋大学教養教育院プロジェクトギャラリー「clas」の外装",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Nagoya_University_dk4591.jpg/960px-Nagoya_University_dk4591.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Nagoya_University_dk4591.jpg/960px-Nagoya_University_dk4591.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "名古屋大学 キャンパス風景",
+      "caption": "名古屋大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Clas_exterior.jpg/960px-Clas_exterior.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Clas_exterior.jpg/960px-Clas_exterior.jpg",
+      "width": 960,
+      "height": 636,
+      "alt": "名古屋大学 キャンパス風景",
+      "caption": "名古屋大学教養教育院プロジェクトギャラリー「clas」の外装",
+      "credit": "INAGAKI Takuya · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "INAGAKI Takuya",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Clas_exterior.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Clas_interior.jpg/960px-Clas_interior.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Clas_interior.jpg/960px-Clas_interior.jpg",
+      "width": 960,
+      "height": 636,
+      "alt": "名古屋大学 キャンパス風景",
+      "caption": "名古屋大学教養教育院プロジェクトギャラリー「clas」の内装",
+      "credit": "INAGAKI Takuya · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "INAGAKI Takuya",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Clas_interior.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Nagoya_University_Tsurumai_Campus.JPG/960px-Nagoya_University_Tsurumai_Campus.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Nagoya_University_Tsurumai_Campus.JPG/960px-Nagoya_University_Tsurumai_Campus.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "名古屋大学 キャンパス風景",
+      "caption": "名古屋大学 キャンパス風景",
+      "credit": "Abasaa · Public domain",
+      "useInGuide": true,
+      "author": "Abasaa",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nagoya_University_Tsurumai_Campus.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/%E5%9B%BD%E9%9A%9B%E6%A3%9F_%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%A4%A7%E5%AD%A6%E6%9D%B1%E5%B1%B1%E5%9C%B0%E5%8C%BA.jpg/960px-%E5%9B%BD%E9%9A%9B%E6%A3%9F_%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%A4%A7%E5%AD%A6%E6%9D%B1%E5%B1%B1%E5%9C%B0%E5%8C%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/%E5%9B%BD%E9%9A%9B%E6%A3%9F_%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%A4%A7%E5%AD%A6%E6%9D%B1%E5%B1%B1%E5%9C%B0%E5%8C%BA.jpg/960px-%E5%9B%BD%E9%9A%9B%E6%A3%9F_%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%A4%A7%E5%AD%A6%E6%9D%B1%E5%B1%B1%E5%9C%B0%E5%8C%BA.jpg",
+      "width": 960,
+      "height": 603,
+      "alt": "名古屋大学 キャンパス風景",
+      "caption": "愛知県名古屋市",
+      "credit": "Hot cake syrup · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Hot cake syrup",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%9B%BD%E9%9A%9B%E6%A3%9F_%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%A4%A7%E5%AD%A6%E6%9D%B1%E5%B1%B1%E5%9C%B0%E5%8C%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

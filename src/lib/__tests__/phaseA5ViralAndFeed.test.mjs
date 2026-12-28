@@ -439,7 +439,8 @@ test('5-step Campus Onboarding (No Q&A / No Konomi Card / No Nested Scroll), Uni
 
   assert.equal(feedComp.includes('authorTemp.toFixed'), false, 'Manner temp must be removed from Campus Feed cards');
   assert.ok(feedComp.includes('matchedPeople'), 'Campus Feed search must also search people & @handles');
-  assert.ok(feedComp.includes('onConsumedExternalProfile'), 'Campus Feed must reset openMyProfile signal cleanly');
+  const userDetailComp = fs.readFileSync(path.join(repoRoot, 'src/components/koma/KomaTomoUserDetailOverlay.tsx'), 'utf8');
+  assert.ok(userDetailComp.includes('setOpenMyIgProfileSeq(0)'), 'Unified profile overlay must reset openMyProfile signal cleanly');
 
   const groupsUi = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupsAndOpenChat.tsx'), 'utf8');
   const groupOverlays = fs.readFileSync(path.join(repoRoot, 'src/components/koma/CampusGroupOverlays.tsx'), 'utf8');

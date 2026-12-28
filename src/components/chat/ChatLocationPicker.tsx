@@ -47,8 +47,11 @@ export function ChatLocationPicker({
   const onEngineChangeRef = useRef(onEngineChange);
   onEngineChangeRef.current = onEngineChange;
   const mapSeedCenterRef = useRef<Point>(center);
-  // Inline attachment maps must stay inside the sheet's clipping and scrim.
-  const provider = hasBottomDock ? 'osm' : resolveConfiguredMapProvider();
+  // Embedded chat location sheets render Leaflet OSM directly so Android WebView never punches
+  // a transparent native-map hole over the chat room behind the bottom sheet.
+  const configuredProvider = resolveConfiguredMapProvider();
+  const provider: MapProvider = 'osm';
+  void configuredProvider;
   const [mapEngine, setMapEngine] = useState<MapProvider>(provider);
   const [gpsCenter, setGpsCenter] = useState<Point | null>(null);
   const [query, setQuery] = useState('');
@@ -140,6 +143,7 @@ export function ChatLocationPicker({
   return (
     <section
       data-native-map-modal={isNativeMap ? 'true' : undefined}
+      data-native-map-sheet={isNativeMap && hasBottomDock ? 'true' : undefined}
       className={`kn-location relative ${isNativeMap ? '!bg-transparent' : ''}`}
       data-no-sheet-drag
       data-no-chapter-swipe="strict"

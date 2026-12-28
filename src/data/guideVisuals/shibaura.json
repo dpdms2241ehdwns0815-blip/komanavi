@@ -1,0 +1,66 @@
+{
+  "id": "shibaura",
+  "name": "芝浦工業大学",
+  "summary": "芝浦工業大学（しばうらこうぎょうだいがく、英語: Shibaura Institute of Technology）は、日本の私立大学。略称は芝浦工大（しばうらこうだい）。 東京都江東区に本部を置き、学校法人芝浦工業大学によって運営されている。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Shibaura_Institute_of_Technology.JPG/960px-Shibaura_Institute_of_Technology.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Shibaura_Institute_of_Technology.JPG/960px-Shibaura_Institute_of_Technology.JPG",
+    "width": 960,
+    "height": 720,
+    "alt": "芝浦工業大学 キャンパス風景",
+    "caption": "芝浦工業大学 キャンパス風景",
+    "credit": "Waka77 · CC0",
+    "author": "Waka77",
+    "license": "CC0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Shibaura_Institute_of_Technology.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG/960px-%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG/960px-%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG",
+    "width": 960,
+    "height": 720,
+    "alt": "芝浦工業大学 キャンパス風景",
+    "caption": "関東自動車が運行する芝浦工大のスクールバスに導入されたハイブリッドバス",
+    "credit": "Wikimedia Commons (CC0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Shibaura_Institute_of_Technology.JPG/960px-Shibaura_Institute_of_Technology.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Shibaura_Institute_of_Technology.JPG/960px-Shibaura_Institute_of_Technology.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "芝浦工業大学 キャンパス風景",
+      "caption": "芝浦工業大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG/960px-%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG/960px-%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "芝浦工業大学 キャンパス風景",
+      "caption": "関東自動車が運行する芝浦工大のスクールバスに導入されたハイブリッドバス",
+      "credit": "銚電神 · CC0",
+      "useInGuide": true,
+      "author": "銚電神",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E3%83%96%E3%83%AB%E3%83%BC%E3%83%AA%E3%83%9C%E3%83%B3%E3%82%B7%E3%83%86%E3%82%A3%E3%83%8F%E3%82%A4%E3%83%96%E3%83%AA%E3%83%83%E3%83%89.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/SIT_Atami_Seminar_House.JPG/960px-SIT_Atami_Seminar_House.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/SIT_Atami_Seminar_House.JPG/960px-SIT_Atami_Seminar_House.JPG",
+      "width": 960,
+      "height": 696,
+      "alt": "芝浦工業大学 キャンパス風景",
+      "caption": "芝浦工業大学 キャンパス風景",
+      "credit": "Abasaa · Public domain",
+      "useInGuide": true,
+      "author": "Abasaa",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:SIT_Atami_Seminar_House.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

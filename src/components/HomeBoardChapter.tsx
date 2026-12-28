@@ -5,7 +5,7 @@ import type { HomeNoticeDeepLinkTarget } from '@/lib/pushNavigation';
 import type { CafeteriaUserPrefs } from '@/lib/cafeteriaPayload';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeUniversityCatalogId } from '@/data/universities';
-import { isOfficialGuidePostId, isOfficialProtectedPost } from '@/lib/campusGuidePosts';
+import { isOfficialGuidePostId, isOfficialProtectedPost } from '@/lib/campusGuideLogic';
 import { fetchGuestPostDetail, isGuestReadableBoardName } from '@/lib/guestBoardService';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { writeCachedJson } from '@/lib/localJsonCache';

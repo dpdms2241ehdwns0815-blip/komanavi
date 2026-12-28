@@ -6,6 +6,7 @@ interface SwipeOptions {
   left?: () => void;
   right?: () => void;
   onLock?: () => void;
+  onDragOffset?: (dx: number | null) => boolean | void;
   disabled?: boolean;
 }
 
@@ -21,7 +22,7 @@ interface Drag {
 }
 
 // Touch events coexist with native vertical scroll. Pointer events cover mouse and pen only.
-export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOptions): HTMLAttributes<HTMLDivElement> {
+export function useCommunitySwipe({ left, right, onLock, onDragOffset, disabled }: SwipeOptions): HTMLAttributes<HTMLDivElement> {
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,6 +50,7 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       panel.style.transition = committed ? '' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
       panel.style.transform = '';
     }
+    onDragOffset?.(null);
     drag.current = null;
   }
 
@@ -89,9 +91,12 @@ export function useCommunitySwipe({ left, right, onLock, disabled }: SwipeOption
       }
     }
     e.stopPropagation();
-    if (st.panel) {
-      const offset = Math.sign(dx) * 72 * Math.tanh(Math.max(0, Math.abs(dx) - 8) / 112);
+    const offset = Math.sign(dx) * 72 * Math.tanh(Math.max(0, Math.abs(dx) - 8) / 112);
+    const handled = onDragOffset?.(offset) === true;
+    if (st.panel && !handled) {
       st.panel.style.transform = `translate3d(${offset}px, 0, 0)`;
+    } else if (st.panel && handled) {
+      st.panel.style.transform = '';
     }
   }
 

@@ -14,7 +14,7 @@ function readRepo(relPath) {
 }
 
 test('iOS PrivacyInfo.xcprivacy enforces non-tracking, required reason APIs, and App Store Connect data parity', () => {
-  const manifest = readRepo('ios/App/App/PrivacyInfo.xcprivacy');
+  const manifest = readRepo('ios/App/App/PrivacyInfo.xcprivacy').replace(/\r\n/g, '\n');
   const pbxproj = readRepo('ios/App/App.xcodeproj/project.pbxproj');
 
   // Bundle ID & manifest inclusion in Xcode project

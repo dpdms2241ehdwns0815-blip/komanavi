@@ -64,9 +64,10 @@ import {
   useCampusInstagramFeedCommentHandler,
   type CampusFeedReplyTarget,
 } from '@/components/koma/CampusInstagramFeedComments';
+import type { GroupMemberProfileHint } from '@/components/koma/komaShared';
 import { FILTER_CSS, KomaEditorialVisual, renderFeedPostText } from '@/components/koma/CampusInstagramPostItem';
 import { InstagramFeedItem } from '@/components/koma/InstagramFeedItem';
-import { useOverlayLock } from '@/lib/overlayNavigation';
+import { consumeOverlayReturnAction, useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import {
   getExpandableSheetFrameClass,
@@ -90,7 +91,6 @@ function matchesPostSearch(p: CampusFeedPost, q: string) {
 }
 
 interface CampusInstagramFeedProps {
-  onSwipeToTalk: () => void;
   catFilter: FeedFilter;
   setCatFilter: (filter: FeedFilter) => void;
   renderMyChrome: (close: () => void, part?: 'all' | 'header' | 'nav') => React.ReactNode;
@@ -130,17 +130,16 @@ interface CampusInstagramFeedProps {
   followingIds?: string[];
   onToggleFollow?: (targetUserId: string) => Promise<void> | void;
   onRequireAuthGate?: (reasonText: string, title?: string) => void;
-  externalOpenMyProfileSignal?: number;
   externalOpenComposerSignal?: number;
   externalCloseModalsSignal?: number;
   externalShareGroup?: { id: string; title: string; category: string } | null;
   externalOpenFeedPostId?: string | null;
-  onConsumedExternalProfile?: () => void;
   onConsumedExternalComposer?: () => void;
   onConsumedExternalShareGroup?: () => void;
   onConsumedExternalFeedPost?: () => void;
   onRegisterRefresh?: (fn: (() => Promise<void>) | null) => void;
   onOpenProfileSettings?: () => void;
+  onOpenMemberProfile?: (memberId: string, memberName: string, hint?: GroupMemberProfileHint) => void;
   onMyProfileClosed?: () => void;
   onOpenLinkedGroup?: (groupId: string, sourcePostId?: string) => void;
   onToast?: (msg: string) => void;
@@ -153,7 +152,7 @@ function getTodayKey(): string {
 }
 
 export function CampusInstagramFeed({
-  searchOpen, profileSearchOpen, savedSignal, renderMyChrome, onSwipeToTalk,
+  searchOpen, profileSearchOpen, savedSignal, renderMyChrome,
   catFilter,
   setCatFilter,
   isActive = true,
@@ -189,17 +188,16 @@ export function CampusInstagramFeed({
   followingIds: followingIdsProp,
   onToggleFollow: onToggleFollowProp,
   onRequireAuthGate,
-  externalOpenMyProfileSignal = 0,
   externalOpenComposerSignal = 0,
   externalCloseModalsSignal = 0,
   externalShareGroup = null,
   externalOpenFeedPostId = null,
-  onConsumedExternalProfile,
   onConsumedExternalComposer,
   onConsumedExternalShareGroup,
   onConsumedExternalFeedPost,
   onRegisterRefresh,
   onOpenProfileSettings,
+  onOpenMemberProfile,
   onMyProfileClosed,
   onOpenLinkedGroup,
   onToast,
@@ -325,6 +323,7 @@ export function CampusInstagramFeed({
     if (previous?.source === 'comments') setCommentSheetPostId(previous.postId);
     setCommentDraft(previous?.draft ?? '');
     setReplyTargetComment(previous?.reply ?? null);
+    if (!previous) consumeOverlayReturnAction('koma-feed');
   };
   useEffect(() => {
     if (!detailPostId) {
@@ -348,7 +347,6 @@ export function CampusInstagramFeed({
     resolvedProfileTarget,
     profileAvatarPreviewOpen,
     setProfileAvatarPreviewOpen,
-    myPageSwipe,
     profileQuery,
     setProfileQuery,
     profileTab,
@@ -359,7 +357,6 @@ export function CampusInstagramFeed({
   } = useCampusFeedProfile({
     savedSignal,
     profileSearchOpen,
-    onSwipeToTalk,
     userId,
     isRemoteFeed,
     posts,
@@ -459,14 +456,6 @@ export function CampusInstagramFeed({
       cancelled = true;
     };
   }, [userId, isRemoteFeed, setRequests]);
-
-  React.useLayoutEffect(() => {
-    if (externalOpenMyProfileSignal > 0) {
-      openMyProfile();
-      onConsumedExternalProfile?.();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalOpenMyProfileSignal]);
 
   useEffect(() => {
     if (!resetSignal) return;
@@ -947,14 +936,69 @@ export function CampusInstagramFeed({
       onRequireAuthGate?.('プロフィールを見るには在学生認証が必要です', 'コマ友');
       return;
     }
-    const selfPerson = directoryPeople.find((p) => p.userId === userId);
-    if (selfPerson) {
-      setProfileTab('grid');
-      setProfileTarget(selfPerson);
-    } else {
-      onOpenProfileSettings?.();
+    if (onOpenMemberProfile) {
+      onOpenMemberProfile(userId, myName, {
+        id: userId,
+        name: myName,
+        avatarUrl: myAvatarUrl,
+        doodleIdx: myDoodleIdx,
+        campusMeta: [myFaculty, myYear].filter(Boolean).join(' ') || undefined,
+        isSelf: true,
+        initialTab: 'feeds',
+        openedFromMyTab: true,
+      });
+      return;
     }
-  }, [isGuest, onRequireAuthGate, directoryPeople, userId, setProfileTab, setProfileTarget, onOpenProfileSettings]);
+    onOpenProfileSettings?.();
+  }, [isGuest, onRequireAuthGate, onOpenMemberProfile, userId, myName, myAvatarUrl, myDoodleIdx, myFaculty, myYear, onOpenProfileSettings]);
+
+  const openFeedAuthorProfile = useCallback(
+    (selectedPost: CampusFeedPost, initialTab?: 'feeds' | 'groups' | 'info') => {
+      if (onOpenMemberProfile) {
+        const isSelfPost = selectedPost.authorId === userId;
+        const campusMeta = [selectedPost.authorFaculty, selectedPost.authorYear].filter(Boolean).join(' ');
+        onOpenMemberProfile(selectedPost.authorId, selectedPost.authorName, {
+          id: selectedPost.authorId,
+          name: selectedPost.authorName,
+          avatarUrl: isSelfPost ? myAvatarUrl : (selectedPost.authorAvatarUrl ?? null),
+          doodleIdx: isSelfPost ? myDoodleIdx : selectedPost.authorDoodleIdx,
+          campusMeta: campusMeta || undefined,
+          intro: selectedPost.authorBio,
+          isSelf: isSelfPost,
+          initialTab,
+        });
+        return;
+      }
+      openPeerProfile(selectedPost);
+    },
+    [onOpenMemberProfile, userId, myAvatarUrl, myDoodleIdx, openPeerProfile]
+  );
+
+  const openFeedCommenterProfile = useCallback(
+    (comment: CampusFeedPost['comments'][number]) => {
+      if (onOpenMemberProfile) {
+        const rawAuthorId = comment.authorId?.trim();
+        const peerId = rawAuthorId || comment.authorName;
+        const isSelfComment =
+          (Boolean(rawAuthorId) && rawAuthorId === userId) ||
+          (!rawAuthorId && comment.authorName.trim() === myName.trim());
+        onOpenMemberProfile(peerId, comment.authorName, {
+          id: peerId,
+          name: comment.authorName,
+          avatarUrl: isSelfComment ? myAvatarUrl : (comment.authorAvatarUrl ?? null),
+          doodleIdx: isSelfComment ? myDoodleIdx : (comment.authorDoodleIdx ?? 0),
+          campusMeta: isSelfComment
+            ? ([myFaculty, myYear].filter(Boolean).join(' ') || undefined)
+            : (comment.authorMeta || undefined),
+          isSelf: isSelfComment,
+          initialTab: 'feeds',
+        });
+        return;
+      }
+      openCommenterProfile(comment);
+    },
+    [onOpenMemberProfile, userId, myName, myAvatarUrl, myDoodleIdx, myFaculty, myYear, openCommenterProfile]
+  );
 
   const renderFeedTimelinePost = (
     post: CampusFeedPost, absIdx: number, rowRef?: React.RefCallback<HTMLElement> | null, timeline = false
@@ -982,7 +1026,7 @@ export function CampusInstagramFeed({
         setDetailFocusComments(false);
         setDetailPostId(selectedPost.id);
       }}
-      onOpenPeerProfile={openPeerProfile}
+      onOpenPeerProfile={openFeedAuthorProfile}
       onToggleFollowUser={handleToggleFollowUser}
       onTogglePostMenu={() => setPostMenuId(postMenuId === post.id ? null : post.id)}
       onChangeSlide={(postId, next) => setSlideIndices((prev) => ({ ...prev, [postId]: next }))}
@@ -1063,7 +1107,6 @@ export function CampusInstagramFeed({
         myAvatarUrl,
         myDoodleIdx,
         myName,
-        myPageSwipe,
         newCaption,
         newFilter,
         newPhotoMetaMap,
@@ -1078,8 +1121,9 @@ export function CampusInstagramFeed({
         onSharePost: (selectedPost: CampusFeedPost) => void handleSharePost(selectedPost),
         onToast,
         onUnblockUser,
-        openCommenterProfile,
+        openCommenterProfile: openFeedCommenterProfile,
         openEditPostModal,
+        openFeedAuthorProfile,
         openPeerProfile,
         openTalkRequestModal,
         pendingConfirm,
@@ -1172,7 +1216,23 @@ export function CampusInstagramFeed({
         matchedPeople={matchedPeople}
         onOpenProfile={(person) => {
           const target = directoryPeople.find((candidate) => candidate.userId === person.userId);
-          if (target) { setProfileTab('grid'); setProfileTarget(target); }
+          if (!target) return;
+          if (onOpenMemberProfile) {
+            const isSelfTarget = target.isMe || target.userId === userId;
+            onOpenMemberProfile(target.userId, target.name, {
+              id: target.userId,
+              name: target.name,
+              avatarUrl: isSelfTarget ? myAvatarUrl : (target.avatarUrl ?? null),
+              doodleIdx: isSelfTarget ? myDoodleIdx : target.doodleIdx,
+              campusMeta: [target.faculty, target.year].filter(Boolean).join(' ') || undefined,
+              intro: target.bio || undefined,
+              isSelf: isSelfTarget,
+              initialTab: 'feeds',
+            });
+            return;
+          }
+          setProfileTab('grid');
+          setProfileTarget(target);
         }}
         feedError={feedError}
         onRetryFeed={() => { setFeedError(null); void loadFeedPosts(); }}
@@ -1194,7 +1254,7 @@ export function CampusInstagramFeed({
         values={overlayValues}
         commentAuthorPosts={commentAuthorPosts}
         onOpenCommentPost={(postId) => openRelatedPost(postId, 'comments')}
-        onOpenCommentAuthor={(post) => { closeComments(); openPeerProfile(post); }}
+        onOpenCommentAuthor={(post) => { closeComments(); openFeedAuthorProfile(post); }}
         detailModal={
           <CampusInstagramDetailModal
             values={overlayValues}

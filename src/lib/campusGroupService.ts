@@ -767,6 +767,7 @@ export async function uploadGroupCoverImage(
         purpose,
         mode,
         preprocessed,
+        hasFallback: true,
         onProgress: (pct) => emitProgress(32 + pct * 0.66),
       });
       if (hybrid.ok && hybrid.publicUrl) {

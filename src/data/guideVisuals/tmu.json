@@ -1,0 +1,66 @@
+{
+  "id": "tmu",
+  "name": "東京都立大学",
+  "summary": "東京都立大学（とうきょうとりつだいがく）は、日本の東京都の公立大学。 東京都立大学 (1949-2011) - かつて存在した大学。後述の首都大学東京（当時）の開学を受けて2011年に閉学。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tokyo_Metropolitan_University_2006_10_07_v4.jpg/960px-Tokyo_Metropolitan_University_2006_10_07_v4.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tokyo_Metropolitan_University_2006_10_07_v4.jpg/960px-Tokyo_Metropolitan_University_2006_10_07_v4.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "東京都立大学 キャンパス風景",
+    "caption": "東京都立大学 南大沢キャンパス風景",
+    "credit": "ThreeStar · CC BY-SA 3.0",
+    "author": "ThreeStar",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_Metropolitan_University_2006_10_07_v4.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Tokyo_toritsu_daigaku.jpg",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Tokyo_toritsu_daigaku.jpg",
+    "width": 960,
+    "height": 668,
+    "alt": "東京都立大学 キャンパス風景",
+    "caption": "Signboard of Tokyo Metropolitan University =Tokyo Toritsu Daigaku=,Tokyo,Japan",
+    "credit": "Wikimedia Commons (Public domain)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tokyo_Metropolitan_University_2006_10_07_v4.jpg/960px-Tokyo_Metropolitan_University_2006_10_07_v4.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Tokyo_Metropolitan_University_2006_10_07_v4.jpg/960px-Tokyo_Metropolitan_University_2006_10_07_v4.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東京都立大学 キャンパス風景",
+      "caption": "東京都立大学 南大沢キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Tokyo_toritsu_daigaku.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Tokyo_toritsu_daigaku.jpg",
+      "width": 960,
+      "height": 668,
+      "alt": "東京都立大学 キャンパス風景",
+      "caption": "Signboard of Tokyo Metropolitan University =Tokyo Toritsu Daigaku=,Tokyo,Japan",
+      "credit": "Lover of Romance · Public domain",
+      "useInGuide": true,
+      "author": "Lover of Romance",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_toritsu_daigaku.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Syutodaigaku_Tokyo.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/45/Syutodaigaku_Tokyo.jpg",
+      "width": 960,
+      "height": 668,
+      "alt": "東京都立大学 キャンパス風景",
+      "caption": "東京都立大学 キャンパス風景",
+      "credit": "Lover of Romance · Public domain",
+      "useInGuide": true,
+      "author": "Lover of Romance",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Syutodaigaku_Tokyo.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

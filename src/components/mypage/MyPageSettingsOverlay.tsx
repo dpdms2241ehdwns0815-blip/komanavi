@@ -70,7 +70,7 @@ export function MyPageSettingsOverlay(props: MyPageSettingsOverlayProps) {
 
   return (
     <TabletFloatingWindow
-      zIndexClass="z-50"
+      zIndexClass="z-[76]"
       mobileBgClass="bg-[var(--kn-bg)]"
       widthClass="lg:w-[min(600px,calc(100%-48px))]"
       heightClass="lg:h-[min(84dvh,780px)]"

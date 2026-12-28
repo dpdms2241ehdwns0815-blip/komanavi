@@ -1,7 +1,19 @@
 'use client';
 
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
+import { trackGuideEvent } from '@/lib/guide/guideAnalytics';
+import {
+  buildGuideCorrectionBody,
+  buildGuideCorrectionMailtoUrl,
+  buildGuideCorrectionSubject,
+  readGuideBookmarks,
+  readGuideChecklistState,
+  readGuideHelpfulState,
+  toggleGuideBookmark,
+  toggleGuideHelpfulState,
+  writeGuideChecklistState,
+} from '@/lib/guide/guideLocalState';
 import type {
   BoardPostImage,
   PostGuideImageAsset,
@@ -10,9 +22,19 @@ import type {
 } from '@/types/komanavi';
 import styles from './OfficialGuideRichContent.module.css';
 
+export interface RelatedGuideCardItem {
+  id: string;
+  title: string;
+  categoryLabel?: string;
+  readingTimeLabel?: string;
+}
+
 interface OfficialGuideRichContentProps {
+  postId?: string;
   title: string;
   guideRich: PostGuideRichContent;
+  relatedGuides?: RelatedGuideCardItem[];
+  onSelectRelatedGuide?: (postId: string) => void;
   onOpenLightbox?: (images: BoardPostImage[], index: number) => void;
 }
 
@@ -52,31 +74,67 @@ function GuideImage({ asset, thumbnail = false, priority = false, onError }: {
 export function OfficialGuideCardHero({ guideRich }: { guideRich: PostGuideRichContent }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const hero = guideRich.heroImage;
-  if (!hero?.url || failedUrl === hero.url) return null;
+  if (!hero?.url) return null;
 
   return (
     <div
       data-official-guide-card-hero="true"
       className={styles.thumbnail}
     >
-      <GuideImage asset={hero} thumbnail onError={() => setFailedUrl(hero.url)} />
+      {failedUrl === hero.url ? (
+        <div
+          data-official-guide-image-fallback="true"
+          className={styles.imageFallback}
+          role="img"
+          aria-label={hero.alt || `${guideRich.universityShortName} ${guideRich.categoryLabel}`}
+        >
+          <AppIcon name="image" className={styles.fallbackIcon} />
+          <span className={styles.fallbackUniversity}>{guideRich.universityShortName}</span>
+          <span className={styles.fallbackCategory}>{guideRich.categoryLabel}</span>
+        </div>
+      ) : (
+        <GuideImage asset={hero} thumbnail onError={() => setFailedUrl(hero.url)} />
+      )}
     </div>
   );
 }
 
-function GuideFigure({ asset, priority, onOpen }: {
+function GuideFigure({ asset, priority, fallbackTitle, fallbackSubtitle, onOpen }: {
   asset: PostGuideImageAsset;
   priority?: boolean;
+  fallbackTitle?: string;
+  fallbackSubtitle?: string;
   onOpen?: (url: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
-  if (!asset.url || failed) return null;
-  const photoClass = asset.fit === 'contain' ? `${styles.photo} ${styles.artifact}` : styles.photo;
+  if (!asset.url) return null;
+  const isPortrait = asset.aspect === 'portrait' || (
+    asset.aspect !== 'landscape' &&
+    typeof asset.width === 'number' &&
+    typeof asset.height === 'number' &&
+    asset.height > asset.width
+  );
+  const photoClass = asset.fit === 'contain'
+    ? `${styles.photo} ${styles.artifact}`
+    : isPortrait
+      ? `${styles.photo} ${styles.portrait}`
+      : styles.photo;
   const image = <GuideImage asset={asset} priority={priority} onError={() => setFailed(true)} />;
 
   return (
     <figure className={styles.figure}>
-      {onOpen ? (
+      {failed ? (
+        <div
+          data-official-guide-image-fallback="true"
+          className={`${photoClass} ${styles.imageFallback}`}
+          role="img"
+          aria-label={asset.alt}
+        >
+          <AppIcon name="image" className={styles.fallbackIcon} />
+          <span className={styles.fallbackUniversity}>{fallbackTitle || 'コマナビ 公式ガイド'}</span>
+          <span className={styles.fallbackCategory}>{fallbackSubtitle || asset.alt}</span>
+        </div>
+      ) : onOpen ? (
         <button
           type="button"
           className={photoClass}
@@ -86,11 +144,18 @@ function GuideFigure({ asset, priority, onOpen }: {
           {image}
         </button>
       ) : <div className={photoClass}>{image}</div>}
-      {asset.credit && (
-        <figcaption>
-          {asset.sourceUrl ? <a href={asset.sourceUrl} target="_blank" rel="noopener noreferrer">{asset.credit}</a> : asset.credit}
-        </figcaption>
-      )}
+      {(asset.author || asset.license || asset.credit) && (() => {
+        const attributionLabel = asset.author && asset.license
+          ? `${asset.author} · ${asset.license}`
+          : asset.author || asset.license || asset.credit;
+        return (
+          <figcaption>
+            {asset.sourceUrl
+              ? <a href={asset.sourceUrl} target="_blank" rel="noopener noreferrer">{attributionLabel}</a>
+              : attributionLabel}
+          </figcaption>
+        );
+      })()}
     </figure>
   );
 }
@@ -117,11 +182,113 @@ function GuideBullets({ items }: { items: NonNullable<PostGuideSection['bullets'
   );
 }
 
-export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: OfficialGuideRichContentProps) {
+function GuideInteractiveChecklist({
+  postId,
+  sectionId,
+  checklist,
+}: {
+  postId: string;
+  sectionId: string;
+  checklist: NonNullable<PostGuideSection['checklist']>;
+}) {
+  const [checkedMap, setCheckedMap] = useState<Record<number, boolean>>(() =>
+    readGuideChecklistState(postId, sectionId)
+  );
+  const doneCount = checklist.items.reduce((acc, _item, idx) => acc + (checkedMap[idx] ? 1 : 0), 0);
+  const totalCount = checklist.items.length;
+
+  const handleToggle = (idx: number) => {
+    setCheckedMap((prev) => {
+      const next = { ...prev, [idx]: !prev[idx] };
+      if (!next[idx]) delete next[idx];
+      writeGuideChecklistState(postId, sectionId, next);
+      return next;
+    });
+  };
+
+  return (
+    <div className={styles.checklist} data-official-guide-checklist="true">
+      <div className={styles.checklistHeader}>
+        <h4>{checklist.title}</h4>
+        <span className={styles.checklistProgress} data-guide-checklist-progress="true">
+          {doneCount} / {totalCount} 完了
+        </span>
+      </div>
+      <ul>
+        {checklist.items.map((item, idx) => {
+          const checked = Boolean(checkedMap[idx]);
+          return (
+            <li key={item}>
+              <label className={styles.checklistLabel}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => handleToggle(idx)}
+                  className={styles.checklistInput}
+                />
+                <span className={checked ? styles.checklistTextDone : undefined}>{item}</span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function OfficialGuideRichContent({
+  postId,
+  title,
+  guideRich,
+  relatedGuides,
+  onSelectRelatedGuide,
+  onOpenLightbox,
+}: OfficialGuideRichContentProps) {
+  const resolvedPostId = postId || `${guideRich.universityShortName}_${guideRich.categoryLabel}`;
   const guideId = useId();
   const hasFaqs = Boolean(guideRich.faqs?.length);
   const [activeSection, setActiveSection] = useState<string>();
+  const [bookmarked, setBookmarked] = useState<boolean>(() => readGuideBookmarks().includes(resolvedPostId));
+  const [helpfulState, setHelpfulState] = useState(() => readGuideHelpfulState(resolvedPostId));
+  const [showCorrectionPanel, setShowCorrectionPanel] = useState(false);
+  const [copiedCorrection, setCopiedCorrection] = useState(false);
   const tocDetailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    trackGuideEvent('guide_open', { category: guideRich.categoryLabel });
+  }, [resolvedPostId, guideRich.categoryLabel]);
+
+  const handleToggleBookmark = () => {
+    const result = toggleGuideBookmark(resolvedPostId);
+    setBookmarked(result.bookmarked);
+  };
+
+  const handleToggleHelpful = () => {
+    const next = toggleGuideHelpfulState(resolvedPostId);
+    setHelpfulState(next);
+    trackGuideEvent('guide_helpful_toggle', {
+      category: guideRich.categoryLabel,
+      helpful: next.helpful,
+    });
+  };
+
+  const correctionSubject = buildGuideCorrectionSubject(guideRich.universityName, title);
+  const correctionBody = buildGuideCorrectionBody(guideRich.universityName, title);
+  const correctionMailto = buildGuideCorrectionMailtoUrl(guideRich.universityName, title);
+
+  const handleCopyCorrection = async () => {
+    const text = `${correctionSubject}\n\n${correctionBody}`;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedCorrection(true);
+        return;
+      }
+    } catch {
+      // Fallback below when clipboard API is unavailable.
+    }
+    setCopiedCorrection(false);
+  };
   const galleryAssets = new Map<string, PostGuideImageAsset>();
   for (const asset of [
     guideRich.heroImage,
@@ -165,13 +332,32 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
   return (
     <div data-official-guide-rich="true" className={styles.guide}>
       <header className={styles.lead}>
-        <div className={styles.meta}>
-          {[guideRich.categoryLabel, guideRich.updatedLabel, guideRich.readingTimeLabel].filter(Boolean).join(' ・ ')}
+        <div className={styles.leadMetaRow}>
+          <div className={styles.meta}>
+            {guideRich.categoryLabel}
+          </div>
+          <button
+            type="button"
+            data-guide-bookmark="true"
+            aria-pressed={bookmarked}
+            onClick={handleToggleBookmark}
+            className={`${styles.bookmarkBtn} ${bookmarked ? styles.bookmarkBtnActive : ''}`}
+          >
+            <AppIcon name="bookmark" className={styles.icon} />
+            <span>{bookmarked ? '保存済み' : 'あとで読む'}</span>
+          </button>
         </div>
         <h2 className={styles.title}>{title}</h2>
       </header>
       {guideRich.heroImage && (
-        <GuideFigure key={guideRich.heroImage.url} asset={guideRich.heroImage} onOpen={openAssetLightbox} priority />
+        <GuideFigure
+          key={guideRich.heroImage.url}
+          asset={guideRich.heroImage}
+          fallbackTitle={guideRich.universityName}
+          fallbackSubtitle={guideRich.categoryLabel}
+          onOpen={openAssetLightbox}
+          priority
+        />
       )}
       <p className={styles.deck}>{guideRich.subtitle}</p>
       {guideRich.speechPair?.map((speech, index) => (
@@ -238,7 +424,15 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
           <h3 id={sectionId(section.id)} tabIndex={-1} className={styles.heading}>{section.heading}</h3>
           <GuideParagraphs paragraphs={section.paragraphs} highlights={section.highlights} />
 
-          {section.photo && <GuideFigure key={section.photo.url} asset={section.photo} onOpen={openAssetLightbox} />}
+          {section.photo && (
+            <GuideFigure
+              key={section.photo.url}
+              asset={section.photo}
+              fallbackTitle={guideRich.universityShortName}
+              fallbackSubtitle={section.heading}
+              onOpen={openAssetLightbox}
+            />
+          )}
           {!!section.summaryTable?.length && (
             <dl className={styles.facts}>
               {section.summaryTable.map((row) => (
@@ -257,7 +451,15 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
                 <div key={sub.id} className={styles.subsection}>
                   <h4 id={sectionId(`${section.id}-${sub.id}`)} tabIndex={-1}>{sub.heading}</h4>
                   <GuideParagraphs paragraphs={sub.paragraphs} highlights={sub.highlights} />
-                  {sub.photo && <GuideFigure key={sub.photo.url} asset={sub.photo} onOpen={openAssetLightbox} />}
+                  {sub.photo && (
+                    <GuideFigure
+                      key={sub.photo.url}
+                      asset={sub.photo}
+                      fallbackTitle={guideRich.universityShortName}
+                      fallbackSubtitle={sub.heading}
+                      onOpen={openAssetLightbox}
+                    />
+                  )}
                   {!!sub.bullets?.length && <GuideBullets items={sub.bullets} />}
                 </div>
               ))}
@@ -275,14 +477,12 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
             </ol>
           )}
           {section.checklist && (
-            <div className={styles.checklist}>
-              <h4>{section.checklist.title}</h4>
-              <ul>
-                {section.checklist.items.map((item) => (
-                  <li key={item}><AppIcon name="check" className={styles.icon} /><span>{item}</span></li>
-                ))}
-              </ul>
-            </div>
+            <GuideInteractiveChecklist
+              key={`${resolvedPostId}:${section.id}`}
+              postId={resolvedPostId}
+              sectionId={section.id}
+              checklist={section.checklist}
+            />
           )}
           {section.callout && (
             <aside className={styles.callout} data-tone={section.callout.tone}>
@@ -310,7 +510,13 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
       ))}
 
       {guideRich.secondaryImage && (
-        <GuideFigure key={guideRich.secondaryImage.url} asset={guideRich.secondaryImage} onOpen={openAssetLightbox} />
+        <GuideFigure
+          key={guideRich.secondaryImage.url}
+          asset={guideRich.secondaryImage}
+          fallbackTitle={guideRich.universityName}
+          fallbackSubtitle={guideRich.categoryLabel}
+          onOpen={openAssetLightbox}
+        />
       )}
       {hasFaqs && (
         <section className={styles.section} data-official-guide-faq="true" aria-labelledby={sectionId('faq')}>
@@ -333,6 +539,76 @@ export function OfficialGuideRichContent({ title, guideRich, onOpenLightbox }: O
           <GuideParagraphs paragraphs={guideRich.closing.paragraphs} />
         </section>
       )}
+      <section className={styles.feedbackCard} data-official-guide-feedback="true" aria-label="ガイドのフィードバック">
+        <div className={styles.feedbackActions}>
+          <button
+            type="button"
+            data-guide-helpful="true"
+            aria-pressed={helpfulState.helpful}
+            onClick={handleToggleHelpful}
+            className={`${styles.feedbackBtn} ${helpfulState.helpful ? styles.feedbackBtnActive : ''}`}
+          >
+            <AppIcon name="check" className={styles.icon} />
+            <span>役に立った{helpfulState.count > 0 ? ` (${helpfulState.count})` : ''}</span>
+          </button>
+          <button
+            type="button"
+            data-guide-report-outdated="true"
+            aria-expanded={showCorrectionPanel}
+            onClick={() => {
+              setCopiedCorrection(false);
+              setShowCorrectionPanel((prev) => !prev);
+            }}
+            className={styles.feedbackBtn}
+          >
+            <AppIcon name="edit" className={styles.icon} />
+            <span>情報が古い・修正を提案</span>
+          </button>
+        </div>
+        {helpfulState.helpful && (
+          <p className={styles.feedbackNote}>ありがとうございます（この端末に保存されました）</p>
+        )}
+        {showCorrectionPanel && (
+          <div className={styles.correctionPanel}>
+            <p className={styles.correctionSubject}>{correctionSubject}</p>
+            <div className={styles.correctionActions}>
+              <a href={correctionMailto} className={styles.correctionLink}>
+                <AppIcon name="mail" className={styles.icon} />
+                <span>メールで送る</span>
+              </a>
+              <button type="button" onClick={handleCopyCorrection} className={styles.correctionCopyBtn}>
+                <AppIcon name="copy" className={styles.icon} />
+                <span>{copiedCorrection ? 'コピーしました' : '内容をコピー'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {!!relatedGuides?.length && (
+        <section className={styles.relatedSection} data-official-guide-related="true" aria-label="関連ガイド">
+          <h3 className={styles.relatedHeading}>あわせて読む</h3>
+          <div className={styles.relatedGrid}>
+            {relatedGuides.slice(0, 2).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={styles.relatedCard}
+                onClick={() => onSelectRelatedGuide?.(item.id)}
+              >
+                <div className={styles.relatedMeta}>
+                  {[item.categoryLabel, item.readingTimeLabel].filter(Boolean).join(' ・ ')}
+                </div>
+                <div className={styles.relatedTitleRow}>
+                  <strong>{item.title}</strong>
+                  <AppIcon name="chevronRight" className={styles.icon} />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {toc.length >= 2 && (
         <button className={styles.backToToc} type="button" onClick={() => {
           if (tocDetailsRef.current) tocDetailsRef.current.open = true;

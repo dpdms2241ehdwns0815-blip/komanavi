@@ -30,6 +30,7 @@ import {
 import { generateClientMessageUuid } from '@/lib/chatEngine';
 import { MAX_CHAT_MULTI_PHOTOS } from '@/lib/chatMessageEnvelope';
 import { ChatLocationPicker } from '@/components/chat/ChatLocationPicker';
+import { resolveConfiguredMapProvider, type MapProvider } from '@/components/map/CampusMapAdapter';
 import { buildMeetupText } from '@/lib/meetupMessage';
 import type { MediaQualityMode } from '@/lib/media/imageProcessor';
 import { useOverlayLock } from '@/lib/overlayNavigation';
@@ -111,6 +112,8 @@ export function TelegramAttachSheetModal({
 
   const [pickedPin, setPickedPin] = useState<[number, number]>(mapCenter);
   const [pickedPinLabel, setPickedPinLabel] = useState('');
+  const [locationMapEngine, setLocationMapEngine] = useState<MapProvider>(() => resolveConfiguredMapProvider());
+  const isNativeLocationAttach = openTab === 'location' && locationMapEngine === 'google-native';
 
   const activeBlobUrlsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -610,16 +613,21 @@ export function TelegramAttachSheetModal({
         ref={sheet.overlayRef}
         className={getExpandableSheetOverlayClass(sheet.isFullscreen, 'z-[70]')}
       >
-        <div onClick={sheet.animateClose} className="absolute inset-0 bg-[#191F28]/40 anim-fade" />
+        <div
+          onClick={sheet.animateClose}
+          data-native-map-scrim={isNativeLocationAttach ? 'true' : undefined}
+          className="absolute inset-0 bg-[#191F28]/40 anim-fade"
+        />
         <div
           ref={sheet.sheetRef}
-          {...sheet.bodyHandlers}
+          {...(isNativeLocationAttach ? {} : sheet.bodyHandlers)}
+          data-native-map-scope={isNativeLocationAttach ? 'true' : undefined}
           data-no-chapter-swipe="strict"
           className={`${getExpandableSheetFrameClass(
             sheet.isFullscreen,
             sheet.hasSheetInteracted,
             'kn-attach-size rounded-t-[24px]'
-          )} shadow-2xl`}
+          )}${isNativeLocationAttach ? ' !bg-transparent' : ''} shadow-2xl`}
         >
           <input ref={galleryInputRef} type="file" accept={CHAT_VISUAL_MEDIA_ACCEPT} multiple className="hidden" onChange={(e) => void handleStageGalleryFiles(e)} />
           <input ref={nativeCamInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handleStageGalleryFiles(e, true)} />
@@ -639,7 +647,11 @@ export function TelegramAttachSheetModal({
           <div
             ref={sheet.scrollRef}
             className={`relative flex-1 min-h-0 flex flex-col overflow-hidden ${
-              openTab === 'file' ? 'bg-[var(--kn-bg)]' : 'bg-[var(--kn-surface)]'
+              isNativeLocationAttach
+                ? 'bg-transparent'
+                : openTab === 'file'
+                  ? 'bg-[var(--kn-bg)]'
+                  : 'bg-[var(--kn-surface)]'
             }`}
           >
             {openTab === 'gallery' && (
@@ -806,6 +818,7 @@ export function TelegramAttachSheetModal({
                 setLabel={setPickedPinLabel}
                 isFullscreen={sheet.isFullscreen}
                 hasBottomDock
+                onEngineChange={setLocationMapEngine}
                 send={() => {
                   const text = buildMeetupText(pickedPinLabel.trim() || 'マップ指定の場所', pickedPin);
                   onSendAttachment({ text, mediaType: 'text' });

@@ -1,0 +1,107 @@
+{
+  "id": "kyoto",
+  "name": "京都大学",
+  "summary": "京都大学（きょうとだいがく、英: Kyoto University）は、京都府京都市左京区吉田本町に本部を置く日本の国立大学。略称は京大（きょうだい）。 1897年創立、1897年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Kyoto_University_Clock_Tower.jpg/960px-Kyoto_University_Clock_Tower.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Kyoto_University_Clock_Tower.jpg/960px-Kyoto_University_Clock_Tower.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "京都大学 キャンパス風景",
+    "caption": "京都大学 キャンパス風景",
+    "credit": "Soraie8288 · CC BY-SA 4.0",
+    "author": "Soraie8288",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kyoto_University_Clock_Tower.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Byodoin_Phoenix_Hall_Uji_2009.jpg/960px-Byodoin_Phoenix_Hall_Uji_2009.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Byodoin_Phoenix_Hall_Uji_2009.jpg/960px-Byodoin_Phoenix_Hall_Uji_2009.jpg",
+    "width": 960,
+    "height": 639,
+    "alt": "京都大学 キャンパス風景",
+    "caption": "Byōdō-in's Phoenix Hall is a Japan's National Treasure in Uji, Kyoto prefectur…",
+    "credit": "Wikimedia Commons (CC BY 2.5)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Kyoto_University_Clock_Tower.jpg/960px-Kyoto_University_Clock_Tower.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Kyoto_University_Clock_Tower.jpg/960px-Kyoto_University_Clock_Tower.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "京都大学 キャンパス風景",
+      "caption": "京都大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Byodoin_Phoenix_Hall_Uji_2009.jpg/960px-Byodoin_Phoenix_Hall_Uji_2009.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Byodoin_Phoenix_Hall_Uji_2009.jpg/960px-Byodoin_Phoenix_Hall_Uji_2009.jpg",
+      "width": 960,
+      "height": 639,
+      "alt": "京都大学 キャンパス風景",
+      "caption": "Byōdō-in's Phoenix Hall is a Japan's National Treasure in Uji, Kyoto prefectur…",
+      "credit": "663highland · CC BY 2.5",
+      "useInGuide": true,
+      "author": "663highland",
+      "license": "CC BY 2.5",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Byodoin_Phoenix_Hall_Uji_2009.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Prof._Emeritus_Dr._Mikio_UMEDA_of_Kyoto_University_%E4%BA%AC%E9%83%BD%E5%A4%A7%E5%AD%A6%E5%90%8D%E8%AA%89%E6%95%99%E6%8E%88_%E6%A2%85%E7%94%B0%E5%B9%B9%E9%9B%84%E5%8D%9A%E5%A3%AB.jpg/960px-Prof._Emeritus_Dr._Mikio_UMEDA_of_Kyoto_University_%E4%BA%AC%E9%83%BD%E5%A4%A7%E5%AD%A6%E5%90%8D%E8%AA%89%E6%95%99%E6%8E%88_%E6%A2%85%E7%94%B0%E5%B9%B9%E9%9B%84%E5%8D%9A%E5%A3%AB.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Prof._Emeritus_Dr._Mikio_UMEDA_of_Kyoto_University_%E4%BA%AC%E9%83%BD%E5%A4%A7%E5%AD%A6%E5%90%8D%E8%AA%89%E6%95%99%E6%8E%88_%E6%A2%85%E7%94%B0%E5%B9%B9%E9%9B%84%E5%8D%9A%E5%A3%AB.jpg/960px-Prof._Emeritus_Dr._Mikio_UMEDA_of_Kyoto_University_%E4%BA%AC%E9%83%BD%E5%A4%A7%E5%AD%A6%E5%90%8D%E8%AA%89%E6%95%99%E6%8E%88_%E6%A2%85%E7%94%B0%E5%B9%B9%E9%9B%84%E5%8D%9A%E5%A3%AB.jpg",
+      "width": 960,
+      "height": 894,
+      "alt": "京都大学 キャンパス風景",
+      "caption": "Prof. Emeritus Dr. Mikio UMEDA of Kyoto University, talked about \"Present and…",
+      "credit": "和子 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "和子",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Prof._Emeritus_Dr._Mikio_UMEDA_of_Kyoto_University_%E4%BA%AC%E9%83%BD%E5%A4%A7%E5%AD%A6%E5%90%8D%E8%AA%89%E6%95%99%E6%8E%88_%E6%A2%85%E7%94%B0%E5%B9%B9%E9%9B%84%E5%8D%9A%E5%A3%AB.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Kyoudai-shiki_Cards.jpg/960px-Kyoudai-shiki_Cards.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Kyoudai-shiki_Cards.jpg/960px-Kyoudai-shiki_Cards.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "京都大学 キャンパス風景",
+      "caption": "京大式カード（大学紙製品協力会製）",
+      "credit": "Goatid · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Goatid",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kyoudai-shiki_Cards.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/%E9%A6%AC%E7%B3%9E%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6_%286996114515%29.jpg/960px-%E9%A6%AC%E7%B3%9E%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6_%286996114515%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/%E9%A6%AC%E7%B3%9E%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6_%286996114515%29.jpg/960px-%E9%A6%AC%E7%B3%9E%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6_%286996114515%29.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "京都大学 キャンパス風景",
+      "caption": "京都大学農学部にて",
+      "credit": "Hiroaki Sakuma · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Hiroaki Sakuma",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%A6%AC%E7%B3%9E%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6_(6996114515).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kyoto_University_Library_2018_a.jpg/960px-Kyoto_University_Library_2018_a.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kyoto_University_Library_2018_a.jpg/960px-Kyoto_University_Library_2018_a.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "京都大学 吉田キャンパスの附属図書館",
+      "credit": "桂鷺淵 · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kyoto_University_Library_2018_a.jpg",
+      "useInGuide": true,
+      "author": "桂鷺淵",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

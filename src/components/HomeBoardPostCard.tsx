@@ -6,7 +6,7 @@ import { AppIcon } from '@/components/AppIcon';
 import { BoardExternalEmbedList, BoardFeedMediaStrip } from '@/components/BoardMediaComponents';
 import { OfficialGuideCardHero } from '@/components/board/OfficialGuideRichContent';
 import { getEffectivePostViews } from '@/data/constants';
-import { getOfficialPostBadgeLabel } from '@/lib/campusGuidePosts';
+import { getOfficialPostBadgeLabel } from '@/lib/campusGuideLogic';
 import { formatFleaPriceLabel, parseFleaSpotValue, type FleaSpotCoords } from '@/lib/fleaMeetupSpot';
 import { hapticLight } from '@/lib/haptics';
 import { getMiniBoardRole, type MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
@@ -419,7 +419,7 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
               </button>
             </div>
           )}
-          <p className={`mt-2.5 whitespace-pre-line leading-[1.75] text-[var(--kn-text-secondary)] ${p.guideRich ? 'text-[14px] [overflow-wrap:anywhere]' : 'line-clamp-2 text-[13.5px]'}`}>
+          <p className={`mt-2.5 whitespace-pre-line leading-[1.75] text-[var(--kn-text-secondary)] line-clamp-2 ${p.guideRich ? 'text-[14px] [overflow-wrap:anywhere]' : 'text-[13.5px]'}`}>
             {p.guideRich?.subtitle || bodyPreviewText}
           </p>
           {p.images && p.images.length > 0 ? (
@@ -445,7 +445,7 @@ export const renderHomeBoardPostCard = (p: PostItem, idx: number, isHotFeed: boo
             {p.isAutoGuide ? (
               <div className="w-full flex items-center justify-between gap-2 text-[12px]">
                 <span className="font-medium text-[var(--kn-text-muted)] truncate">
-                  キャンパス基礎情報・使い方ガイド
+                  {[p.guideRich?.categoryLabel, p.guideRich?.readingTimeLabel].filter(Boolean).join(' ・ ') || 'キャンパス基礎情報・使い方ガイド'}
                 </span>
                 <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--kn-brand)] shrink-0">
                   <span>詳細を見る</span>

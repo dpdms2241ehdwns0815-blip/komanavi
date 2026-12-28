@@ -252,7 +252,7 @@ export function BoardNoticeDetailPane({
       className={
         inline
           ? 'relative flex-1 min-h-0 h-full bg-[#FFFFFF] text-[var(--kn-text-primary)] flex flex-col overflow-hidden'
-          : `${getExpandableSheetFrameClass(noticeSheet.isFullscreen, noticeSheet.hasSheetInteracted, 'h-[76dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
+          : `${getExpandableSheetFrameClass(noticeSheet.isFullscreen, noticeSheet.hasSheetInteracted, 'h-[82dvh]')} bg-[var(--kn-surface-elevated)] text-[var(--kn-text-primary)] shadow-[var(--kn-shadow-sheet)] ${
               noticeSheet.isFullscreen ? '' : 'rounded-t-[var(--kn-radius-sheet)]'
             }`
       }
@@ -382,7 +382,7 @@ export function BoardNoticeDetailPane({
                   </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <h3 className={inline ? 'kn-readable text-[18px] font-extrabold tracking-[-0.02em] leading-[1.4]' : 'kn-readable text-[16px] font-bold leading-[1.4]'}>
+                  <h3 className={inline ? 'kn-readable whitespace-pre-line text-[18px] font-extrabold tracking-[-0.02em] leading-[1.4]' : 'kn-readable whitespace-pre-line text-[16px] font-bold leading-[1.4]'}>
                     {fullTitle}
                   </h3>
                   {isLoadingDetail ? (
@@ -466,7 +466,11 @@ export function BoardNoticeDetailPane({
                             setTransitRefreshing(false);
                           });
                         }}
-                        className="px-3 py-1.5 kn-control bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press"
+                        className={`px-3 py-1.5 kn-control text-[11px] font-bold text-[var(--kn-text-primary)] shrink-0 kn-press ${
+                          inline
+                            ? 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)]'
+                            : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-hover)] shadow-[0_1px_2px_rgba(25,31,40,0.04)]'
+                        }`}
                       >
                         {transitRefreshing ? '更新中...' : '更新'}
                       </button>
@@ -495,7 +499,9 @@ export function BoardNoticeDetailPane({
                             className={`px-3 py-1.5 kn-control text-[12px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                               activeFav
                                 ? 'kn-transit-star'
-                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                : inline
+                                  ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                  : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] shadow-[0_1px_2px_rgba(25,31,40,0.04)]'
                             }`}
                           >
                             <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
@@ -528,7 +534,9 @@ export function BoardNoticeDetailPane({
                             className={`px-3 py-1.5 kn-control text-[12px] font-semibold kn-press inline-flex items-center gap-1 transition-colors ${
                               activeFav
                                 ? 'kn-transit-star'
-                                : 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                : inline
+                                  ? 'bg-[var(--kn-surface-subtle)] text-[var(--kn-text-secondary)] hover:text-[var(--kn-text-primary)]'
+                                  : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] text-[var(--kn-text-primary)] hover:bg-[var(--kn-surface-hover)] shadow-[0_1px_2px_rgba(25,31,40,0.04)]'
                             }`}
                           >
                             <AppIcon name="star" className={`w-3 h-3 ${activeFav ? '' : 'text-[var(--kn-text-muted)]'}`} />
@@ -556,7 +564,11 @@ export function BoardNoticeDetailPane({
                           });
                         }}
                         placeholder="駅・路線を追加"
-                        className="flex-1 min-w-0 bg-[var(--kn-surface-subtle)] kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)]"
+                        className={`flex-1 min-w-0 kn-control px-3.5 py-2 text-[12px] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--kn-border-focus)] ${
+                          inline
+                            ? 'bg-[var(--kn-surface-subtle)]'
+                            : 'bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)]'
+                        }`}
                       />
                       <button
                         type="button"

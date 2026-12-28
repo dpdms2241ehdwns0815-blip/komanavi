@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useExpandableSheet } from '@/lib/useSwipeToClose';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
-import { useOverlayLock } from '@/lib/overlayNavigation';
+import { consumeOverlayReturnAction, useOverlayLock } from '@/lib/overlayNavigation';
 import { useSystemBarOverride } from '@/lib/systemBarTheme';
 import {
   fetchKomatomoUnlockStatus,
@@ -166,7 +166,10 @@ export function useKomaTomoInboxState({
 
   useOverlayLock(inboxOpen && !activeKthId, () => setInboxOpen(false));
   useOverlayLock(Boolean(searchTab) && !quickActionOpen && !inboxOpen, () => setSearchTab(null));
-  useOverlayLock(Boolean(activeKthId), () => setActiveKthId(null));
+  useOverlayLock(Boolean(activeKthId), () => {
+    setActiveKthId(null);
+    consumeOverlayReturnAction('koma-dm');
+  });
   useOverlayLock(Boolean(sheetProfileId), () => setSheetProfileId(null));
   useOverlayLock(myEditOpen, closeMyEdit);
   useOverlayLock(Boolean(msgLikeTarget), () => setMsgLikeTarget(null));
@@ -357,6 +360,7 @@ export function useKomaTomoInboxState({
     komaCooldowns,
     setKomaCooldowns,
     incomingRequests,
+    respondedRequestIds,
     handleAcceptIncomingRequest,
     handleBlockFromRequest,
     handleDeclineIncomingRequest,

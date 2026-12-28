@@ -1,0 +1,75 @@
+{
+  "id": "tsukuba",
+  "name": "筑波大学",
+  "summary": "筑波大学（つくばだいがく、英語: University of Tsukuba）は、つくば市にある大学である。 第二次世界大戦前の旧制時代からの歴史を持つ旧官立大学の一校であり、広島大学と共に旧二文理大の一校である。文部科学省が実施しているスーパーグローバル大学事業のトップ型指定校ならびに指定国立大学法人に指定されている。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Univoftsukuba2006.jpg/960px-Univoftsukuba2006.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Univoftsukuba2006.jpg/960px-Univoftsukuba2006.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "筑波大学 キャンパス風景",
+    "caption": "筑波大学 キャンパス風景",
+    "credit": "Kanrika · CC BY 3.0",
+    "author": "Kanrika",
+    "license": "CC BY 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Univoftsukuba2006.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG",
+    "width": 960,
+    "height": 562,
+    "alt": "筑波大学 キャンパス風景",
+    "caption": "大学選手権決勝で活躍する筑波大学の選手たち",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Univoftsukuba2006.jpg/960px-Univoftsukuba2006.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Univoftsukuba2006.jpg/960px-Univoftsukuba2006.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "筑波大学 キャンパス風景",
+      "caption": "筑波大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG",
+      "width": 960,
+      "height": 562,
+      "alt": "筑波大学 キャンパス風景",
+      "caption": "大学選手権決勝で活躍する筑波大学の選手たち",
+      "credit": "ペン太 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "ペン太",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6_%E5%AF%BE_%E5%B8%9D%E4%BA%AC%E5%A4%A7%E5%AD%A6.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E5%86%85%E6%A8%B1%E8%8A%B1_-_panoramio.jpg/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E5%86%85%E6%A8%B1%E8%8A%B1_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E5%86%85%E6%A8%B1%E8%8A%B1_-_panoramio.jpg/960px-%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E5%86%85%E6%A8%B1%E8%8A%B1_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "筑波大学 キャンパス風景",
+      "caption": "筑波大学内樱花",
+      "credit": "C.M. Osman · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "C.M. Osman",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E5%86%85%E6%A8%B1%E8%8A%B1_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/44/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E6%9C%AC%E6%95%A3%E6%9C%A8%E5%A5%87%E6%AD%8C%E9%9B%86.png",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/44/%E7%AD%91%E6%B3%A2%E5%A4%A7%E5%AD%A6%E6%9C%AC%E6%95%A3%E6%9C%A8%E5%A5%87%E6%AD%8C%E9%9B%86.png",
+      "width": 960,
+      "height": 725,
+      "alt": "筑波大学 キャンパス風景",
+      "caption": "筑波大学本散木奇歌集",
+      "credit": "Wikimedia Commons (Public domain)"
+    }
+  ]
+}

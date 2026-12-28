@@ -1,0 +1,94 @@
+{
+  "id": "kindai",
+  "name": "近畿大学",
+  "summary": "近畿大学（きんきだいがく、英語: Kindai University）は、大阪府東大阪市小若江三丁目4番1号に本部を置く日本の私立大学。 1925年創立、1943年大学設置。略称は近大（きんだい）。",
+  "heroImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Kinki-Univ-MainCampus-WestGate01.jpg",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Kinki-Univ-MainCampus-WestGate01.jpg",
+    "width": 912,
+    "height": 1242,
+    "alt": "近畿大学 キャンパス風景",
+    "caption": "近畿大学 キャンパス風景",
+    "credit": "Hasec · Public domain",
+    "author": "Hasec",
+    "license": "Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kinki-Univ-MainCampus-WestGate01.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "近畿大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Kinki-Univ-MainCampus-WestGate01.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4c/Kinki-Univ-MainCampus-WestGate01.jpg",
+      "width": 912,
+      "height": 1242,
+      "alt": "近畿大学 キャンパス風景",
+      "caption": "近畿大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "近畿大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Horyu-ji10s3200.jpg/960px-Horyu-ji10s3200.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Horyu-ji10s3200.jpg/960px-Horyu-ji10s3200.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "近畿大学 キャンパス風景",
+      "caption": "Inner Gate and Five-storied Pagoda of Hōryū-ji are Japan's National Treasures.…",
+      "credit": "663highland · CC BY 2.5",
+      "useInGuide": true,
+      "author": "663highland",
+      "license": "CC BY 2.5",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Horyu-ji10s3200.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Ishibutai-kofun_Asuka_Nara_pref05n4592.jpg/960px-Ishibutai-kofun_Asuka_Nara_pref05n4592.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Ishibutai-kofun_Asuka_Nara_pref05n4592.jpg/960px-Ishibutai-kofun_Asuka_Nara_pref05n4592.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "近畿大学 キャンパス風景",
+      "caption": "近畿大学 キャンパス風景",
+      "credit": "663highland · CC BY 2.5",
+      "useInGuide": true,
+      "author": "663highland",
+      "license": "CC BY 2.5",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ishibutai-kofun_Asuka_Nara_pref05n4592.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Kinki_University.JPG/960px-Kinki_University.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Kinki_University.JPG/960px-Kinki_University.JPG",
+      "width": 960,
+      "height": 639,
+      "alt": "近畿大学 キャンパス風景",
+      "caption": "近畿大学 キャンパス風景",
+      "credit": "Own work · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Own work",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kinki_University.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

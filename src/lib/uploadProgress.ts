@@ -134,6 +134,8 @@ export interface UploadTaskHandle {
   update: (pct: number, nextLabel?: string) => void;
   done: (doneLabel?: string) => void;
   fail: () => void;
+  /** Silently removes this task ref without flashing an error banner (e.g. before fallback upload). */
+  cancel: () => void;
 }
 
 export function startUploadTask(
@@ -199,6 +201,22 @@ export function startUploadTask(
     },
     fail() {
       finish(true);
+    },
+    cancel() {
+      if (finished) return;
+      finished = true;
+      const task = activeTasks.get(id);
+      if (!task) return;
+      task.refs -= 1;
+      if (task.refs > 0) {
+        recomputeSnapshot();
+        return;
+      }
+      activeTasks.delete(id);
+      if (task.dedupeKey && keyedTaskIds.get(task.dedupeKey) === id) {
+        keyedTaskIds.delete(task.dedupeKey);
+      }
+      recomputeSnapshot();
     },
   };
 }

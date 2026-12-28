@@ -2,6 +2,7 @@ import React from 'react';
 import NextImage from 'next/image';
 import { showAppToast } from '@/lib/appToast';
 import { ModalPortal } from '@/components/ModalPortal';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { UserAvatar } from '@/components/UserAvatar';
 import { AppIcon } from '@/components/AppIcon';
 import { isAndroidNativeApp, saveMediaUrlFile, shareDataUrlNative } from '@/lib/nativeFileSaver';
@@ -230,9 +231,7 @@ export function MyPageQrModal({
                             className="w-full h-full object-contain block"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[12px] text-[var(--kn-text-muted)]">
-                            読み込み中...
-                          </div>
+                          <SkeletonLoader variant="qrCode" />
                         )}
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                           <div className="w-11 h-11 rounded-[12px] bg-[var(--kn-surface)] p-1 overflow-hidden flex items-center justify-center">

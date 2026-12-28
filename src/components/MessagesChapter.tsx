@@ -35,6 +35,7 @@ import { CircleBadgePicker } from '@/components/koma/CircleBadgePicker';
 import { parseCampusMetaParts } from '@/components/koma/komaShared';
 import { normalizeGradeForUni } from '@/data/constants';
 import { MemberProfilePage, type MemberProfilePageData } from '@/components/MemberProfilePage';
+import { splitFocusAreasToInterestsAndThemes } from '@/components/koma/KomaOnboardingWizard';
 import { ChatInviteModal } from '@/components/chat/ChatInviteModal';
 import { buildChatInviteCandidates } from '@/lib/dmInviteCandidates';
 import {
@@ -813,15 +814,11 @@ function MessagesChapterInner(props: MessagesChapterProps) {
           partnerCourses.some((pc) => c.includes(pc) || pc.includes(c))
         );
         const displayClasses = sharedClasses.length > 0 ? sharedClasses : partnerCourses;
-        const formatFocusAreas = (raw?: string) =>
-          (raw ?? '')
-            .split(/\s*\|\|\s*/)
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .join('・');
-        const formattedFocusAreas = target.isSelf
-          ? formatFocusAreas(props.mySpecs?.holiday)
-          : formatFocusAreas(matchedProf?.specs.holiday);
+        const { interests, themes } = splitFocusAreasToInterestsAndThemes(
+          target.isSelf ? props.mySpecs?.holiday : matchedProf?.specs.holiday
+        );
+        const formattedInterests = interests.join('、');
+        const formattedThemes = themes.join('、');
 
         const profileData: MemberProfilePageData = {
           id: target.isSelf ? (props.userId || 'self') : (matchedProf?.id || matchedPublic?.id || target.id),
@@ -841,7 +838,8 @@ function MessagesChapterInner(props: MessagesChapterProps) {
             ? props.mySpecs?.bio?.trim() || undefined
             : matchedProf?.specs.bio?.trim() || matchedNote?.text?.trim() || undefined,
           birthplace: target.isSelf ? props.mySpecs?.birthplace : matchedProf?.specs.birthplace,
-          focusAreas: formattedFocusAreas || undefined,
+          interests: formattedInterests || undefined,
+          themes: formattedThemes || undefined,
           lifeStyle: target.isSelf ? props.mySpecs?.meetPref : matchedProf?.specs.meetPref,
           photos: matchedProf?.photos,
           commonCourses: displayClasses,

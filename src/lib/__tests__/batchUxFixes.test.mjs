@@ -45,7 +45,7 @@ test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous blo
   const boardParent = read('src/components/HomeBoardChapter.tsx') + read('src/components/home/HomeBoardChapterView.tsx');
   assert.match(boardParent, /<BoardOverlays\b/);
   const board = boardParent + '\n' + read('src/components/board/BoardOverlays.tsx');
-  const feed = read('src/components/koma/CampusInstagramFeed.tsx') + '\n' + read('src/components/koma/CampusInstagramFeedOverlays.tsx') + '\n' + read('src/components/koma/InstagramFeedSearchOverlay.tsx');
+  const feed = read('src/components/koma/CampusInstagramFeed.tsx') + '\n' + read('src/components/koma/CampusInstagramFeedOverlays.tsx');
   const koma = read('src/components/KomaTomoChapter.tsx') + '\n' + read('src/components/koma/KomaTomoCommunityView.tsx');
 
   // Card menu bugfix: passes { postId, authorId, isAnon }
@@ -58,7 +58,7 @@ test('Board & Feed support Block, Unblock, Hide Post, and preserve anonymous blo
   assert.ok(koma.includes('onUnblockUser={props.onUnblockProfile}'));
   assert.ok(feed.includes('この投稿者をブロック'));
   assert.ok(feed.includes('ブロック中のユーザー'));
-  assert.ok(feed.includes('ブロックを解除する'));
+  assert.ok(feed.includes('解除する'));
 });
 
 test('ChatInviteModal renders KakaoTalk two-step invite flow for MessagesChapter and RichChatThreadView', () => {

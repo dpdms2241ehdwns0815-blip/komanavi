@@ -250,6 +250,7 @@ export async function uploadChatMediaFile(params: {
         purpose: 'chat',
         mode,
         threadId: params.threadId,
+        hasFallback: Boolean(isSupabaseConfigured && supabase && params.userId),
         onProgress: params.onProgress,
       });
 

@@ -17,7 +17,7 @@ import { useDismissOnOutside } from '@/lib/useDismissOnOutside';
 import { getLatestThreadMessage, getThreadLastMessageTimestamp, sortThreadsPinnedFirstNewest } from '@/lib/threadSort';
 import { useChatClockTick } from '@/lib/useChatFloatingDate';
 import { PullToRefreshIndicator, usePullToRefresh } from '@/lib/usePullToRefresh';
-import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
+import { buildGroupMemberKomaProfile, getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import { GroupAvatarTile } from '@/components/koma/GroupAvatarTile';
 import { getCircleBadgeClass, type CampusGroupRoom } from '@/lib/campusGroups';
 import type { KomaProfile, KomaThread } from '@/types/komanavi';
@@ -36,6 +36,7 @@ interface KomaInboxModalProps {
   searchOpen: boolean;
   onCloseSearch: () => void;
   onSwipeTab: (tab: 'feed' | 'my') => void;
+  enterFrom?: 'east' | 'west';
   renderChrome: (close: () => void, part?: 'all' | 'header' | 'nav') => React.ReactNode;
   threads: KomaThread[];
   profiles: KomaProfile[];
@@ -74,6 +75,7 @@ export function KomaInboxModal({
   searchOpen,
   onCloseSearch,
   onSwipeTab,
+  enterFrom = 'east',
   renderChrome,
   threads: allThreads,
   profiles,
@@ -122,6 +124,35 @@ export function KomaInboxModal({
         .some((text) => text?.toLowerCase().includes(term))
     );
   }, [groupRooms, term]);
+  const groupMemberAvatarLookup = useMemo(() => {
+    const byId = new Map<string, { avatarUrl?: string | null; doodleIdx?: number }>();
+    const byName = new Map<string, { avatarUrl?: string | null; doodleIdx?: number }>();
+    const isRealPhoto = (url?: string | null): url is string =>
+      Boolean(url && !url.startsWith('/assets/doodles/'));
+    const put = (id: string | undefined, name: string | undefined, avatarUrl?: string | null, doodleIdx?: number) => {
+      const cleanName = name?.trim();
+      const photo = isRealPhoto(avatarUrl) ? avatarUrl : null;
+      if (id) {
+        const prev = byId.get(id);
+        if (!prev || (!prev.avatarUrl && photo)) {
+          byId.set(id, { avatarUrl: photo ?? prev?.avatarUrl ?? null, doodleIdx: doodleIdx ?? prev?.doodleIdx });
+        }
+      }
+      if (cleanName) {
+        const prev = byName.get(cleanName);
+        if (!prev || (!prev.avatarUrl && photo)) {
+          byName.set(cleanName, { avatarUrl: photo ?? prev?.avatarUrl ?? null, doodleIdx: doodleIdx ?? prev?.doodleIdx });
+        }
+      }
+    };
+    for (const room of groupRooms) {
+      put(room.hostUserId, room.hostName, room.hostAvatarUrl, room.hostDoodleIdx);
+      for (const m of room.members ?? []) {
+        put(m.id, m.name, m.avatarUrl, m.doodleIdx);
+      }
+    }
+    return { byId, byName };
+  }, [groupRooms]);
   const chatNowMs = useChatClockTick();
   const [activeTab, setActiveTab] = useState<'threads' | 'requests'>(initialTab);
   const [tabAnimClass, setTabAnimClass] = useState(
@@ -237,7 +268,6 @@ export function KomaInboxModal({
     switchInboxTab('threads');
   } : undefined;
   const switchCommunityTab = (tab: 'feed' | 'my') => {
-    onCloseInbox();
     onSwipeTab(tab);
   };
   const inboxSwipe = useCommunitySwipe({
@@ -261,7 +291,7 @@ export function KomaInboxModal({
       <TabletFloatingWindow
         zIndexClass="z-40"
         solidBackdrop
-        enterDirection="east"
+        enterDirection={enterFrom}
         onBackdropClick={onCloseInbox}
       >
         <div
@@ -286,7 +316,9 @@ export function KomaInboxModal({
             <div
               ref={inboxPull.contentRef}
               style={inboxPull.contentStyle}
-              className={`relative z-10 flex-1 min-h-0 flex flex-col ${inboxPull.contentClassName}`}
+              className={`relative z-10 flex-1 min-h-0 flex flex-col ${
+                enterFrom === 'west' ? 'koma-subtab-enter-left' : 'koma-subtab-enter-right'
+              } ${inboxPull.contentClassName}`}
             >
           {renderChrome(onCloseInbox, 'header')}
           {searchOpen && (
@@ -612,7 +644,24 @@ export function KomaInboxModal({
                 }
 
                 const kth = entry.thread;
-                const profMatch = profiles.find((p) => p.id === kth.profileId);
+                const profMatch =
+                  profiles.find((p) => p.id === kth.profileId) ??
+                  profiles.find((p) => p.name.trim() === kth.name.trim());
+                const groupMemberMatch =
+                  groupMemberAvatarLookup.byId.get(kth.profileId) ??
+                  groupMemberAvatarLookup.byName.get(kth.name.trim());
+                const fallbackAvatarUrl =
+                  kth.avatarUrl && !kth.avatarUrl.startsWith('/assets/doodles/')
+                    ? kth.avatarUrl
+                    : groupMemberMatch?.avatarUrl && !groupMemberMatch.avatarUrl.startsWith('/assets/doodles/')
+                      ? groupMemberMatch.avatarUrl
+                      : null;
+                const resolvedThreadPhoto =
+                  (profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined) ??
+                  (fallbackAvatarUrl
+                    ? { scene: 'campus_coffee' as const, caption: '', customUrl: fallbackAvatarUrl }
+                    : undefined);
+                const resolvedDoodleIdx = profMatch?.doodleIdx ?? kth.doodleIdx ?? groupMemberMatch?.doodleIdx;
                 const last = getLatestThreadMessage(kth.messages, chatNowMs);
                 const isPinned = pinnedThreadIds.includes(kth.id);
                 const isMuted = mutedThreadIds.includes(kth.id);
@@ -657,10 +706,39 @@ export function KomaInboxModal({
                           <circle cx="12" cy="7" r="4" />
                         </svg>
                       </div>
+                    ) : onInspectProfile ? (
+                      <button
+                        type="button"
+                        aria-label={`${kth.name}のプロフィールを見る`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onContextMenu={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clearLongPress();
+                          const targetProfile =
+                            profMatch ??
+                            buildGroupMemberKomaProfile({
+                              id: kth.profileId,
+                              name: kth.name,
+                              avatarUrl: resolvedThreadPhoto?.customUrl ?? null,
+                              doodleIdx: resolvedDoodleIdx,
+                              campusMeta: kth.sub,
+                            });
+                          onInspectProfile?.(targetProfile);
+                        }}
+                        className="rounded-full shrink-0 kn-press smooth-tap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--kn-border-focus)]"
+                      >
+                        <KomaPhotoAvatar
+                          photo={resolvedThreadPhoto}
+                          doodleIdx={resolvedDoodleIdx}
+                          name={kth.name}
+                          sizeClass="w-12 h-12"
+                        />
+                      </button>
                     ) : (
                       <KomaPhotoAvatar
-                        photo={profMatch ? getKomaAccountAvatarPhoto(profMatch) : undefined}
-                        doodleIdx={profMatch?.doodleIdx}
+                        photo={resolvedThreadPhoto}
+                        doodleIdx={resolvedDoodleIdx}
                         name={kth.name}
                         sizeClass="w-12 h-12 shrink-0"
                       />

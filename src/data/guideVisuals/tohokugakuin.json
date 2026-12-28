@@ -1,0 +1,107 @@
+{
+  "id": "tohokugakuin",
+  "name": "東北学院大学",
+  "summary": "東北学院大学（とうほくがくいんだいがく、英語: Tohoku Gakuin University）は、宮城県仙台市青葉区土樋一丁目3番1号に本部を置く日本の私立大学。1886年創立、1949年大学設置。大学の略称はTG、TGU。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Tohoku_Gakuin_University_Main_Building.jpg/960px-Tohoku_Gakuin_University_Main_Building.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Tohoku_Gakuin_University_Main_Building.jpg/960px-Tohoku_Gakuin_University_Main_Building.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "東北学院大学 キャンパス風景",
+    "caption": "東北学院大学 キャンパス風景",
+    "credit": "石巻敎祖 · CC BY-SA 4.0",
+    "author": "石巻敎祖",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tohoku_Gakuin_University_Main_Building.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/AtagoBashi2005-4.jpg/960px-AtagoBashi2005-4.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/AtagoBashi2005-4.jpg/960px-AtagoBashi2005-4.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "東北学院大学 キャンパス風景",
+    "caption": "東北学院大学 キャンパス風景",
+    "credit": "Wikimedia Commons (Public domain)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Tohoku_Gakuin_University_Main_Building.jpg/960px-Tohoku_Gakuin_University_Main_Building.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Tohoku_Gakuin_University_Main_Building.jpg/960px-Tohoku_Gakuin_University_Main_Building.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東北学院大学 キャンパス風景",
+      "caption": "東北学院大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/AtagoBashi2005-4.jpg/960px-AtagoBashi2005-4.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/AtagoBashi2005-4.jpg/960px-AtagoBashi2005-4.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東北学院大学 キャンパス風景",
+      "caption": "東北学院大学 キャンパス風景",
+      "credit": "No machine-readable author provided. Kinori assumed (based on copyright claims). · Public domain",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. Kinori assumed (based on copyright claims).",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:AtagoBashi2005-4.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/AtagoYama2006-1.jpg/960px-AtagoYama2006-1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/AtagoYama2006-1.jpg/960px-AtagoYama2006-1.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東北学院大学 キャンパス風景",
+      "caption": "東北学院大学 キャンパス風景",
+      "credit": "No machine-readable author provided. Kinori assumed (based on copyright claims). · Public domain",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. Kinori assumed (based on copyright claims).",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:AtagoYama2006-1.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Shimpuku-ji_in_Sendai_2009-06-01a.JPG/960px-Shimpuku-ji_in_Sendai_2009-06-01a.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Shimpuku-ji_in_Sendai_2009-06-01a.JPG/960px-Shimpuku-ji_in_Sendai_2009-06-01a.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "東北学院大学 キャンパス風景",
+      "caption": "東北学院大学 キャンパス風景",
+      "credit": "Kinori · Public domain",
+      "useInGuide": true,
+      "author": "Kinori",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Shimpuku-ji_in_Sendai_2009-06-01a.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Akiu_stone_%28enlarged%29.jpg/960px-Akiu_stone_%28enlarged%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Akiu_stone_%28enlarged%29.jpg/960px-Akiu_stone_%28enlarged%29.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東北学院大学 キャンパス風景",
+      "caption": "ラーハウザー記念東北学院礼拝堂は、1932年に竣工した。近隣の秋保村（現在は仙台市の一部）で採掘された秋保石を使っている。",
+      "credit": "Kinori · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Kinori",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Akiu_stone_(enlarged).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Tohoku_Gakuin_University_Itsutsubashi_Campus%2C_15th_Sep_2025.jpg/960px-Tohoku_Gakuin_University_Itsutsubashi_Campus%2C_15th_Sep_2025.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Tohoku_Gakuin_University_Itsutsubashi_Campus%2C_15th_Sep_2025.jpg/960px-Tohoku_Gakuin_University_Itsutsubashi_Campus%2C_15th_Sep_2025.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東北学院大学 五橋キャンパス",
+      "credit": "石巻敎祖 · CC BY 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tohoku_Gakuin_University_Itsutsubashi_Campus,_15th_Sep_2025.jpg",
+      "useInGuide": true,
+      "author": "石巻敎祖",
+      "license": "CC BY 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

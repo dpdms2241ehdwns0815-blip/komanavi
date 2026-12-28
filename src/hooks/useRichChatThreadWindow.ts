@@ -332,11 +332,20 @@ export function useRichChatThreadWindow({
     }
 
     if (tailChanged && tailMessageId && !chatSearchQuery.trim()) {
-      if (tailMessageFrom === 'me' || isNearBottomRef.current) {
-        if (tailMessageFrom === 'me') userScrolledUpRef.current = false;
+      const stillPinnedOnEntry =
+        entryPinToBottomRef.current &&
+        !userScrolledUpRef.current &&
+        !userTouchActiveRef.current &&
+        lastUserScrollGestureAtRef.current === 0;
+      if (tailMessageFrom === 'me' || stillPinnedOnEntry || isNearBottomRef.current) {
+        if (tailMessageFrom === 'me' || stillPinnedOnEntry) userScrolledUpRef.current = false;
         const useAutoScroll =
           tailMessageFrom === 'me' ||
+          stillPinnedOnEntry ||
           scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
+        if (useAutoScroll) {
+          scrollThreadToBottom('auto');
+        }
         const raf = window.requestAnimationFrame(() => {
           scrollThreadToBottom(useAutoScroll ? 'auto' : 'smooth');
         });

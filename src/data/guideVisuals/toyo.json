@@ -1,0 +1,94 @@
+{
+  "id": "toyo",
+  "name": "東洋大学",
+  "summary": "東洋大学（とうようだいがく、英語: Toyo University）は、日本の私立大学。東京都文京区白山に本部を置く。1887年創立、1928年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Toyo_University_2019a.jpg/960px-Toyo_University_2019a.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Toyo_University_2019a.jpg/960px-Toyo_University_2019a.jpg",
+    "width": 960,
+    "height": 641,
+    "alt": "東洋大学 キャンパス風景",
+    "caption": "東洋大学 キャンパス風景",
+    "credit": "江戸村のとくぞう · CC BY-SA 4.0",
+    "author": "江戸村のとくぞう",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Toyo_University_2019a.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg/960px-%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg/960px-%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "東洋大学 キャンパス施設",
+    "caption": "東京都文京区湯島4丁目の麟祥院境内にある東洋大学発祥之地碑",
+    "credit": "Wikimedia Commons (CC BY-SA 4.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Toyo_University_2019a.jpg/960px-Toyo_University_2019a.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Toyo_University_2019a.jpg/960px-Toyo_University_2019a.jpg",
+      "width": 960,
+      "height": 641,
+      "alt": "東洋大学 キャンパス風景",
+      "caption": "東洋大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg/960px-%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg/960px-%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東洋大学 キャンパス施設",
+      "caption": "東京都文京区湯島4丁目の麟祥院境内にある東洋大学発祥之地碑",
+      "credit": "歯河 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "歯河",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9D%B1%E6%B4%8B%E5%A4%A7%E5%AD%A6%E7%99%BA%E7%A5%A5%E4%B9%8B%E5%9C%B0%E7%A2%91.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/ToyoUniv.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b3/ToyoUniv.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東洋大学 キャンパス風景",
+      "caption": "東洋大学 キャンパス風景",
+      "credit": "SHIBATANI Tomohiro · CC BY-SA 1.0",
+      "useInGuide": true,
+      "author": "SHIBATANI Tomohiro",
+      "license": "CC BY-SA 1.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:ToyoUniv.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/1/14/ToyoUniv_Hakusan_No3_hall.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/1/14/ToyoUniv_Hakusan_No3_hall.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東洋大学 キャンパス風景",
+      "caption": "Toyo University Hakusan Campus No.3 Hall(東洋大学白山キャンパス3号館（事務棟）)",
+      "credit": "SHIBATANI Tomohiro · CC BY-SA 1.0",
+      "useInGuide": true,
+      "author": "SHIBATANI Tomohiro",
+      "license": "CC BY-SA 1.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:ToyoUniv_Hakusan_No3_hall.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/07/ToyoUniv_Hakusan_No6_hall.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/0/07/ToyoUniv_Hakusan_No6_hall.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東洋大学 キャンパス風景",
+      "caption": "Toyo University Hakusan Campus No.6 Hall(東洋大学白山キャンパス6号館)",
+      "credit": "SHIBATANI Tomohiro · CC BY-SA 1.0",
+      "useInGuide": true,
+      "author": "SHIBATANI Tomohiro",
+      "license": "CC BY-SA 1.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:ToyoUniv_Hakusan_No6_hall.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

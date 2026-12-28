@@ -1,0 +1,107 @@
+{
+  "id": "niigata",
+  "name": "新潟大学",
+  "summary": "新潟大学（にいがただいがく、英語: Niigata University）は、新潟県新潟市にある国立大学である。略称は新大（しんだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Niigata-u_main_gate.jpg/960px-Niigata-u_main_gate.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Niigata-u_main_gate.jpg/960px-Niigata-u_main_gate.jpg",
+    "width": 960,
+    "height": 643,
+    "alt": "新潟大学 キャンパス風景",
+    "caption": "新潟大学 キャンパス風景",
+    "credit": "恩田透 · Public domain",
+    "author": "恩田透",
+    "license": "Public domain",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Niigata-u_main_gate.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "新潟大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Niigata-u_main_gate.jpg/960px-Niigata-u_main_gate.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Niigata-u_main_gate.jpg/960px-Niigata-u_main_gate.jpg",
+      "width": 960,
+      "height": 643,
+      "alt": "新潟大学 キャンパス風景",
+      "caption": "新潟大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "新潟大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%8D%8A%E7%94%B0%E5%B8%82%E6%97%AD%E7%94%BA%EF%BC%91%E4%B8%81%E7%9B%AE%E4%BB%98%E8%BF%91_-_panoramio.jpg/960px-%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%8D%8A%E7%94%B0%E5%B8%82%E6%97%AD%E7%94%BA%EF%BC%91%E4%B8%81%E7%9B%AE%E4%BB%98%E8%BF%91_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%8D%8A%E7%94%B0%E5%B8%82%E6%97%AD%E7%94%BA%EF%BC%91%E4%B8%81%E7%9B%AE%E4%BB%98%E8%BF%91_-_panoramio.jpg/960px-%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%8D%8A%E7%94%B0%E5%B8%82%E6%97%AD%E7%94%BA%EF%BC%91%E4%B8%81%E7%9B%AE%E4%BB%98%E8%BF%91_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "新潟大学 キャンパス風景",
+      "caption": "愛知県半田市旭町１丁目付近",
+      "credit": "博柳 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "博柳",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%8D%8A%E7%94%B0%E5%B8%82%E6%97%AD%E7%94%BA%EF%BC%91%E4%B8%81%E7%9B%AE%E4%BB%98%E8%BF%91_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/%E6%97%AD%E7%94%BA%E4%B8%89%E4%B8%81%E7%9B%AE%E9%9B%BB%E5%81%9C_-_panoramio.jpg/960px-%E6%97%AD%E7%94%BA%E4%B8%89%E4%B8%81%E7%9B%AE%E9%9B%BB%E5%81%9C_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/%E6%97%AD%E7%94%BA%E4%B8%89%E4%B8%81%E7%9B%AE%E9%9B%BB%E5%81%9C_-_panoramio.jpg/960px-%E6%97%AD%E7%94%BA%E4%B8%89%E4%B8%81%E7%9B%AE%E9%9B%BB%E5%81%9C_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "新潟大学 キャンパス風景",
+      "caption": "旭町三丁目電停",
+      "credit": "minamikaze · CC BY 3.0",
+      "useInGuide": true,
+      "author": "minamikaze",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%97%AD%E7%94%BA%E4%B8%89%E4%B8%81%E7%9B%AE%E9%9B%BB%E5%81%9C_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/%E3%83%87%E3%83%8B%E3%83%BC%E3%82%BA_%E5%85%AB%E7%8E%8B%E5%AD%90%E6%97%AD%E7%94%BA%E5%BA%97_-_panoramio.jpg/960px-%E3%83%87%E3%83%8B%E3%83%BC%E3%82%BA_%E5%85%AB%E7%8E%8B%E5%AD%90%E6%97%AD%E7%94%BA%E5%BA%97_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/%E3%83%87%E3%83%8B%E3%83%BC%E3%82%BA_%E5%85%AB%E7%8E%8B%E5%AD%90%E6%97%AD%E7%94%BA%E5%BA%97_-_panoramio.jpg/960px-%E3%83%87%E3%83%8B%E3%83%BC%E3%82%BA_%E5%85%AB%E7%8E%8B%E5%AD%90%E6%97%AD%E7%94%BA%E5%BA%97_-_panoramio.jpg",
+      "width": 960,
+      "height": 540,
+      "alt": "新潟大学 キャンパス風景",
+      "caption": "デニーズ 八王子旭町店",
+      "credit": "運転太郎 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "運転太郎",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E3%83%87%E3%83%8B%E3%83%BC%E3%82%BA_%E5%85%AB%E7%8E%8B%E5%AD%90%E6%97%AD%E7%94%BA%E5%BA%97_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Niigata-u_library.jpg/960px-Niigata-u_library.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Niigata-u_library.jpg/960px-Niigata-u_library.jpg",
+      "width": 960,
+      "height": 643,
+      "alt": "新潟大学 五十嵐キャンパスの附属図書館",
+      "credit": "恩田透 · Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Niigata-u_library.jpg",
+      "useInGuide": true,
+      "author": "恩田透",
+      "license": "Public domain",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

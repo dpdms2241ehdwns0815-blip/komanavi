@@ -1,0 +1,80 @@
+{
+  "id": "meiji",
+  "name": "明治大学",
+  "summary": "明治大学（めいじだいがく、英: Meiji University）は、東京都千代田区神田駿河台一丁目1番地に本部を置く日本の私立大学。1881年創立、1920年大学設置。大学の略称は明治（めいじ）、明大（めいだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Meiji_University_Liberty_tower.jpg/960px-Meiji_University_Liberty_tower.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Meiji_University_Liberty_tower.jpg/960px-Meiji_University_Liberty_tower.jpg",
+    "width": 960,
+    "height": 1344,
+    "alt": "明治大学 キャンパス風景",
+    "caption": "明治大学 キャンパス風景",
+    "credit": "Kakidai · CC0",
+    "author": "Kakidai",
+    "license": "CC0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meiji_University_Liberty_tower.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "明治大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Meiji_University_Liberty_tower.jpg/960px-Meiji_University_Liberty_tower.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Meiji_University_Liberty_tower.jpg/960px-Meiji_University_Liberty_tower.jpg",
+      "width": 960,
+      "height": 1344,
+      "alt": "明治大学 キャンパス風景",
+      "caption": "明治大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "明治大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Meiji_University_%28Liberty_Tower%29.jpg/960px-Meiji_University_%28Liberty_Tower%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Meiji_University_%28Liberty_Tower%29.jpg/960px-Meiji_University_%28Liberty_Tower%29.jpg",
+      "width": 960,
+      "height": 1280,
+      "alt": "明治大学駿河台キャンパス 風景",
+      "caption": "明治大学駿河台キャンパス",
+      "credit": "Lombroso · Public domain",
+      "useInGuide": true,
+      "author": "Lombroso",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meiji_University_(Liberty_Tower).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Izumi_Campus_of_Meiji_University%2C_Suginami_City%2C_Tokyo_%E6%98%8E%E6%B2%BB%E5%A4%A7%E5%AD%A6_%E5%92%8C%E6%B3%89%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-Izumi_Campus_of_Meiji_University%2C_Suginami_City%2C_Tokyo_%E6%98%8E%E6%B2%BB%E5%A4%A7%E5%AD%A6_%E5%92%8C%E6%B3%89%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Izumi_Campus_of_Meiji_University%2C_Suginami_City%2C_Tokyo_%E6%98%8E%E6%B2%BB%E5%A4%A7%E5%AD%A6_%E5%92%8C%E6%B3%89%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg/960px-Izumi_Campus_of_Meiji_University%2C_Suginami_City%2C_Tokyo_%E6%98%8E%E6%B2%BB%E5%A4%A7%E5%AD%A6_%E5%92%8C%E6%B3%89%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "明治大学和泉キャンパス 風景",
+      "caption": "明治大学和泉キャンパス",
+      "credit": "ウィキ太郎(WikiTaro) · Public domain",
+      "useInGuide": true,
+      "author": "ウィキ太郎(WikiTaro)",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Izumi_Campus_of_Meiji_University,_Suginami_City,_Tokyo_%E6%98%8E%E6%B2%BB%E5%A4%A7%E5%AD%A6_%E5%92%8C%E6%B3%89%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

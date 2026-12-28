@@ -95,7 +95,13 @@ export function CourseSearchFilterSection({
             {chip.label}
           </button>
         ))}
-        {v10Loading && <span className="text-[11px] text-[var(--kn-text-muted)] shrink-0">検索中...</span>}
+        {v10Loading && (
+          <span
+            role="status"
+            aria-label="検索中"
+            className="h-6 w-14 rounded-full kn-skeleton-block-brand shrink-0"
+          />
+        )}
       </div>
       <div className="flex items-center justify-between gap-2 pt-0.5">
         <span className="text-[11px] font-semibold text-[var(--kn-text-secondary)] shrink-0">並び替え</span>

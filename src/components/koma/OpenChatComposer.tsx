@@ -109,7 +109,7 @@ export function OpenChatComposer({
           </div>
         </div>
       ) : (
-        <div className="flex items-end gap-0.5 w-full max-w-full min-w-0 px-1.5 py-1 rounded-[24px] bg-[var(--kn-surface)] shadow-[var(--kn-shadow-sm)]">
+        <div className="flex items-end gap-1 w-full max-w-full min-w-0 min-h-[52px] px-2 py-1.5 rounded-[28px] border border-[var(--kn-border-subtle)] bg-[var(--kn-surface)] shadow-[0_2px_10px_rgba(25,31,40,0.06)]">
           <button
             type="button"
             disabled={saving}
@@ -118,16 +118,16 @@ export function OpenChatComposer({
               onOpenAttachTab('gallery');
             }}
             aria-label="写真・カメラ"
-            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
+            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
             <span
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
                 tgAttachTab === 'gallery'
                   ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                   : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
               }`}
             >
-              <svg className="w-[17px] h-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
@@ -141,16 +141,16 @@ export function OpenChatComposer({
               onOpenAttachTab('file');
             }}
             aria-label="ファイルを添付"
-            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
+            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
             <span
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
                 tgAttachTab === 'file'
                   ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                   : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
               }`}
             >
-              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
               </svg>
             </span>
@@ -163,16 +163,16 @@ export function OpenChatComposer({
               onOpenAttachTab('location');
             }}
             aria-label="位置情報を共有"
-            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
+            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
             <span
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
                 tgAttachTab === 'location'
                   ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                   : 'bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)]'
               }`}
             >
-              <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
@@ -201,23 +201,23 @@ export function OpenChatComposer({
               }
             }}
             placeholder="メッセージ..."
-            className="flex-1 min-w-0 bg-transparent px-1.5 py-2 text-[14px] leading-[1.4] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none resize-none max-h-[110px]"
+            className="flex-1 min-w-0 bg-transparent px-2 py-2.5 text-[15.5px] leading-[1.45] text-[var(--kn-text-primary)] placeholder:text-[var(--kn-text-muted)] outline-none resize-none max-h-[128px]"
           />
           <button
             ref={emojiTriggerRef}
             type="button"
             aria-label="絵文字を開く"
             onClick={() => setEmojiOpen((v) => !v)}
-            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
+            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
           >
             <span
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
                 emojiOpen
                   ? 'bg-[var(--kn-text-primary)] text-[var(--kn-surface)]'
                   : 'text-[var(--kn-text-muted)] hover:bg-[var(--kn-surface-subtle)]'
               }`}
             >
-              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="w-[21px] h-[21px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10" />
                 <path d="M8 14s1.5 2 4 2 4-2 4-2" />
                 <line x1="9" y1="9" x2="9.01" y2="9" />
@@ -230,10 +230,10 @@ export function OpenChatComposer({
               type="button"
               onClick={submit}
               aria-label="送信"
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
+              className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap"
             >
-              <span className="w-8 h-8 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center">
-                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <span className="w-9 h-9 rounded-full bg-[var(--kn-brand)] text-[var(--kn-brand-ink)] flex items-center justify-center">
+                <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="12" y1="19" x2="12" y2="5" />
                   <polyline points="5 12 12 5 19 12" />
                 </svg>
@@ -244,10 +244,10 @@ export function OpenChatComposer({
               type="button"
               onClick={onStartVoiceRecording}
               aria-label="ボイスメッセージ"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 kn-press smooth-tap ${FIRST_RELEASE_FEATURE_FLAGS.enableVoiceFeatures ? '' : 'hidden'}`}
             >
-              <span className="w-8 h-8 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center transition">
-                <svg className="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <span className="w-9 h-9 rounded-full bg-[var(--kn-surface-subtle)] hover:bg-[var(--kn-surface-hover)] text-[var(--kn-text-primary)] flex items-center justify-center transition">
+                <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
                   <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                   <line x1="12" y1="19" x2="12" y2="23" />

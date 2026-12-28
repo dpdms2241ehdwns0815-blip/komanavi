@@ -1,0 +1,66 @@
+{
+  "id": "osaka",
+  "name": "大阪大学",
+  "summary": "大阪大学（おおさかだいがく、英語: The University of Osaka）は、大阪府吹田市に本部を置く日本の国立大学。略称は阪大（はんだい）。 国内の旧帝国大学7校の一つであり、文部科学省が2014年度から2023年度まで実施したスーパーグローバル大学創成支援事業では、世界大学ランキング100位以内を目指す大学を支援するタイプA（トップ型）に採択された。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg/960px-%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg/960px-%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "大阪大学 キャンパス風景",
+    "caption": "大阪大学 キャンパス風景",
+    "credit": "大阪大学 · CC BY-SA 3.0",
+    "author": "大阪大学",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Osaka_university_toyonaka_campus_ishibashi_entrance.jpg/960px-Osaka_university_toyonaka_campus_ishibashi_entrance.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Osaka_university_toyonaka_campus_ishibashi_entrance.jpg/960px-Osaka_university_toyonaka_campus_ishibashi_entrance.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "大阪大学豊中キャンパス 風景",
+    "caption": "大阪大学豊中キャンパス",
+    "credit": "Wikimedia Commons"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg/960px-%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg/960px-%E3%80%90%E8%B1%8A%E4%B8%AD%E3%80%91%E5%A4%A7%E5%AD%A6%E4%BC%9A%E9%A4%A8_01.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "大阪大学 キャンパス風景",
+      "caption": "大阪大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Osaka_university_toyonaka_campus_ishibashi_entrance.jpg/960px-Osaka_university_toyonaka_campus_ishibashi_entrance.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Osaka_university_toyonaka_campus_ishibashi_entrance.jpg/960px-Osaka_university_toyonaka_campus_ishibashi_entrance.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "大阪大学豊中キャンパス 風景",
+      "caption": "大阪大学豊中キャンパス",
+      "credit": "Soraie8288 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Soraie8288",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Osaka_university_toyonaka_campus_ishibashi_entrance.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Museum_of_Osaka_University.JPG/960px-Museum_of_Osaka_University.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Museum_of_Osaka_University.JPG/960px-Museum_of_Osaka_University.JPG",
+      "width": 960,
+      "height": 721,
+      "alt": "大阪大学総合学術博物館 風景",
+      "caption": "大阪大学総合学術博物館",
+      "credit": "Bergmann · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Bergmann",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Museum_of_Osaka_University.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

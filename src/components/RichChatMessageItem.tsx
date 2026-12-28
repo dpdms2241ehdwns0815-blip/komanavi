@@ -7,6 +7,7 @@ import { ChatSentPhotoThumb } from '@/components/chat/ChatUploadingPhotoBubble';
 import { EditorialPhoto } from '@/components/EditorialPhoto';
 import { CachedNativeImg } from '@/components/CachedImage';
 import { AppIcon } from '@/components/AppIcon';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { isDirectPlayableMediaUrl, resolveChatMediaDisplayUrl } from '@/hooks/useResolvedChatMediaUrls';
 import { getChatMediaSignedUrl, formatFileSizeLabel } from '@/lib/chatMediaService';
 import { formatChatBubbleTime } from '@/lib/chatTimestamp';
@@ -322,9 +323,7 @@ export function RichChatMessageItem({
                     className="w-full max-h-[260px] object-contain bg-[var(--kn-text-primary)]"
                   />
                 ) : m.mediaUrl ? (
-                  <div className="w-full h-[140px] flex items-center justify-center text-[11px]">
-                    動画を読み込み中...
-                  </div>
+                  <SkeletonLoader variant="videoBubble" />
                 ) : null}
                 <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-semibold truncate">{m.fileName || '動画'}</span>

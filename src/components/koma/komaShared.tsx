@@ -83,6 +83,8 @@ export interface GroupMemberProfileHint {
   role?: 'manager' | 'sub_manager' | 'member';
   isSelf?: boolean;
   groupTitle?: string;
+  initialTab?: 'feeds' | 'groups' | 'info';
+  openedFromMyTab?: boolean;
 }
 
 export function parseCampusMetaParts(campusMeta?: string): { faculty?: string; yearNum?: number; yearLabel?: string } {

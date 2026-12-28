@@ -40,6 +40,8 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
   );
   const [scrollPx, setScrollPx] = useState<number>(() => effectiveIdx * ITEM_WIDTH_PX);
   const lastHapticIdxRef = useRef<number>(effectiveIdx);
+  const hasMountedPositionRef = useRef(false);
+  const hasUserInteractedRef = useRef(false);
   const scrollFrameRef = useRef<number | null>(null);
 
   const scrollToIndexSmooth = (idx: number) => {
@@ -58,6 +60,13 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
     const el = scrollerRef.current;
     if (!el) return;
     const targetLeft = effectiveIdx * ITEM_WIDTH_PX;
+    if (!hasMountedPositionRef.current) {
+      hasMountedPositionRef.current = true;
+      el.scrollLeft = targetLeft;
+      setScrollPx(targetLeft);
+      lastHapticIdxRef.current = effectiveIdx;
+      return;
+    }
     if (Math.abs(el.scrollLeft - targetLeft) > 4) {
       programmaticTargetRef.current = targetLeft;
       if (programmaticClearTimerRef.current) clearTimeout(programmaticClearTimerRef.current);
@@ -106,7 +115,9 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
     );
     if (nearestIdx !== lastHapticIdxRef.current) {
       lastHapticIdxRef.current = nearestIdx;
-      void hapticLight('age-wheel-scroll');
+      if (hasUserInteractedRef.current && programmaticTargetRef.current === null) {
+        void hapticLight('age-wheel-scroll');
+      }
     }
     if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current);
     scrollSyncTimerRef.current = setTimeout(syncNearestFromScroll, 65);
@@ -130,8 +141,8 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
     <div
       data-no-chapter-swipe="strict"
       data-no-sheet-drag="true"
-      className="relative rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] py-2.5 overflow-hidden select-none"
-      style={{ perspective: '420px' }}
+      className="relative rounded-[var(--kn-radius-md)] bg-[var(--kn-surface-subtle)] py-1 overflow-hidden select-none touch-pan-x"
+      style={{ perspective: '420px', touchAction: 'pan-x' }}
     >
       {/* Center Apple iOS Elevated White Selection Loupe */}
       <div
@@ -156,6 +167,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
         aria-label="年齢を選択（18歳から29歳）"
         data-no-chapter-swipe="strict"
         onTouchStart={(e) => {
+          hasUserInteractedRef.current = true;
           programmaticTargetRef.current = null;
           e.stopPropagation();
         }}
@@ -179,6 +191,7 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
           const dx = e.clientX - d.startX;
           if (Math.abs(dx) > 4) {
             d.moved = true;
+            hasUserInteractedRef.current = true;
             programmaticTargetRef.current = null;
           }
           el.scrollLeft = d.scrollLeft - dx;
@@ -193,10 +206,12 @@ export function KomaAgeWheelPicker({ value, onChange, placeholderLabel }: KomaAg
         onPointerCancel={() => {
           dragRef.current.active = false;
         }}
-        className="relative z-10 flex items-center overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing touch-manipulation"
+        className="relative z-10 flex items-center py-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing touch-pan-x"
         style={{
           paddingLeft: `calc(50% - ${ITEM_WIDTH_PX / 2}px)`,
           paddingRight: `calc(50% - ${ITEM_WIDTH_PX / 2}px)`,
+          touchAction: 'pan-x',
+          overflowY: 'hidden',
         }}
       >
         {options.map((item, idx) => {

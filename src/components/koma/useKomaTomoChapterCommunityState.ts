@@ -262,6 +262,7 @@ export function useKomaTomoChapterCommunityState(
     komaCooldowns,
     setKomaCooldowns,
     incomingRequests,
+    respondedRequestIds,
     handleAcceptIncomingRequest,
     handleBlockFromRequest,
     handleDeclineIncomingRequest,
@@ -308,7 +309,7 @@ export function useKomaTomoChapterCommunityState(
       readKomaNotifIds, setReadKomaNotifIds, deletedKomaNotifIds, setDeletedKomaNotifIds,
       seenRequestIds, markRequestsSeen, activeKthId, setActiveKthId, viewer, setViewer,
       myEditSheet, msgLikeSheet, komaScrollRef, groupsRefreshRef, feedRefreshRef, komaPull, blockedSet,
-      unreadCount, cooldownScope, komaCooldowns, setKomaCooldowns, incomingRequests,
+      unreadCount, cooldownScope, komaCooldowns, setKomaCooldowns, incomingRequests, respondedRequestIds,
       handleAcceptIncomingRequest, handleBlockFromRequest, handleDeclineIncomingRequest,
     },
   };

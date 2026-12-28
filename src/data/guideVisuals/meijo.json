@@ -1,0 +1,93 @@
+{
+  "id": "meijo",
+  "name": "名城大学",
+  "summary": "名城大学（めいじょうだいがく、英語: Meijo University）は、愛知県名古屋市天白区塩釜口一丁目501番地に本部を置く日本の私立大学。1926年創立、1949年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg/960px-Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg/960px-Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "名城大学 キャンパス風景",
+    "caption": "名城大学 キャンパス風景",
+    "credit": "Tomio344456 · CC BY-SA 4.0",
+    "author": "Tomio344456",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Distant_View_of_the_Buildings_of_Meijo_University,_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Sugakiya_8501.jpg/960px-Sugakiya_8501.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Sugakiya_8501.jpg/960px-Sugakiya_8501.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "名城大学 キャンパス風景",
+    "caption": "スガキヤ 8501名城大学店",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg/960px-Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg/960px-Distant_View_of_the_Buildings_of_Meijo_University%2C_Kanenote_Shimada_Tempaku-cho_Tempaku_Ward_Nagoya_2021.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "名城大学 キャンパス風景",
+      "caption": "名城大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Sugakiya_8501.jpg/960px-Sugakiya_8501.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Sugakiya_8501.jpg/960px-Sugakiya_8501.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "名城大学 キャンパス風景",
+      "caption": "スガキヤ 8501名城大学店",
+      "credit": "Parsley319 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Parsley319",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sugakiya_8501.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Female_of_Trichogramma_dendrolimi_on_egg_of_armyworm_%28Noctuidae%29%2C_photo_was_taken_by_Dr_Victor_Fursov.jpg/960px-Female_of_Trichogramma_dendrolimi_on_egg_of_armyworm_%28Noctuidae%29%2C_photo_was_taken_by_Dr_Victor_Fursov.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Female_of_Trichogramma_dendrolimi_on_egg_of_armyworm_%28Noctuidae%29%2C_photo_was_taken_by_Dr_Victor_Fursov.jpg/960px-Female_of_Trichogramma_dendrolimi_on_egg_of_armyworm_%28Noctuidae%29%2C_photo_was_taken_by_Dr_Victor_Fursov.jpg",
+      "width": 960,
+      "height": 768,
+      "alt": "名城大学 キャンパス風景",
+      "caption": "名城大学 キャンパス風景",
+      "credit": "Dr Victor Fursov · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Dr Victor Fursov",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Female_of_Trichogramma_dendrolimi_on_egg_of_armyworm_(Noctuidae),_photo_was_taken_by_Dr_Victor_Fursov.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/NGO_Chikusa_20211111-04.jpg/960px-NGO_Chikusa_20211111-04.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/NGO_Chikusa_20211111-04.jpg/960px-NGO_Chikusa_20211111-04.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "名城大学 キャンパス風景",
+      "caption": "名古屋市千種区",
+      "credit": "円周率３パーセント · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "円周率３パーセント",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:NGO_Chikusa_20211111-04.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Meijo_Univ._Tenpaku_Cam._20200112-01.jpg/960px-Meijo_Univ._Tenpaku_Cam._20200112-01.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Meijo_Univ._Tenpaku_Cam._20200112-01.jpg/960px-Meijo_Univ._Tenpaku_Cam._20200112-01.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "名城大学 天白キャンパス",
+      "credit": "円周率３パーセント · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Meijo_Univ._Tenpaku_Cam._20200112-01.jpg",
+      "useInGuide": true,
+      "author": "円周率３パーセント",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

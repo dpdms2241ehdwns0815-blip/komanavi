@@ -5,6 +5,8 @@ import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostComment, PostGuideCta, PostItem } from '@/types/komanavi';
 import { AppIcon } from '@/components/AppIcon';
 import { OfficialGuideRichContent } from '@/components/board/OfficialGuideRichContent';
+import { trackGuideEvent } from '@/lib/guide/guideAnalytics';
+import { selectRelatedGuides } from '@/lib/guide/guideLocalState';
 import {
   getDefaultOfficialGuideCtas,
   getOfficialPostBadgeLabel,
@@ -39,6 +41,7 @@ export function BoardPostDetailOverlay({
   const {
     COMMENTS_PER_PAGE,
     activePost,
+    allStarterGuidePosts,
     blockedSet,
     commentInput,
     commentInputRef,
@@ -129,7 +132,7 @@ export function BoardPostDetailOverlay({
               </div>
             </div>
 
-            <div ref={inline ? undefined : postSheet.scrollRef} className="flex-1 overflow-y-auto no-scrollbar">
+            <div ref={inline ? undefined : postSheet.scrollRef} data-board-detail-scroll="true" className="flex-1 overflow-y-auto no-scrollbar">
                 {/* Article Section */}
                 <article
                   className={
@@ -273,8 +276,28 @@ export function BoardPostDetailOverlay({
                   {activePost.guideRich ? (
                     <OfficialGuideRichContent
                       key={activePost.id}
+                      postId={activePost.id}
                       title={activePost.title}
                       guideRich={activePost.guideRich}
+                      relatedGuides={selectRelatedGuides<PostItem>(
+                        Array.isArray(allStarterGuidePosts) ? allStarterGuidePosts : [],
+                        activePost.id,
+                        2
+                      ).map((guide) => ({
+                        id: guide.id,
+                        title: guide.title,
+                        categoryLabel: guide.guideRich?.categoryLabel,
+                        readingTimeLabel: guide.guideRich?.readingTimeLabel,
+                      }))}
+                      onSelectRelatedGuide={(nextGuideId) => {
+                        setDetailPostId(nextGuideId);
+                        if (!inline && postSheet?.scrollRef?.current) {
+                          postSheet.scrollRef.current.scrollTop = 0;
+                        } else if (typeof document !== 'undefined') {
+                          const scroller = document.querySelector<HTMLElement>('[data-board-detail-scroll="true"]');
+                          if (scroller) scroller.scrollTop = 0;
+                        }
+                      }}
                       onOpenLightbox={(imgs, idx) =>
                         setLightboxState({ images: imgs, index: idx })
                       }
@@ -340,6 +363,10 @@ export function BoardPostDetailOverlay({
                         : getDefaultOfficialGuideCtas(props.uni);
                     if (ctas.length === 0) return null;
                     const handleGuideCtaClick = (cta: PostGuideCta) => {
+                      trackGuideEvent('guide_cta_click', {
+                        category: activePost.guideRich?.categoryLabel,
+                        actionId: cta.id,
+                      });
                       if (cta.kind === 'course_search') {
                         setDetailPostId(null);
                         props.onOpenCourseSearch?.(cta.searchQuery);

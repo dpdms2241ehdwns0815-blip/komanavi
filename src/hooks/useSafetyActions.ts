@@ -3,7 +3,7 @@
 import type React from 'react';
 import { useCallback, useRef } from 'react';
 import { IS_DEMO_SEED_ENABLED } from '@/data/seedCore';
-import { isOfficialProtectedPost } from '@/lib/campusGuidePosts';
+import { isOfficialProtectedPost } from '@/lib/campusGuideLogic';
 import { getUniversityId, submitRemotePostReport, submitRemoteTakedownReport } from '@/lib/komanaviService';
 import {
   blockAuthorRemote,

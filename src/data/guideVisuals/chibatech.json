@@ -1,0 +1,94 @@
+{
+  "id": "chibatech",
+  "name": "千葉工業大学",
+  "summary": "千葉工業大学（ちばこうぎょうだいがく、英語: Chiba Institute of Technology）は、千葉県習志野市津田沼2丁目17番1号に本部を置く日本の私立大学。1942年創立、1942年大学設置。大学の略称は千葉工大（ちばこうだい）または工大、英称ではCITまたはChibaTech。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Chiba_Institute_of_Technology_montage.jpg/960px-Chiba_Institute_of_Technology_montage.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Chiba_Institute_of_Technology_montage.jpg/960px-Chiba_Institute_of_Technology_montage.jpg",
+    "width": 960,
+    "height": 1409,
+    "alt": "千葉工業大学 キャンパス風景",
+    "caption": "千葉工業大学 キャンパス風景",
+    "credit": "User:Wck35 User:Philip Nilsson User:Llhoi2013 User:AOA User:三人日 User:Sakurambo Alex Tora 興亜工業大学〈玉川学園オフィシャルページ〉 玉川学園校章〈玉川学園オフィシャルページ〉 · CC BY-SA 4.0",
+    "author": "User:Wck35 User:Philip Nilsson User:Llhoi2013 User:AOA User:三人日 User:Sakurambo Alex Tora 興亜工業大学〈玉川学園オフィシャルページ〉 玉川学園校章〈玉川学園オフィシャルページ〉",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chiba_Institute_of_Technology_montage.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg/960px-%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg/960px-%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "千葉工業大学 キャンパス施設",
+    "caption": "千葉工業大学スカイツリーキャンパス museum",
+    "credit": "Wikimedia Commons (CC0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Chiba_Institute_of_Technology_montage.jpg/960px-Chiba_Institute_of_Technology_montage.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Chiba_Institute_of_Technology_montage.jpg/960px-Chiba_Institute_of_Technology_montage.jpg",
+      "width": 960,
+      "height": 1409,
+      "alt": "千葉工業大学 キャンパス風景",
+      "caption": "千葉工業大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg/960px-%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg/960px-%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉工業大学 キャンパス施設",
+      "caption": "千葉工業大学スカイツリーキャンパス museum",
+      "credit": "Syced · CC0",
+      "useInGuide": true,
+      "author": "Syced",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%8D%83%E8%91%89%E5%B7%A5%E6%A5%AD%E5%A4%A7%E5%AD%A6%E3%82%B9%E3%82%AB%E3%82%A4%E3%83%84%E3%83%AA%E3%83%BC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9_museum.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/CIT20110828.jpg/960px-CIT20110828.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/CIT20110828.jpg/960px-CIT20110828.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉工業大学 キャンパス風景",
+      "caption": "千葉工業大学芝園キャンパス",
+      "credit": "三人日 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "三人日",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:CIT20110828.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Chiba_Institute_of_Technology.jpg/960px-Chiba_Institute_of_Technology.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Chiba_Institute_of_Technology.jpg/960px-Chiba_Institute_of_Technology.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉工業大学 キャンパス風景",
+      "caption": "千葉工業大学 キャンパス風景",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chiba_Institute_of_Technology.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Building_5%2C_Tsudanuma_Campus%2C_Chiba_Institute_of_Technology.jpg/960px-Building_5%2C_Tsudanuma_Campus%2C_Chiba_Institute_of_Technology.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Building_5%2C_Tsudanuma_Campus%2C_Chiba_Institute_of_Technology.jpg/960px-Building_5%2C_Tsudanuma_Campus%2C_Chiba_Institute_of_Technology.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "千葉工業大学 キャンパス風景",
+      "caption": "千葉工業大学津田沼キャンパス5号館",
+      "credit": "掬茶 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "掬茶",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Building_5,_Tsudanuma_Campus,_Chiba_Institute_of_Technology.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

@@ -169,7 +169,7 @@ public final class NativeMapTouchGuard {
                     continue;
                 }
                 View container = findNativeMapContainer(id);
-                if (container != null && container.getVisibility() != View.VISIBLE) {
+                if (container == null || container.getVisibility() != View.VISIBLE || !container.isShown()) {
                     continue;
                 }
                 Rect bounds = getMapBounds(mapObj);
@@ -205,10 +205,16 @@ public final class NativeMapTouchGuard {
 
             // 0ms Native Fast-Path: when a single visible map owns this point and its interactive
             // WebView obstacle rects have been synced, route touches strictly outside every obstacle
-            // directly to MapView without paying a 15-45ms Chromium evaluateJavascript IPC stall.
+            // directly to MapView, and immediately yield touches inside any obstacle to WebView at
+            // 0ms so buttons, inputs, cards, and modals never suffer evaluateJavascript stalls or
+            // dropped clicks from async MotionEvent replay.
             if (matchingMapCount == 1 && singleMapId != null && singleMapObj != null) {
                 List<RectF> obstacles = mapObstacleRectsCss.get(singleMapId);
-                if (obstacles != null && !hitsAnyObstacle(obstacles, (float) cssX, (float) cssY)) {
+                if (obstacles != null) {
+                    if (hitsAnyObstacle(obstacles, (float) cssX, (float) cssY)) {
+                        gestureOwner = Owner.WEBVIEW;
+                        return false;
+                    }
                     View targetMapView = singleMapContainer != null
                         ? findMapViewRecursive(singleMapContainer)
                         : findNativeMapView(singleMapId);
@@ -383,7 +389,9 @@ public final class NativeMapTouchGuard {
 
     private boolean isLockedMapStillInteractive() {
         if (lockedMapId == null || lockedMapObj == null || lockedMapView == null) return false;
-        return lockedMapView.isAttachedToWindow() && lockedMapView.getVisibility() == View.VISIBLE;
+        return lockedMapView.isAttachedToWindow()
+            && lockedMapView.getVisibility() == View.VISIBLE
+            && lockedMapView.isShown();
     }
 
     private void resetGestureOnMainThread(boolean flushPendingToWebView) {

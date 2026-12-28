@@ -1,0 +1,80 @@
+{
+  "id": "kagoshima",
+  "name": "鹿児島大学",
+  "summary": "鹿児島大学（かごしまだいがく、英語: Kagoshima University）は、鹿児島県鹿児島市にある国立大学。略称は鹿大（かだい）。 旧ナンバースクールの一つ。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "鹿児島大学 キャンパス風景",
+    "caption": "鹿児島大学 キャンパス風景",
+    "credit": "日本都市学会 · CC BY 4.0",
+    "author": "日本都市学会",
+    "license": "CC BY 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kagoshima_University_Central_library.jpg/960px-Kagoshima_University_Central_library.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kagoshima_University_Central_library.jpg/960px-Kagoshima_University_Central_library.jpg",
+    "width": 960,
+    "height": 540,
+    "alt": "鹿児島大学 キャンパス風景",
+    "caption": "鹿児島大学 キャンパス風景",
+    "credit": "Wikimedia Commons (Public domain)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%AD%A3%E9%96%80.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "鹿児島大学 キャンパス風景",
+      "caption": "鹿児島大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kagoshima_University_Central_library.jpg/960px-Kagoshima_University_Central_library.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Kagoshima_University_Central_library.jpg/960px-Kagoshima_University_Central_library.jpg",
+      "width": 960,
+      "height": 540,
+      "alt": "鹿児島大学 キャンパス風景",
+      "caption": "鹿児島大学 キャンパス風景",
+      "credit": "ja:User:Sanjo · Public domain",
+      "useInGuide": true,
+      "author": "ja:User:Sanjo",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kagoshima_University_Central_library.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E5%9B%B3%E6%9B%B8%E9%A4%A8%EF%BC%88Kagoshima_University_Library%EF%BC%89_-_panoramio.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E5%9B%B3%E6%9B%B8%E9%A4%A8%EF%BC%88Kagoshima_University_Library%EF%BC%89_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E5%9B%B3%E6%9B%B8%E9%A4%A8%EF%BC%88Kagoshima_University_Library%EF%BC%89_-_panoramio.jpg/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E5%9B%B3%E6%9B%B8%E9%A4%A8%EF%BC%88Kagoshima_University_Library%EF%BC%89_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "鹿児島大学 キャンパス風景",
+      "caption": "鹿児島大学図書館（Kagoshima University Library）",
+      "credit": "iwaseta · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "iwaseta",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E5%9B%B3%E6%9B%B8%E9%A4%A8%EF%BC%88Kagoshima_University_Library%EF%BC%89_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%A7%8B%E5%86%85%E9%81%BA%E8%B7%A1%E5%87%BA%E5%9C%9F_%E6%88%90%E5%B7%9D%E5%BC%8F%E5%9C%9F%E5%99%A8.JPG/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%A7%8B%E5%86%85%E9%81%BA%E8%B7%A1%E5%87%BA%E5%9C%9F_%E6%88%90%E5%B7%9D%E5%BC%8F%E5%9C%9F%E5%99%A8.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%A7%8B%E5%86%85%E9%81%BA%E8%B7%A1%E5%87%BA%E5%9C%9F_%E6%88%90%E5%B7%9D%E5%BC%8F%E5%9C%9F%E5%99%A8.JPG/960px-%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%A7%8B%E5%86%85%E9%81%BA%E8%B7%A1%E5%87%BA%E5%9C%9F_%E6%88%90%E5%B7%9D%E5%BC%8F%E5%9C%9F%E5%99%A8.JPG",
+      "width": 960,
+      "height": 774,
+      "alt": "鹿児島大学 キャンパス風景",
+      "caption": "鹿児島大学構内遺跡出土 成川式土器",
+      "credit": "Saigen Jiro · Public domain",
+      "useInGuide": true,
+      "author": "Saigen Jiro",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E9%B9%BF%E5%85%90%E5%B3%B6%E5%A4%A7%E5%AD%A6%E6%A7%8B%E5%86%85%E9%81%BA%E8%B7%A1%E5%87%BA%E5%9C%9F_%E6%88%90%E5%B7%9D%E5%BC%8F%E5%9C%9F%E5%99%A8.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

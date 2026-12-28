@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FeedFilter, CampusFeedPost } from '@/lib/campusFeed';
 import { fetchPublicUsersByIds } from '@/lib/komanaviService';
-import { useCommunitySwipe } from '@/components/koma/useCommunitySwipe';
 import type { KomaPhotoItem, KomaProfile, KomaPurposeBadge } from '@/types/komanavi';
 import type { KomaProfileTarget } from '@/components/koma/useCampusFeedPeople';
 
 interface UseCampusFeedProfileOptions {
   savedSignal: number;
   profileSearchOpen: boolean;
-  onSwipeToTalk: () => void;
   userId: string;
   isRemoteFeed: boolean;
   posts: CampusFeedPost[];
@@ -50,7 +48,6 @@ interface UseCampusFeedProfileOptions {
 export function useCampusFeedProfile({
   savedSignal,
   profileSearchOpen,
-  onSwipeToTalk,
   userId,
   isRemoteFeed,
   posts,
@@ -170,14 +167,6 @@ export function useCampusFeedProfile({
     setActiveTagFilter(null);
     setActiveSpotFilter(null);
   }, [savedSignal, setCatFilter, setActiveSpotFilter, setActiveTagFilter]);
-
-  const myPageSwipe = useCommunitySwipe({
-    disabled: !profileTarget?.isMe,
-    right: () => {
-      setProfileTarget(null);
-      onSwipeToTalk();
-    },
-  });
 
   const [profileQuery, setProfileQuery] = useState('');
   useEffect(() => {
@@ -317,7 +306,6 @@ export function useCampusFeedProfile({
     resolvedProfileTarget,
     profileAvatarPreviewOpen,
     setProfileAvatarPreviewOpen,
-    myPageSwipe,
     profileQuery,
     setProfileQuery,
     profileTab,

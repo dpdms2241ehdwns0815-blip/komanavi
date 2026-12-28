@@ -1,0 +1,94 @@
+{
+  "id": "shinshu",
+  "name": "信州大学",
+  "summary": "信州大学（しんしゅうだいがく、英語: Shinshu University）は、長野県松本市に本部を置く国立大学。略称は信大（しんだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Shinshu_University_2018.jpg/960px-Shinshu_University_2018.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Shinshu_University_2018.jpg/960px-Shinshu_University_2018.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "信州大学 キャンパス風景",
+    "caption": "信州大学 キャンパス風景",
+    "credit": "Tohnass · CC BY-SA 4.0",
+    "author": "Tohnass",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Shinshu_University_2018.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Main_entrance_of_Shinshu_University.jpg/960px-Main_entrance_of_Shinshu_University.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Main_entrance_of_Shinshu_University.jpg/960px-Main_entrance_of_Shinshu_University.jpg",
+    "width": 960,
+    "height": 540,
+    "alt": "信州大学 キャンパス風景",
+    "caption": "信州大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Shinshu_University_2018.jpg/960px-Shinshu_University_2018.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Shinshu_University_2018.jpg/960px-Shinshu_University_2018.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "信州大学 キャンパス風景",
+      "caption": "信州大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Main_entrance_of_Shinshu_University.jpg/960px-Main_entrance_of_Shinshu_University.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Main_entrance_of_Shinshu_University.jpg/960px-Main_entrance_of_Shinshu_University.jpg",
+      "width": 960,
+      "height": 540,
+      "alt": "信州大学 キャンパス風景",
+      "caption": "信州大学 キャンパス風景",
+      "credit": "ROG · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "ROG",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Main_entrance_of_Shinshu_University.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Shinshu_univ_ueda_koudou1.JPG/960px-Shinshu_univ_ueda_koudou1.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Shinshu_univ_ueda_koudou1.JPG/960px-Shinshu_univ_ueda_koudou1.JPG",
+      "width": 960,
+      "height": 640,
+      "alt": "信州大学 キャンパス風景",
+      "caption": "信州大学 キャンパス風景",
+      "credit": "Pipimaru · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Pipimaru",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Shinshu_univ_ueda_koudou1.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Akarenga.JPG/960px-Akarenga.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Akarenga.JPG/960px-Akarenga.JPG",
+      "width": 960,
+      "height": 642,
+      "alt": "信州大学 キャンパス風景",
+      "caption": "信州大学 キャンパス風景",
+      "credit": "Tomjoy · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Tomjoy",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Akarenga.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Hosp.JPG/960px-Hosp.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Hosp.JPG/960px-Hosp.JPG",
+      "width": 960,
+      "height": 642,
+      "alt": "信州大学 キャンパス風景",
+      "caption": "信州大学 キャンパス風景",
+      "credit": "Tomjoy · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Tomjoy",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hosp.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

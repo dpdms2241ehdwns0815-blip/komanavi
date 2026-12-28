@@ -107,10 +107,14 @@ export function KomaTomoChapterEntryViews(entryProps: KomaTomoChapterEntryViewsP
             >
               {!unlockLoaded ? (
                 <div className="px-4 py-8 flex justify-center">
-                  <div className="w-full max-w-[344px] bg-[var(--kn-surface)] rounded-[20px] p-6 shadow-[var(--kn-shadow-sm)] space-y-4">
-                    <div className="h-5 w-32 mx-auto rounded-full bg-[var(--kn-surface-subtle)] animate-pulse" />
-                    <div className="h-2.5 w-full rounded-full bg-[var(--kn-surface-subtle)] animate-pulse" />
-                    <div className="h-12 w-full rounded-[14px] bg-[var(--kn-surface-subtle)] animate-pulse" />
+                  <div
+                    role="status"
+                    aria-label="読み込み中"
+                    className="w-full max-w-[344px] bg-[var(--kn-surface)] rounded-[22px] p-6 shadow-[var(--kn-shadow-sm)] space-y-4 kn-skeleton-card"
+                  >
+                    <div className="h-5 w-32 mx-auto rounded-full kn-skeleton-block" />
+                    <div className="h-2.5 w-full rounded-full kn-skeleton-block" />
+                    <div className="h-12 w-full rounded-[14px] kn-skeleton-block-brand" />
                   </div>
                 </div>
               ) : (

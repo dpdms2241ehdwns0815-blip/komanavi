@@ -85,6 +85,7 @@ export interface KomaTomoChapterProps {
   purchasedLikes?: number;
   welcomePackPurchased?: boolean;
   onOpenLegalCenter?: (tab?: 'terms' | 'privacy' | 'copyright') => void;
+  onOpenMyPage?: () => void;
   profiles: KomaProfile[];
   threads: KomaThread[];
   incomingIcebreakerRequests?: IncomingIcebreakerLike[];
@@ -338,7 +339,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     readKomaNotifIds, setReadKomaNotifIds, deletedKomaNotifIds, setDeletedKomaNotifIds,
     seenRequestIds, markRequestsSeen, activeKthId, setActiveKthId, viewer, setViewer,
     myEditSheet, msgLikeSheet, komaScrollRef, groupsRefreshRef, feedRefreshRef, komaPull, blockedSet,
-    unreadCount, cooldownScope, komaCooldowns, setKomaCooldowns, incomingRequests,
+    unreadCount, cooldownScope, komaCooldowns, setKomaCooldowns, incomingRequests, respondedRequestIds,
     handleAcceptIncomingRequest, handleBlockFromRequest, handleDeclineIncomingRequest,
   } = inboxState;
   const {
@@ -434,6 +435,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     groupRole?: 'manager' | 'sub_manager' | 'member';
     groupTitle?: string;
     isSelf?: boolean;
+    initialTab?: 'feeds' | 'groups' | 'info';
+    openedFromMyTab?: boolean;
   } | null>(null);
   const returnFromDirectChatRef = React.useRef(false);
 
@@ -445,6 +448,8 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
       groupRole?: 'manager' | 'sub_manager' | 'member';
       groupTitle?: string;
       isSelf?: boolean;
+      initialTab?: 'feeds' | 'groups' | 'info';
+      openedFromMyTab?: boolean;
     }
   ) => {
     setSheetProfileMeta(meta ?? null);
@@ -636,9 +641,19 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     void triggerLightHaptic();
     setKomaCooldowns(recordKomaRequestSent(cooldownScope, prof.id));
     props.onToggleLike(prof.id, cleanMsg, isFreePick && !cleanMsg);
-    if (prof.receivedLike) {
-      setSheetProfileId(null);
-    }
+    // Keep the origin profile open underneath and reflect sent status immediately on fallback profiles.
+    setSheetProfileMeta((prev) =>
+      prev?.fallbackProfile && prev.fallbackProfile.id === prof.id
+        ? {
+            ...prev,
+            fallbackProfile: {
+              ...prev.fallbackProfile,
+              liked: true,
+              ...(cleanMsg ? { likeMessage: cleanMsg } : {}),
+            },
+          }
+        : prev
+    );
     return true;
   };
 
@@ -689,6 +704,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
     feedResetSeq,
     groupFilter,
     groupResetSeq,
+    inboxEnterFrom,
+    myProfileOpen,
+    setMyProfileOpen,
     navigateFromMenu,
     openProfileSettings,
     renderCommunityChrome,
@@ -853,6 +871,7 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         inboxOpen,
         inboxTab,
         incomingRequests,
+        respondedRequestIds,
         isMasterUser,
         isMessagingApproved,
         joinedGroupRooms,
@@ -897,6 +916,9 @@ function KomaTomoChapterInner(props: KomaTomoChapterProps) {
         searchTab,
         seenRequestIds,
         selectCommunityTab,
+        inboxEnterFrom,
+        myProfileOpen,
+        setMyProfileOpen,
         setActiveKthId,
         setDeletedKomaNotifIds,
         setDraftNickname,

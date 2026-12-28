@@ -1,0 +1,94 @@
+{
+  "id": "chukyo",
+  "name": "中京大学",
+  "summary": "中京大学（ちゅうきょうだいがく、英語: Chukyo University）は、愛知県名古屋市昭和区八事本町101-2に本部を置く日本の私立大学。1954年創立、1956年大学設置。大学の略称は中京（ちゅうきょう）、中京大（ちゅうきょうだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg/960px-View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg/960px-View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "中京大学 キャンパス風景",
+    "caption": "中京大学 キャンパス風景",
+    "credit": "Tomio344456 · CC BY-SA 4.0",
+    "author": "Tomio344456",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:View_of_Chukyo_University_(1),_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg/960px-Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg/960px-Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "中京大学 キャンパス風景",
+    "caption": "中京大学豊田キャンパス遠景（豊田市東保見町、2019年（平成31年）1月）",
+    "credit": "Wikimedia Commons (CC BY-SA 4.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg/960px-View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg/960px-View_of_Chukyo_University_%281%29%2C_Yamanote-tori_Showa_Ward_Nagoya_2022.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "中京大学 キャンパス風景",
+      "caption": "中京大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg/960px-Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg/960px-Distant_view_of_Chukyo_University_Toyota_Campus%2C_Higashi-Homi-cho_Toyota_2019.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "中京大学 キャンパス風景",
+      "caption": "中京大学豊田キャンパス遠景（豊田市東保見町、2019年（平成31年）1月）",
+      "credit": "Tomio344456 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Tomio344456",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Distant_view_of_Chukyo_University_Toyota_Campus,_Higashi-Homi-cho_Toyota_2019.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/SH3I0109.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/c/ca/SH3I0109.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "中京大学 キャンパス風景",
+      "caption": "愛知県、中京大学文化市民会館",
+      "credit": "Pocky03 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "Pocky03",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:SH3I0109.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Cu-w.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Cu-w.jpg",
+      "width": 960,
+      "height": 453,
+      "alt": "中京大学 キャンパス風景",
+      "caption": "中京大学名古屋キャンパスを、八事交差点付近から撮影。",
+      "credit": "Blski · Public domain",
+      "useInGuide": true,
+      "author": "Blski",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Cu-w.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Gate_of_Chukyo_University_Senior_High_School_110118.jpg/960px-Gate_of_Chukyo_University_Senior_High_School_110118.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Gate_of_Chukyo_University_Senior_High_School_110118.jpg/960px-Gate_of_Chukyo_University_Senior_High_School_110118.jpg",
+      "width": 960,
+      "height": 714,
+      "alt": "中京大学 キャンパス風景",
+      "caption": "中京大学 キャンパス風景",
+      "credit": "Umako · CC0",
+      "useInGuide": true,
+      "author": "Umako",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gate_of_Chukyo_University_Senior_High_School_110118.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

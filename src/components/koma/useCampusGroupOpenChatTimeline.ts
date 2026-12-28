@@ -337,11 +337,20 @@ export function useCampusGroupOpenChatTimeline({
     }
 
     if (tailChanged && activeRoomTailId && !chatSearchQuery.trim()) {
-      if (activeRoomTailIsMe || isOpenChatNearBottomRef.current) {
-        if (activeRoomTailIsMe) openChatUserScrolledUpRef.current = false;
+      const stillPinnedOnEntry =
+        openChatEntryPinToBottomRef.current &&
+        !openChatUserScrolledUpRef.current &&
+        !openChatUserTouchActiveRef.current &&
+        openChatLastUserScrollGestureAtRef.current === 0;
+      if (activeRoomTailIsMe || stillPinnedOnEntry || isOpenChatNearBottomRef.current) {
+        if (activeRoomTailIsMe || stillPinnedOnEntry) openChatUserScrolledUpRef.current = false;
         const useAutoScroll =
           activeRoomTailIsMe ||
+          stillPinnedOnEntry ||
           scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 28;
+        if (useAutoScroll) {
+          scrollOpenChatToBottom('auto');
+        }
         const raf = window.requestAnimationFrame(() => scrollOpenChatToBottom(useAutoScroll ? 'auto' : 'smooth'));
         return () => window.cancelAnimationFrame(raf);
       }

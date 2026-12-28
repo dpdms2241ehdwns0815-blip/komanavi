@@ -1,0 +1,107 @@
+{
+  "id": "isct",
+  "name": "東京科学大学",
+  "summary": "東京科学大学（とうきょうかがくだいがく、英: Institute of Science Tokyo）は、東京都目黒区に本部を置く日本の国立大学である。略称はScience Tokyo、科学大。 東京工業大学と東京医科歯科大学の統合により、2024年に設立された。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Institute_of_Science_Tokyo_2.jpg/960px-Institute_of_Science_Tokyo_2.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Institute_of_Science_Tokyo_2.jpg/960px-Institute_of_Science_Tokyo_2.jpg",
+    "width": 960,
+    "height": 717,
+    "alt": "東京科学大学 キャンパス風景",
+    "caption": "東京科学大学 キャンパス風景",
+    "credit": "03 · CC BY 4.0",
+    "author": "03",
+    "license": "CC BY 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Institute_of_Science_Tokyo_2.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Tokyo-Yushima-Sta-3.JPG/960px-Tokyo-Yushima-Sta-3.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Tokyo-Yushima-Sta-3.JPG/960px-Tokyo-Yushima-Sta-3.JPG",
+    "width": 960,
+    "height": 611,
+    "alt": "東京科学大学 キャンパス風景",
+    "caption": "ja:湯島駅3番出入口",
+    "credit": "Wikimedia Commons (CC BY 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Institute_of_Science_Tokyo_2.jpg/960px-Institute_of_Science_Tokyo_2.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Institute_of_Science_Tokyo_2.jpg/960px-Institute_of_Science_Tokyo_2.jpg",
+      "width": 960,
+      "height": 717,
+      "alt": "東京科学大学 キャンパス風景",
+      "caption": "東京科学大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Tokyo-Yushima-Sta-3.JPG/960px-Tokyo-Yushima-Sta-3.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Tokyo-Yushima-Sta-3.JPG/960px-Tokyo-Yushima-Sta-3.JPG",
+      "width": 960,
+      "height": 611,
+      "alt": "東京科学大学 キャンパス風景",
+      "caption": "ja:湯島駅3番出入口",
+      "credit": "Nyao148 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "Nyao148",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo-Yushima-Sta-3.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg/960px-%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg/960px-%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "width": 960,
+      "height": 638,
+      "alt": "東京科学大学 キャンパス風景",
+      "caption": "湯島天満宮",
+      "credit": "福原邦展 · CC BY 3.0",
+      "useInGuide": true,
+      "author": "福原邦展",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Yushima_Tenmangu_Shrine_-_%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg/960px-Yushima_Tenmangu_Shrine_-_%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Yushima_Tenmangu_Shrine_-_%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg/960px-Yushima_Tenmangu_Shrine_-_%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "width": 960,
+      "height": 636,
+      "alt": "東京科学大学 キャンパス風景",
+      "caption": "Yushima Tenmangu Shrine / 湯島天満宮",
+      "credit": "Carbonium · CC BY 3.0",
+      "useInGuide": true,
+      "author": "Carbonium",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yushima_Tenmangu_Shrine_-_%E6%B9%AF%E5%B3%B6%E5%A4%A9%E6%BA%80%E5%AE%AE_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/%E6%B1%9F%E6%88%B8%E9%AB%98%E5%90%8D%E4%BC%9A%E4%BA%AD%E5%B0%BD_%E6%B9%AF%E5%B3%B6_%E6%9D%BE%E7%90%B4%E4%BA%AD-Yushima_%28Matsu_Kane-ya%29_MET_DP123304.jpg/960px-%E6%B1%9F%E6%88%B8%E9%AB%98%E5%90%8D%E4%BC%9A%E4%BA%AD%E5%B0%BD_%E6%B9%AF%E5%B3%B6_%E6%9D%BE%E7%90%B4%E4%BA%AD-Yushima_%28Matsu_Kane-ya%29_MET_DP123304.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/%E6%B1%9F%E6%88%B8%E9%AB%98%E5%90%8D%E4%BC%9A%E4%BA%AD%E5%B0%BD_%E6%B9%AF%E5%B3%B6_%E6%9D%BE%E7%90%B4%E4%BA%AD-Yushima_%28Matsu_Kane-ya%29_MET_DP123304.jpg/960px-%E6%B1%9F%E6%88%B8%E9%AB%98%E5%90%8D%E4%BC%9A%E4%BA%AD%E5%B0%BD_%E6%B9%AF%E5%B3%B6_%E6%9D%BE%E7%90%B4%E4%BA%AD-Yushima_%28Matsu_Kane-ya%29_MET_DP123304.jpg",
+      "width": 960,
+      "height": 649,
+      "alt": "東京科学大学 キャンパス風景",
+      "caption": "東京科学大学 キャンパス風景",
+      "credit": "Utagawa Hiroshige · CC0",
+      "useInGuide": true,
+      "author": "Utagawa Hiroshige",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%B1%9F%E6%88%B8%E9%AB%98%E5%90%8D%E4%BC%9A%E4%BA%AD%E5%B0%BD_%E6%B9%AF%E5%B3%B6_%E6%9D%BE%E7%90%B4%E4%BA%AD-Yushima_(Matsu_Kane-ya)_MET_DP123304.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Library_-_Tokyo_Institute_of_Technology_02.jpg/960px-Library_-_Tokyo_Institute_of_Technology_02.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Library_-_Tokyo_Institute_of_Technology_02.jpg/960px-Library_-_Tokyo_Institute_of_Technology_02.jpg",
+      "width": 960,
+      "height": 664,
+      "alt": "東京科学大学 大岡山キャンパスの図書館（東京工業大学時代）",
+      "credit": "Kakidai · CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Library_-_Tokyo_Institute_of_Technology_02.jpg",
+      "useInGuide": true,
+      "author": "Kakidai",
+      "license": "CC BY-SA 4.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import { CampusGroupDetailModal } from './CampusGroupDetailModal';
 import { CampusGroupCreateModal } from './CampusGroupCreateModal';
 import { CampusGroupChatRoomView } from './CampusGroupChatRoomView';
 import { TabletSplitPane } from '@/components/layout/TabletSplitPane';
+import { dispatchKomaGroupDetailOpen } from '@/lib/komaRailBridge';
 import { useViewportMode } from '@/hooks/useViewportMode';
 import { createCampusGroupCreationHandlers } from './campusGroupCreationHandlers';
 import { useCampusGroupDataLifecycle, type RemoteGroupMessagesSetter } from './useCampusGroupDataLifecycle';
@@ -629,6 +630,13 @@ export function CampusGroupsAndOpenChat({
     return selectedRoom;
   })();
   const detailRoom = detailRoomId ? groups.find((g) => g.id === detailRoomId) ?? null : null;
+  const isGroupDetailOrSubViewOpen = Boolean(detailRoom || activeRoomId || createOpen);
+  useEffect(() => {
+    dispatchKomaGroupDetailOpen(isGroupDetailOrSubViewOpen);
+    return () => {
+      dispatchKomaGroupDetailOpen(false);
+    };
+  }, [isGroupDetailOrSubViewOpen]);
   const managerRoom = managerRoomId ? groups.find((g) => g.id === managerRoomId) ?? null : null;
 
   useEffect(() => {

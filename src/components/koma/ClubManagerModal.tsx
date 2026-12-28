@@ -569,12 +569,12 @@ export function ClubManagerModal({
                                 </span>
                               )}
                               {m.role === 'manager' && (
-                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-brand)] text-[11px] font-bold text-[var(--kn-brand-ink)]">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[var(--kn-badge-blue-ink)] text-[11px] font-semibold leading-none shrink-0">
                                   マネージャー
                                 </span>
                               )}
                               {m.role === 'sub_manager' && (
-                                <span className="px-2 py-0.5 rounded-full bg-[var(--kn-badge-blue-bg)] text-[11px] font-bold text-[var(--kn-badge-blue-ink)]">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--kn-badge-yellow-bg)] text-[var(--kn-badge-yellow-ink)] text-[11px] font-semibold leading-none shrink-0">
                                   副マネージャー
                                 </span>
                               )}

@@ -94,7 +94,7 @@ test('All 5 lightbox surfaces route through the unified PhotoLightbox component'
 test('PhotoLightbox toggles chrome on tap in all modes, supports swipe carousel animation, and profile view omits マイフォト chips', () => {
   const lightboxSrc = readRepoFile('src/components/PhotoLightbox.tsx');
   const zoomSrc = readRepoFile('src/hooks/usePhotoZoom.ts');
-  const feedProfileSrc = readRepoFile('src/components/koma/InstagramFeedSearchOverlay.tsx');
+  const feedProfileSrc = readRepoFile('src/components/MemberProfilePage.tsx');
   const profileEditSrc = readRepoFile('src/components/koma/KomaTomoProfileOverlay.tsx');
   const profileEditorSrc = readRepoFile('src/components/koma/useKomaTomoProfileEditor.ts');
 

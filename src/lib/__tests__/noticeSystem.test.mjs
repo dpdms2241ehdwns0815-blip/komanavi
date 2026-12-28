@@ -173,8 +173,8 @@ test('1. Enrolled course matching accurately matches enrolled courses and exclud
 test('2. University fallback notices use actual university metadata with zero Ritsumeikan leak', () => {
   const tokyoNotices = buildUniversityFallbackNotices('東京大学', []);
   const transitFb = tokyoNotices.find((n) => n.category === 'transit');
-  assert.ok(transitFb && transitFb.title === '主要駅・路線の運行情報をリアルタイムでお知らせします');
-  assert.ok(transitFb && transitFb.detail.includes('本郷三丁目駅') && !transitFb.tag.includes('平常'));
+  assert.ok(transitFb && transitFb.title === '主要駅・路線の運行情報\nリアルタイムでお知らせ');
+  assert.ok(transitFb && transitFb.detail === '' && !transitFb.tag.includes('平常'));
   assert.ok(tokyoNotices.some((n) => n.category === 'university' && n.title.includes('東京大学')));
   assert.equal(tokyoNotices.some((n) => n.title.includes('憲法Ⅰ') || n.detail.includes('manaba+R')), false);
 });
@@ -464,19 +464,17 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   assert.equal(winners.length, 1);
   assert.equal(winners[0].id, 'c_0');
 
-  // Multi-trouble transit notices + favorite prioritization + normal-operation suppression + single-campus-only 3-station/line cap fallback
-  const fbOic = buildUniversityFallbackNotices('立命館大学', [], { faculty: '情報理工学部' });
+  // Multi-trouble transit notices + favorite prioritization + normal-operation suppression + single-campus-only fallback
+  const fbOic = buildUniversityFallbackNotices('立命館大学', [], { faculty: '情報理工学部', favoriteStations: ['茨木駅'] });
   const transitFb = fbOic.find((n) => n.category === 'transit');
   assert.ok(
     transitFb &&
-      transitFb.title === '主要駅・路線の運行情報をリアルタイムでお知らせします' &&
+      transitFb.title === '主要駅・路線の運行情報\nリアルタイムでお知らせ' &&
       !transitFb.tag.includes('平常') &&
-      transitFb.detail.includes('OIC') &&
-      !transitFb.detail.includes('BKC') &&
-      !transitFb.detail.includes('衣笠')
+      transitFb.detail === 'フォロー中: 茨木駅'
   );
-  const fbKinugasa = buildUniversityFallbackNotices('立命館大学', [], { faculty: '法学部' }).find((n) => n.category === 'transit');
-  assert.ok(fbKinugasa && fbKinugasa.detail.includes('他4駅') && fbKinugasa.detail.includes('他3路線'));
+  const fbKinugasa = buildUniversityFallbackNotices('立命館大学', [], { faculty: '法学部', favoriteStations: ['西院駅'], favoriteLines: ['阪急京都線'] }).find((n) => n.category === 'transit');
+  assert.ok(fbKinugasa && fbKinugasa.detail === 'フォロー中: 西院駅 / 阪急京都線');
 
   const multiTransit = composeEffectiveNotices({
     uni: '立命館大学',
@@ -543,7 +541,7 @@ test('9. Faculty-to-campus mapping, adaptive popular comments, multi-transit ale
   });
   const normalFallback = normalOnly.filter((n) => n.category === 'transit');
   assert.equal(normalFallback.length, 1);
-  assert.equal(normalFallback[0].title, '主要駅・路線の運行情報をリアルタイムでお知らせします');
+  assert.equal(normalFallback[0].title, '主要駅・路線の運行情報\nリアルタイムでお知らせ');
   assert.equal(normalFallback[0].tag.includes('平常'), false);
 
   // Static UI & Group contracts

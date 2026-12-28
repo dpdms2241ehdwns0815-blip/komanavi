@@ -124,25 +124,10 @@ export function buildUniversityFallbackNotices(
         ? `${focusCampus.name}（${focusCampus.station}）`
         : `${meta.shortName}周辺`;
 
-  const stationsFormatted =
-    focusStations.length > 3
-      ? `${focusStations.slice(0, 3).join('・')} 他${focusStations.length - 3}駅`
-      : focusStations.join('・');
-  const linesFormatted =
-    focusLines.length > 3
-      ? `${focusLines.slice(0, 3).join(' / ')} 他${focusLines.length - 3}路線`
-      : focusLines.join(' / ');
-
-  const detailLines = [
-    focusCampus
-      ? `${focusCampus.name}キャンパスの最寄り・利用駅と対象路線の運行情報を自動同期しています。`
-      : `${meta.name}周辺の運行情報を確認できます。`,
-    ...(focusStations.length > 0 ? [`利用駅: ${stationsFormatted}`] : []),
-    ...(focusLines.length > 0 ? [`対象路線: ${linesFormatted}`] : []),
-    ...(favStations.length > 0 || favLines.length > 0
+  const detailLines =
+    favStations.length > 0 || favLines.length > 0
       ? [`フォロー中: ${[...favStations, ...favLines].join(' / ')}`]
-      : []),
-  ];
+      : [];
 
   const areaCode = getYahooTransitAreaCode(uni);
   const items: NoticeItem[] = [
@@ -151,7 +136,7 @@ export function buildUniversityFallbackNotices(
       important: false,
       category: 'transit',
       tag: favLines.length > 0 || favStations.length > 0 ? '★ 交通フォロー' : '交通情報',
-      title: '主要駅・路線の運行情報をリアルタイムでお知らせします',
+      title: '主要駅・路線の運行情報\nリアルタイムでお知らせ',
       time: focusCampus ? `${focusCampus.name} · ${stationTitleLabel}` : '路線情報',
       detail: detailLines.join('\n'),
       sourceUrl: `https://transit.yahoo.co.jp/diainfo/area/${areaCode}`,
@@ -652,7 +637,9 @@ export function formatHomeNoticeSummaryCard(
 ): HomeNoticeCardDisplay {
   if (
     notice.id.startsWith('fallback_transit_') ||
-    (notice.category === 'transit' && notice.title === '主要駅・路線の運行情報をリアルタイムでお知らせします')
+    (notice.category === 'transit' &&
+      (notice.title === '主要駅・路線の運行情報\nリアルタイムでお知らせ' ||
+        notice.title === '主要駅・路線の運行情報をリアルタイムでお知らせします'))
   ) {
     const timeParts = (notice.time ?? '').split(' · ').map((s) => s.trim()).filter(Boolean);
     const campusFromTime = timeParts.length >= 2 ? timeParts[0] : '';

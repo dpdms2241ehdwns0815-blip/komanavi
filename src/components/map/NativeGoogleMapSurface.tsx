@@ -124,14 +124,17 @@ const NATIVE_MAP_STARTUP_TIMEOUT_MS = 4500;
  */
 function collectMapObstacleRects(slotEl: HTMLElement | null): NativeMapObstacleRect[] {
   if (!slotEl || typeof window === 'undefined') return [];
-  const scope = slotEl.parentElement;
+  const scope =
+    slotEl.closest<HTMLElement>('[data-native-map-scope="true"]') ??
+    slotEl.closest<HTMLElement>('[data-native-map-modal="true"]') ??
+    slotEl.parentElement;
   if (!scope) return [];
   const slotRect = slotEl.getBoundingClientRect();
   if (slotRect.width < 20 || slotRect.height < 20) return [];
 
   const rects: NativeMapObstacleRect[] = [];
   const candidates = scope.querySelectorAll<HTMLElement>(
-    'button, input, textarea, select, a, form, [role="dialog"], [role="status"], [data-allow-chapter-swipe="true"]'
+    'button, input, textarea, select, a, form, [role="dialog"], [role="status"], [data-allow-chapter-swipe="true"], [data-attach-dock]'
   );
   for (let i = 0; i < candidates.length; i += 1) {
     const el = candidates[i];
@@ -166,6 +169,15 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     const nativeMapRef = useRef<NativeGoogleMapHandle | null>(null);
     const lastSyncedBoundsRef = useRef<NormalizedMapRect | null>(null);
     const lastObstacleSignatureRef = useRef<string>('');
+    const didSetSheetHoleRef = useRef(false);
+    const clearSheetHoleVars = useCallback(() => {
+      if (!didSetSheetHoleRef.current) return;
+      didSetSheetHoleRef.current = false;
+      if (typeof document !== 'undefined') {
+        document.documentElement.removeAttribute('data-native-map-sheet');
+        document.documentElement.style.removeProperty('--kn-native-map-hole-top');
+      }
+    }, []);
     const nativeFriendMarkerIdsRef = useRef<string[]>([]);
     const nativeMarkerToPinIdRef = useRef<Map<string, string>>(new Map());
     const nativePickerMarkerIdsRef = useRef<string[]>([]);
@@ -678,9 +690,17 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           return;
         }
         lastSyncedBoundsRef.current = normalized;
+        if (
+          transparencyMode === 'modal' &&
+          nativeHostRef.current.closest('[data-native-map-sheet="true"]')
+        ) {
+          didSetSheetHoleRef.current = true;
+          document.documentElement.setAttribute('data-native-map-sheet', 'true');
+          document.documentElement.style.setProperty('--kn-native-map-hole-top', `${normalized.top}px`);
+        }
         void Promise.resolve(map.updateMapBounds?.()).catch(() => {});
       },
-      []
+      [transparencyMode]
     );
 
     // Native Google Maps lifecycle: mount once when first activated (or pre-warmed on idle),
@@ -688,6 +708,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
     useEffect(() => {
       if (!shouldKeepNativeMapMounted) {
         setLiveMapReadyToReveal(false);
+        clearSheetHoleVars();
         releaseNativeMapTransparency(transparencyOwnerId);
         return;
       }
@@ -710,13 +731,22 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       setLiveMapReadyToReveal(false);
       if (transparencyMode === 'modal' && latestPropsRef.current.active !== false) {
         acquireNativeMapTransparency(transparencyOwnerId, transparencyMode);
+        if (hostEl.closest('[data-native-map-sheet="true"]')) {
+          const initialTop = Math.round(hostEl.getBoundingClientRect().top);
+          didSetSheetHoleRef.current = true;
+          document.documentElement.setAttribute('data-native-map-sheet', 'true');
+          if (initialTop > 0) {
+            document.documentElement.style.setProperty('--kn-native-map-hole-top', `${initialTop}px`);
+          }
+        }
       }
 
       const mountNativeGoogleMap = async () => {
         try {
           const apiKey = resolveNativeGoogleMapsApiKey();
           if (!apiKey) {
-            releaseNativeMapTransparency(transparencyOwnerId);
+            clearSheetHoleVars();
+        releaseNativeMapTransparency(transparencyOwnerId);
             onFallbackToOsm();
             return;
           }
@@ -850,7 +880,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           const currentlyActive = latestPropsRef.current.active !== false;
           const shouldHideInitially = !currentlyActive || effectiveChapterSlidingRef.current;
           if (shouldHideInitially) {
-            void setNativeMapVisible(mapInstanceId, false);
+            void setNativeMapVisible(mapInstanceId, false, { pause: !currentlyActive });
           }
 
           // Run camera constraints, touch mode, and core listeners in parallel so the map is interactive immediately.
@@ -995,13 +1025,26 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
 
           const nowActive = latestPropsRef.current.active !== false && !effectiveChapterSlidingRef.current;
           if (nowActive) {
-            if (shouldHideInitially) {
-              await setNativeMapVisible(mapInstanceId, true);
-              if (disposed) return;
-              mountNativeGoogleMapSyncBounds(map, false);
-              if (!latestPropsRef.current.touchDisabled) {
-                void map.enableTouch().catch(() => {});
+            const liveRect = nativeHostRef.current?.getBoundingClientRect();
+            const liveViewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+            const liveViewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+            const revealBounds =
+              (transparencyMode === 'chapter' && liveRect
+                ? computeNormalizedChapterMapRect(liveRect, liveViewportW, liveViewportH)
+                : null) ?? resolvedRect;
+            // Always reconcile native FrameLayout margins on reveal because @capacitor/google-maps
+            // GoogleMap.create() overwrites config.x/y with the live (possibly off-screen) rect.
+            await setNativeMapVisible(mapInstanceId, true, { bounds: revealBounds });
+            if (disposed) return;
+            window.requestAnimationFrame(() => {
+              if (!disposed) {
+                window.requestAnimationFrame(() => {
+                  if (!disposed) mountNativeGoogleMapSyncBounds(map, true);
+                });
               }
+            });
+            if (shouldHideInitially && !latestPropsRef.current.touchDisabled) {
+              void map.enableTouch().catch(() => {});
             }
             syncObstacleRectsNow();
             const loaded = transparencyMode === 'chapter' ? await checkFirstTiles(map) : null;
@@ -1016,7 +1059,8 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
           }
         } catch {
           if (!disposed) {
-            releaseNativeMapTransparency(transparencyOwnerId);
+            clearSheetHoleVars();
+        releaseNativeMapTransparency(transparencyOwnerId);
             onFallbackToOsm();
           }
         }
@@ -1061,6 +1105,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('MapPoiTap')) {
           void MapPoiTap.detachPoiListener({ mapId: mapInstanceId }).catch(() => {});
         }
+        clearSheetHoleVars();
         releaseNativeMapTransparency(transparencyOwnerId);
         nativeFriendMarkerIdsRef.current = [];
         nativeMarkerToPinIdRef.current.clear();
@@ -1095,6 +1140,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       syncNativePins,
       syncNativePickerMarker,
       scheduleSnapshotCapture,
+      clearSheetHoleVars,
       onFallbackToOsm,
     ]);
 
@@ -1106,10 +1152,11 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
 
       if (!isActive) {
         setLiveMapReadyToReveal(false);
+        clearSheetHoleVars();
         releaseNativeMapTransparency(transparencyOwnerId);
         if (map) {
           void map.disableTouch().catch(() => {});
-          void setNativeMapVisible(mapInstanceId, false);
+          void setNativeMapVisible(mapInstanceId, false, { pause: true });
         }
         return;
       }
@@ -1118,21 +1165,35 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
 
       let cancelled = false;
       let innerRaf = 0;
+      let boundsRaf1 = 0;
+      let boundsRaf2 = 0;
       const outerRaf = window.requestAnimationFrame(() => {
         if (cancelled) return;
         if (effectiveChapterSliding) {
           setLiveMapReadyToReveal(false);
           void map.disableTouch().catch(() => {});
-          void setNativeMapVisible(mapInstanceId, false);
+          // Keep MapView warm (do not call onPause) during a short horizontal chapter swipe.
+          void setNativeMapVisible(mapInstanceId, false, { pause: false });
         } else {
           void (async () => {
             if (getNativeMapChapterSliding()) {
               await waitForNativeChapterSlideIdle(320, () => cancelled);
             }
             if (cancelled || latestPropsRef.current.active === false) return;
-            await setNativeMapVisible(mapInstanceId, true);
+            const liveRect = nativeHostRef.current?.getBoundingClientRect();
+            const liveViewportW = window.innerWidth || document.documentElement.clientWidth || 0;
+            const liveViewportH = window.innerHeight || document.documentElement.clientHeight || 0;
+            const revealBounds = liveRect
+              ? computeNormalizedChapterMapRect(liveRect, liveViewportW, liveViewportH)
+              : null;
+            await setNativeMapVisible(mapInstanceId, true, { bounds: revealBounds });
             if (cancelled) return;
-            mountNativeGoogleMapSyncBounds(map, false);
+            boundsRaf1 = window.requestAnimationFrame(() => {
+              if (cancelled) return;
+              boundsRaf2 = window.requestAnimationFrame(() => {
+                if (!cancelled) mountNativeGoogleMapSyncBounds(map, true);
+              });
+            });
             syncObstacleRectsNow();
             const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
             if (!latestPropsRef.current.touchDisabled && !hidden) {
@@ -1160,6 +1221,12 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
         if (innerRaf) {
           window.cancelAnimationFrame(innerRaf);
         }
+        if (boundsRaf1) {
+          window.cancelAnimationFrame(boundsRaf1);
+        }
+        if (boundsRaf2) {
+          window.cancelAnimationFrame(boundsRaf2);
+        }
       };
     }, [
       transparencyMode,
@@ -1172,6 +1239,7 @@ const NativeGoogleMapSurface = forwardRef<NativeGoogleMapSurfaceHandle, NativeGo
       mountNativeGoogleMapSyncBounds,
       syncObstacleRectsNow,
       scheduleSnapshotCapture,
+      clearSheetHoleVars,
     ]);
 
     // Toggle native map touch handling cleanly when web overlays/sheets open, sliding, or app hides, without resizing the map.

@@ -1,0 +1,94 @@
+{
+  "id": "tohoku",
+  "name": "東北大学",
+  "summary": "東北大学（とうほくだいがく、英語: Tohoku University）は、宮城県仙台市青葉区片平二丁目1番1号に本部を置く日本の国立大学。1907年創立、1907年大学設置。 国内の旧帝国大学7校の一つであり、文部科学省が実施しているスーパーグローバル大学事業のトップ型指定校及び指定国立大学法人に指定されている。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg/960px-Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg/960px-Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg",
+    "width": 960,
+    "height": 576,
+    "alt": "東北大学 キャンパス風景",
+    "caption": "東北大学 キャンパス風景",
+    "credit": "石巻敎祖 · CC BY-SA 4.0",
+    "author": "石巻敎祖",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Aobayama_New_Campus,_Tohoku_University,_1st_Nov_2025%E2%91%A1.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "東北大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg/960px-Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg/960px-Aobayama_New_Campus%2C_Tohoku_University%2C_1st_Nov_2025%E2%91%A1.jpg",
+      "width": 960,
+      "height": 576,
+      "alt": "東北大学 キャンパス風景",
+      "caption": "東北大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東北大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Tohoku_university_-_Kawanai_campus_entrance.JPG/960px-Tohoku_university_-_Kawanai_campus_entrance.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Tohoku_university_-_Kawanai_campus_entrance.JPG/960px-Tohoku_university_-_Kawanai_campus_entrance.JPG",
+      "width": 960,
+      "height": 640,
+      "alt": "東北大学 キャンパス風景",
+      "caption": "東北大学 キャンパス風景",
+      "credit": "XIIIfromTOKYO · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "XIIIfromTOKYO",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tohoku_university_-_Kawanai_campus_entrance.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/Aobayama_St.JPG/960px-Aobayama_St.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/Aobayama_St.JPG/960px-Aobayama_St.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "東北大学 キャンパス風景",
+      "caption": "東北大学 キャンパス風景",
+      "credit": "ToshiJapon This photo was taken with Nikon Coolpix S1 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "ToshiJapon This photo was taken with Nikon Coolpix S1",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Aobayama_St.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/8/81/20140130_%E9%9D%92%E8%91%89%E5%B1%B1%E6%A0%A1%E8%88%8E_%282%29.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/20140130_%E9%9D%92%E8%91%89%E5%B1%B1%E6%A0%A1%E8%88%8E_%282%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東北大学 キャンパス風景",
+      "caption": "自分のカメラで撮影した写真です。",
+      "credit": "Aroma10 · CC BY-SA 4.0",
+      "useInGuide": true,
+      "author": "Aroma10",
+      "license": "CC BY-SA 4.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:20140130_%E9%9D%92%E8%91%89%E5%B1%B1%E6%A0%A1%E8%88%8E_(2).jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "komazawa",
+  "name": "駒澤大学",
+  "summary": "駒澤大学（こまざわだいがく、英語: Komazawa University）は、東京都世田谷区駒沢に本部を置く日本の私立大学。1592年創立。1925年大学設置。",
+  "heroImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Komazawa_main.JPG",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Komazawa_main.JPG",
+    "width": 712,
+    "height": 534,
+    "alt": "駒澤大学 キャンパス風景",
+    "caption": "駒澤大学 キャンパス風景",
+    "credit": "Vasset at Japanese Wikipedia · CC BY-SA 3.0",
+    "author": "Vasset at Japanese Wikipedia",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Komazawa_main.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Komadai_Fukasawa_Campus.JPG",
+    "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Komadai_Fukasawa_Campus.JPG",
+    "width": 960,
+    "height": 720,
+    "alt": "駒澤大学 キャンパス風景",
+    "caption": "駒澤大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Komazawa_main.JPG",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Komazawa_main.JPG",
+      "width": 712,
+      "height": 534,
+      "alt": "駒澤大学 キャンパス風景",
+      "caption": "駒澤大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Komadai_Fukasawa_Campus.JPG",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Komadai_Fukasawa_Campus.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "駒澤大学 キャンパス風景",
+      "caption": "駒澤大学 キャンパス風景",
+      "credit": "ja:利用者:Itoshin87 · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "ja:利用者:Itoshin87",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Komadai_Fukasawa_Campus.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/Koma_pao.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/40/Koma_pao.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "駒澤大学 キャンパス風景",
+      "caption": "Lunch shop \"Pao\" at Komazawa University Komazawa campas",
+      "credit": "ja:利用者:Sevent+heaven · Public domain",
+      "useInGuide": true,
+      "author": "ja:利用者:Sevent+heaven",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Koma_pao.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Komazawa_monchu.JPG",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/45/Komazawa_monchu.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "駒澤大学 キャンパス風景",
+      "caption": "駒澤大学 キャンパス風景",
+      "credit": "ja:利用者:Sevent+heaven · CC0",
+      "useInGuide": true,
+      "author": "ja:利用者:Sevent+heaven",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Komazawa_monchu.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Komazawa_mokusen.jpg",
+      "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Komazawa_mokusen.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "駒澤大学 キャンパス風景",
+      "caption": "駒澤大学 キャンパス風景",
+      "credit": "ja:利用者:Sevent+heaven · CC0",
+      "useInGuide": true,
+      "author": "ja:利用者:Sevent+heaven",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Komazawa_mokusen.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "tus",
+  "name": "東京理科大学",
+  "summary": "東京理科大学（とうきょうりかだいがく、英語: Tokyo University of Science）は、日本の私立大学。東京都新宿区神楽坂に本部を置く。1881年創立、1949年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/TokyoUniversityOfScience-Kagurazaka.jpg/960px-TokyoUniversityOfScience-Kagurazaka.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/TokyoUniversityOfScience-Kagurazaka.jpg/960px-TokyoUniversityOfScience-Kagurazaka.jpg",
+    "width": 960,
+    "height": 623,
+    "alt": "東京理科大学 キャンパス風景",
+    "caption": "東京理科大学 キャンパス風景",
+    "credit": "Hexen; · CC BY-SA 4.0",
+    "author": "Hexen;",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:TokyoUniversityOfScience-Kagurazaka.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Tokyo_University_of_Science%2C_Yamaguchi_01.jpg/960px-Tokyo_University_of_Science%2C_Yamaguchi_01.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Tokyo_University_of_Science%2C_Yamaguchi_01.jpg/960px-Tokyo_University_of_Science%2C_Yamaguchi_01.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "東京理科大学 キャンパス風景",
+    "caption": "東京理科大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/TokyoUniversityOfScience-Kagurazaka.jpg/960px-TokyoUniversityOfScience-Kagurazaka.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/TokyoUniversityOfScience-Kagurazaka.jpg/960px-TokyoUniversityOfScience-Kagurazaka.jpg",
+      "width": 960,
+      "height": 623,
+      "alt": "東京理科大学 キャンパス風景",
+      "caption": "東京理科大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Tokyo_University_of_Science%2C_Yamaguchi_01.jpg/960px-Tokyo_University_of_Science%2C_Yamaguchi_01.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Tokyo_University_of_Science%2C_Yamaguchi_01.jpg/960px-Tokyo_University_of_Science%2C_Yamaguchi_01.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "東京理科大学 キャンパス風景",
+      "caption": "東京理科大学 キャンパス風景",
+      "credit": "Muyo · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Muyo",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_University_of_Science,_Yamaguchi_01.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Yamaguchitokyorikauniv.jpg/960px-Yamaguchitokyorikauniv.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Yamaguchitokyorikauniv.jpg/960px-Yamaguchitokyorikauniv.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京理科大学 キャンパス風景",
+      "caption": "山口東京理科大学",
+      "credit": "Hykw-a4 at ja.wikipedia · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Hykw-a4 at ja.wikipedia",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yamaguchitokyorikauniv.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Tus_suwa.jpg/960px-Tus_suwa.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Tus_suwa.jpg/960px-Tus_suwa.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "東京理科大学 キャンパス風景",
+      "caption": "諏訪東京理科大学",
+      "credit": "Lusheeta at Japanese Wikipedia · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Lusheeta at Japanese Wikipedia",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tus_suwa.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Tokyo_University_of_Science%2C_Kagurazaka_campus_Kudan.JPG/960px-Tokyo_University_of_Science%2C_Kagurazaka_campus_Kudan.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Tokyo_University_of_Science%2C_Kagurazaka_campus_Kudan.JPG/960px-Tokyo_University_of_Science%2C_Kagurazaka_campus_Kudan.JPG",
+      "width": 960,
+      "height": 678,
+      "alt": "東京理科大学 キャンパス風景",
+      "caption": "東京理科大学、神楽坂キャンパス（九段校舎）",
+      "credit": "Kakidai · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Kakidai",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tokyo_University_of_Science,_Kagurazaka_campus_Kudan.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

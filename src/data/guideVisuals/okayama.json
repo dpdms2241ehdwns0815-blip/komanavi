@@ -1,0 +1,94 @@
+{
+  "id": "okayama",
+  "name": "岡山大学",
+  "summary": "岡山大学（おかやまだいがく、英語: Okayama University）は、岡山県岡山市北区にある国立大学である。略称は岡大（おかだい）。 旧官立大学（旧六医大）、旧ナンバースクールの一つ。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Okayama_University_tsushima03.jpg/960px-Okayama_University_tsushima03.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Okayama_University_tsushima03.jpg/960px-Okayama_University_tsushima03.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "岡山大学 キャンパス風景",
+    "caption": "岡山大学 キャンパス風景",
+    "credit": "Fjkelfeimvvn · CC BY-SA 3.0",
+    "author": "Fjkelfeimvvn",
+    "license": "CC BY-SA 3.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Okayama_University_tsushima03.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "岡山大学 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Okayama_University_tsushima03.jpg/960px-Okayama_University_tsushima03.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Okayama_University_tsushima03.jpg/960px-Okayama_University_tsushima03.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "岡山大学 キャンパス風景",
+      "caption": "岡山大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "岡山大学 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Institute_for_Study_of_the_Earth%27s_Interior%2C_Okayama_University.JPG/960px-Institute_for_Study_of_the_Earth%27s_Interior%2C_Okayama_University.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Institute_for_Study_of_the_Earth%27s_Interior%2C_Okayama_University.JPG/960px-Institute_for_Study_of_the_Earth%27s_Interior%2C_Okayama_University.JPG",
+      "width": 960,
+      "height": 720,
+      "alt": "岡山大学 キャンパス風景",
+      "caption": "Institute for Study of the Earth's Interior, Okayama University",
+      "credit": "Waka77 · CC0",
+      "useInGuide": true,
+      "author": "Waka77",
+      "license": "CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Institute_for_Study_of_the_Earth%27s_Interior,_Okayama_University.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Regional_Cooperative_Research_Center_of_Okayama_University.jpg/960px-Regional_Cooperative_Research_Center_of_Okayama_University.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Regional_Cooperative_Research_Center_of_Okayama_University.jpg/960px-Regional_Cooperative_Research_Center_of_Okayama_University.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "岡山大学 キャンパス風景",
+      "caption": "岡山大学 キャンパス風景",
+      "credit": "Phronimoi · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Phronimoi",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Regional_Cooperative_Research_Center_of_Okayama_University.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E6%A5%AF%E7%AF%89%E5%A2%B3%E4%B8%98%E5%A2%93_%E5%87%BA%E5%9C%9F%E5%93%81.JPG/960px-%E6%A5%AF%E7%AF%89%E5%A2%B3%E4%B8%98%E5%A2%93_%E5%87%BA%E5%9C%9F%E5%93%81.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/%E6%A5%AF%E7%AF%89%E5%A2%B3%E4%B8%98%E5%A2%93_%E5%87%BA%E5%9C%9F%E5%93%81.JPG/960px-%E6%A5%AF%E7%AF%89%E5%A2%B3%E4%B8%98%E5%A2%93_%E5%87%BA%E5%9C%9F%E5%93%81.JPG",
+      "width": 960,
+      "height": 664,
+      "alt": "岡山大学 キャンパス風景",
+      "caption": "楯築墳丘墓 出土品",
+      "credit": "Saigen Jiro · Public domain",
+      "useInGuide": true,
+      "author": "Saigen Jiro",
+      "license": "Public domain",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%A5%AF%E7%AF%89%E5%A2%B3%E4%B8%98%E5%A2%93_%E5%87%BA%E5%9C%9F%E5%93%81.JPG",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

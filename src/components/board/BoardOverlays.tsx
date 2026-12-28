@@ -8,7 +8,7 @@ import { BoardMiniBoardOverlays } from '@/components/board/BoardMiniBoardOverlay
 import type { HomeBoardChapter } from '@/components/HomeBoardChapter';
 import type { ComponentProps } from 'react';
 import type { BoardPostImage, PostItem } from '@/types/komanavi';
-import { isOfficialProtectedPost } from '@/lib/campusGuidePosts';
+import { isOfficialProtectedPost } from '@/lib/campusGuideLogic';
 import type { MiniBoardApplicationRecord, MiniBoardMetaRecord } from '@/lib/miniBoardSystem';
 import { AppIcon } from '@/components/AppIcon';
 import { BoardImageLightboxModal } from '@/components/BoardMediaComponents';

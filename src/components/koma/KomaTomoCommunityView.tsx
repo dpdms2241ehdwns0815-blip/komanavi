@@ -16,6 +16,7 @@ import {
   parseCampusMetaParts,
   type GroupMemberProfileHint,
 } from '@/components/koma/komaShared';
+import { consumeOverlayReturnAction } from '@/lib/overlayNavigation';
 import type { KomaProfile } from '@/types/komanavi';
 
 const CampusGroupsAndOpenChat = dynamic(
@@ -61,6 +62,8 @@ export type KomaTomoCommunityViewValues = OverlayValues & {
       groupRole?: 'manager' | 'sub_manager' | 'member';
       groupTitle?: string;
       isSelf?: boolean;
+      initialTab?: 'feeds' | 'groups' | 'info';
+      openedFromMyTab?: boolean;
     }
   ) => void;
   setSearchTab: React.Dispatch<React.SetStateAction<'groups' | 'feed' | 'talk' | 'my' | null>>;
@@ -76,7 +79,7 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
     markGroupRoomRead, openProfileSheet, toggleGroupRoomPin, toggleGroupRoomMute,
     groupsRefreshRef, setPendingShareFeedGroup, setKomaMainView, feedFilter,
     chooseFeed, feedResetSeq, savedSignal, selectCommunityTab,
-    renderCommunityChrome, isMasterUser, komaTourActive, openMyIgProfileSeq,
+    renderCommunityChrome, isMasterUser, komaTourActive,
     openComposerSeq, voiceIntro, followingIds, handleToggleFollowUser,
     pendingShareFeedGroup, feedExternalPostId, setOpenMyIgProfileSeq,
     setOpenComposerSeq, setFeedExternalPostId, feedRefreshRef,
@@ -187,6 +190,69 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
       returnToFeedAfterGroupRef.current = false;
     }
   }, [komaMainView]);
+  const handleOpenMemberProfile = (
+    memberId: string,
+    memberName: string,
+    hint?: GroupMemberProfileHint
+  ) => {
+    if (hint?.isSelf) {
+      const selfPhotoUrl =
+        props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ??
+        null;
+      const parsedYear = parseCampusMetaParts(props.myYear).yearNum;
+      const selfProfile: KomaProfile = {
+        id: props.userId || memberId || 'self',
+        name: (props.myName || memberName || '自分').trim(),
+        avatarUrl: selfPhotoUrl,
+        ageOrYear: props.myYear || '在学生',
+        sub: [props.myFaculty, props.myYear].filter(Boolean).join(' · ') || '在学生',
+        faculty: props.myFaculty || undefined,
+        yearNum: parsedYear,
+        showFaculty: props.myShowFaculty,
+        showGrade: props.myShowGrade,
+        purposeBadge: props.myPurposeBadge,
+        doodleIdx: props.doodleIdx ?? hint.doodleIdx ?? 0,
+        liked: false,
+        matched: false,
+        promotedToMap: false,
+        voiceIntroUrl: voiceIntro?.url,
+        voiceIntroDurationSec: voiceIntro?.duration,
+        freeMatch: props.myFreeSlotLabels ?? [],
+        konomiCards: props.myKonomiCards,
+        specs: props.mySpecs,
+        photos: props.myPhotos.length > 0
+          ? props.myPhotos
+          : selfPhotoUrl
+            ? [{ scene: 'campus_coffee', caption: '', customUrl: selfPhotoUrl }]
+            : [],
+        qa: [],
+      };
+      openProfileSheet(selfProfile, {
+        fallbackProfile: selfProfile,
+        isSelf: true,
+        groupRole: hint.role,
+        groupTitle: hint.groupTitle,
+        initialTab: hint.initialTab,
+        openedFromMyTab: hint.openedFromMyTab,
+      });
+      return;
+    }
+    const matched = props.profiles.find(
+      (p) => p.id === memberId || p.name.trim() === memberName.trim()
+    );
+    const resolved = buildGroupMemberKomaProfile(
+      hint ?? { id: memberId, name: memberName },
+      matched,
+    );
+    openProfileSheet(resolved, {
+      fallbackProfile: resolved,
+      directChat: Boolean(matched?.matched),
+      groupRole: hint?.role,
+      groupTitle: hint?.groupTitle,
+      initialTab: hint?.initialTab,
+    });
+  };
+
   return (
     <ModalPortalThemeProvider themeClassName="kn-koma-theme">
     <div className="kn-koma-theme relative h-full w-full max-w-full overflow-hidden bg-[#FFFFFF]">
@@ -250,6 +316,9 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
               setOpenLinkedGroupMode(undefined);
             }}
             onCloseExternalRoom={() => {
+              if (consumeOverlayReturnAction('koma-group')) {
+                return;
+              }
               if (returnToFeedAfterGroupRef.current) {
                 returnToFeedAfterGroupRef.current = false;
                 pendingRestoreViewRef.current = 'feed';
@@ -261,61 +330,7 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             mutedGroupRoomIds={mutedGroupRoomIds}
             unreadGroupIds={unreadGroupIds}
             onRoomRead={markGroupRoomRead}
-            onOpenMemberProfile={(memberId, memberName, hint?: GroupMemberProfileHint) => {
-              if (hint?.isSelf) {
-                const selfPhotoUrl =
-                  props.myPhotos.find((photo) => Boolean(photo.customUrl))?.customUrl ??
-                  null;
-                const parsedYear = parseCampusMetaParts(props.myYear).yearNum;
-                const selfProfile: KomaProfile = {
-                  id: props.userId || memberId || 'self',
-                  name: (props.myName || memberName || '自分').trim(),
-                  avatarUrl: selfPhotoUrl,
-                  ageOrYear: props.myYear || '在学生',
-                  sub: [props.myFaculty, props.myYear].filter(Boolean).join(' · ') || '在学生',
-                  faculty: props.myFaculty || undefined,
-                  yearNum: parsedYear,
-                  showFaculty: props.myShowFaculty,
-                  showGrade: props.myShowGrade,
-                  purposeBadge: props.myPurposeBadge,
-                  doodleIdx: props.doodleIdx ?? hint.doodleIdx ?? 0,
-                  liked: false,
-                  matched: false,
-                  promotedToMap: false,
-                  voiceIntroUrl: voiceIntro?.url,
-                  voiceIntroDurationSec: voiceIntro?.duration,
-                  freeMatch: props.myFreeSlotLabels ?? [],
-                  konomiCards: props.myKonomiCards,
-                  specs: props.mySpecs,
-                  photos: props.myPhotos.length > 0
-                    ? props.myPhotos
-                    : selfPhotoUrl
-                      ? [{ scene: 'campus_coffee', caption: '', customUrl: selfPhotoUrl }]
-                      : [],
-                  qa: [],
-                };
-                openProfileSheet(selfProfile, {
-                  fallbackProfile: selfProfile,
-                  isSelf: true,
-                  groupRole: hint.role,
-                  groupTitle: hint.groupTitle,
-                });
-                return;
-              }
-              const matched = props.profiles.find(
-                (p) => p.id === memberId || p.name.trim() === memberName.trim()
-              );
-              const resolved = buildGroupMemberKomaProfile(
-                hint ?? { id: memberId, name: memberName },
-                matched,
-              );
-              openProfileSheet(resolved, {
-                fallbackProfile: resolved,
-                directChat: true,
-                groupRole: hint?.role,
-                groupTitle: hint?.groupTitle,
-              });
-            }}
+            onOpenMemberProfile={handleOpenMemberProfile}
             onTogglePinGroupRoom={toggleGroupRoomPin}
             onToggleMuteGroupRoom={toggleGroupRoomMute}
             onRegisterRefresh={(fn) => {
@@ -342,7 +357,6 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             searchOpen={searchTab === 'feed'}
             profileSearchOpen={searchTab === 'my'}
             savedSignal={savedSignal}
-            onSwipeToTalk={() => selectCommunityTab('talk', 'requests')}
             renderMyChrome={(close, part) => renderCommunityChrome('my', close, part)}
             isActive={komaMainView === 'feed'}
             uni={props.uni}
@@ -375,12 +389,10 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
             followingIds={followingIds}
             onToggleFollow={handleToggleFollowUser}
             onRequireAuthGate={props.onRequireAuthGate}
-            externalOpenMyProfileSignal={openMyIgProfileSeq}
             externalOpenComposerSignal={openComposerSeq}
             externalCloseModalsSignal={komaTourCloseModalsSeq}
             externalShareGroup={pendingShareFeedGroup}
             externalOpenFeedPostId={feedExternalPostId}
-            onConsumedExternalProfile={() => setOpenMyIgProfileSeq(0)}
             onConsumedExternalComposer={() => setOpenComposerSeq(0)}
             onConsumedExternalShareGroup={() => setPendingShareFeedGroup(null)}
             onConsumedExternalFeedPost={() => setFeedExternalPostId(null)}
@@ -418,6 +430,7 @@ export function KomaTomoCommunityView({ values, overlays }: { values: KomaTomoCo
               setOpenLinkedGroupId(gid);
             }}
             onOpenProfileSettings={openProfileSettings}
+            onOpenMemberProfile={handleOpenMemberProfile}
             onMyProfileClosed={() => {
               if (menuOriginTabRef.current === 'my') {
                 menuOrigin.current = undefined;

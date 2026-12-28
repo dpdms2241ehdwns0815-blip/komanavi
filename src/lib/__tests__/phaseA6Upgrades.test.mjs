@@ -523,7 +523,11 @@ test('Task 4: Graceful Motion Tokens, Chat Header Blur, and Synchronized 3-Phase
   assert.ok(motionCss.includes('prefers-reduced-motion: reduce'));
 
   const globalsCss = fs.readFileSync(path.join(repoRoot, 'src/app/globals.css'), 'utf8');
-  assert.equal(globalsCss.includes('clip-path'), false, 'Animated clip-path must be replaced by GPU transform/opacity');
+  const globalsWithoutStaticMapHole = globalsCss.replace(
+    /clip-path:\s*inset\(0 0 calc\(100% - var\(--kn-native-map-hole-top, 100%\)\) 0\);/g,
+    ''
+  );
+  assert.equal(globalsWithoutStaticMapHole.includes('clip-path'), false, 'Animated clip-path must be replaced by GPU transform/opacity');
   assert.ok(globalsCss.includes('backface-visibility: hidden'));
   assert.match(globalsCss, /tutorialShimmerSweep [\d.]+m?s ease-in-out [\d.]+m?s infinite/);
   assert.match(globalsCss, /tutorialSparkleTwinkle [\d.]+m?s ease-in-out infinite/);

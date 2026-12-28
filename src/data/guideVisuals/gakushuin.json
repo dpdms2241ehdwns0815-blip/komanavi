@@ -1,0 +1,94 @@
+{
+  "id": "gakushuin",
+  "name": "学習院大学",
+  "summary": "学習院大学（がくしゅういんだいがく、英語: Gakushuin University）は、日本の私立大学。東京都豊島区目白に本部を置く。1847年創立、1949年大学設置。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Gakushuin-seimon.JPG/960px-Gakushuin-seimon.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Gakushuin-seimon.JPG/960px-Gakushuin-seimon.JPG",
+    "width": 960,
+    "height": 540,
+    "alt": "学習院大学 キャンパス風景",
+    "caption": "学習院大学 キャンパス風景",
+    "credit": "momoishi · CC0",
+    "author": "momoishi",
+    "license": "CC0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gakushuin-seimon.JPG",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Gakusyuin_University_stable.JPG/960px-Gakusyuin_University_stable.JPG",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Gakusyuin_University_stable.JPG/960px-Gakusyuin_University_stable.JPG",
+    "width": 960,
+    "height": 640,
+    "alt": "学習院大学 キャンパス風景",
+    "caption": "学習院大学、厩舎（国登録有形文化財）",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Gakushuin-seimon.JPG/960px-Gakushuin-seimon.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Gakushuin-seimon.JPG/960px-Gakushuin-seimon.JPG",
+      "width": 960,
+      "height": 540,
+      "alt": "学習院大学 キャンパス風景",
+      "caption": "学習院大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Gakusyuin_University_stable.JPG/960px-Gakusyuin_University_stable.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Gakusyuin_University_stable.JPG/960px-Gakusyuin_University_stable.JPG",
+      "width": 960,
+      "height": 640,
+      "alt": "学習院大学 キャンパス風景",
+      "caption": "学習院大学、厩舎（国登録有形文化財）",
+      "credit": "Kakidai · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Kakidai",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gakusyuin_University_stable.JPG",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Gakushuin_University_-_campus_-_april_2_2015.jpg/960px-Gakushuin_University_-_campus_-_april_2_2015.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Gakushuin_University_-_campus_-_april_2_2015.jpg/960px-Gakushuin_University_-_campus_-_april_2_2015.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "学習院大学 キャンパス風景",
+      "caption": "Gakushūin University (学習院大学)",
+      "credit": "Nesnad · CC BY 3.0",
+      "useInGuide": true,
+      "author": "Nesnad",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gakushuin_University_-_campus_-_april_2_2015.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Sqare_in_front_of_the_Center_for_Research_and_Education_%28%E4%B8%AD%E5%A4%AE%E6%95%99%E8%82%B2%E7%A0%94%E7%A9%B6%E6%A3%9F%29_in_Gakushuin_University_%28%E5%AD%A6%E7%BF%92%E9%99%A2%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg/960px-Sqare_in_front_of_the_Center_for_Research_and_Education_%28%E4%B8%AD%E5%A4%AE%E6%95%99%E8%82%B2%E7%A0%94%E7%A9%B6%E6%A3%9F%29_in_Gakushuin_University_%28%E5%AD%A6%E7%BF%92%E9%99%A2%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Sqare_in_front_of_the_Center_for_Research_and_Education_%28%E4%B8%AD%E5%A4%AE%E6%95%99%E8%82%B2%E7%A0%94%E7%A9%B6%E6%A3%9F%29_in_Gakushuin_University_%28%E5%AD%A6%E7%BF%92%E9%99%A2%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg/960px-Sqare_in_front_of_the_Center_for_Research_and_Education_%28%E4%B8%AD%E5%A4%AE%E6%95%99%E8%82%B2%E7%A0%94%E7%A9%B6%E6%A3%9F%29_in_Gakushuin_University_%28%E5%AD%A6%E7%BF%92%E9%99%A2%E5%A4%A7%E5%AD%A6%29_-_panoramio.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "学習院大学 キャンパス風景",
+      "caption": "Sqare in front of the Center for Research and Education (中央教育研究棟) in Gakushuin…",
+      "credit": "phosphor · CC BY 3.0",
+      "useInGuide": true,
+      "author": "phosphor",
+      "license": "CC BY 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sqare_in_front_of_the_Center_for_Research_and_Education_(%E4%B8%AD%E5%A4%AE%E6%95%99%E8%82%B2%E7%A0%94%E7%A9%B6%E6%A3%9F)_in_Gakushuin_University_(%E5%AD%A6%E7%BF%92%E9%99%A2%E5%A4%A7%E5%AD%A6)_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Smoking_area_-_panoramio.jpg/960px-Smoking_area_-_panoramio.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Smoking_area_-_panoramio.jpg/960px-Smoking_area_-_panoramio.jpg",
+      "width": 960,
+      "height": 540,
+      "alt": "学習院大学 キャンパス風景",
+      "caption": "学習院大学 キャンパス風景",
+      "credit": "Yukio Yoshida · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "Yukio Yoshida",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Smoking_area_-_panoramio.jpg",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

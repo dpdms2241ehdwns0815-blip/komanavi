@@ -255,7 +255,7 @@ export function MapChapterTransitSheet({
                   )}
 
 
-                  <div className="space-y-2">
+                  <div className="rounded-[18px] bg-[var(--kn-surface-subtle)] divide-y divide-[var(--kn-border-subtle)] overflow-hidden">
                     {Array.from(new Set([...(props.favoriteLines ?? []), ...cInfoLines])).map((line) => {
                       const isFav = props.favoriteLines?.includes(line) ?? false;
                       const lineKey = normalizeTransitLineKey(line);
@@ -265,7 +265,7 @@ export function MapChapterTransitSheet({
                       return (
                         <div
                           key={line}
-                          className="kn-card-subtle p-3 space-y-2 min-w-0"
+                          className="px-3.5 py-2.5 min-w-0 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2 min-w-0">
                             <button
@@ -277,7 +277,7 @@ export function MapChapterTransitSheet({
                                   onRequestLineFavorite(line);
                                 }
                               }}
-                              className="min-h-[40px] min-w-0 flex-1 flex items-center gap-1.5 text-left kn-press"
+                              className="min-h-[34px] min-w-0 flex-1 flex items-center gap-1.5 text-left kn-press"
                             >
                               <AppIcon
                                 name="star"
@@ -289,39 +289,41 @@ export function MapChapterTransitSheet({
                                 {line}
                               </span>
                             </button>
-                            {isDelayed && summary?.badgeLabel && (
-                              <span className="px-2 py-0.5 kn-tag bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums shrink-0 whitespace-nowrap">
-                                {summary.badgeLabel}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openOfficialYahooTransitUrl(line, yahooAreaCode)}
+                                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-surface)] border border-[var(--kn-border-subtle)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors kn-press whitespace-nowrap"
+                              >
+                                状況 ↗
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleReportLineStatus(line, 'delayed')}
+                                className="px-2.5 py-1.5 rounded-full bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
+                              >
+                                {isBusy ? '送信中...' : '遅延報告'}
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openOfficialYahooTransitUrl(line, yahooAreaCode)}
-                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-surface)] hover:bg-[var(--kn-surface-hover)] text-[11px] font-semibold text-[var(--kn-text-primary)] transition-colors kn-press whitespace-nowrap"
-                            >
-                              運行状況を見る ↗
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleReportLineStatus(line, 'delayed')}
-                              className="px-2.5 py-1.5 kn-control bg-[var(--kn-text-primary)] text-[var(--kn-surface)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
-                            >
-                              {isBusy ? '送信中...' : '遅延を報告'}
-                            </button>
-                            {isDelayed && (
+                          {isDelayed && (
+                            <div className="flex items-center justify-between gap-2 pl-5">
+                              {summary?.badgeLabel && (
+                                <span className="px-2 py-0.5 kn-tag bg-[var(--kn-status-danger)] text-[var(--kn-brand-ink)] font-num tabular-nums shrink-0 whitespace-nowrap">
+                                  {summary.badgeLabel}
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReportLineStatus(line, 'resumed')}
-                                className="px-2.5 py-1.5 kn-control bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
+                                className="px-2.5 py-1 rounded-full bg-[var(--kn-badge-green-bg)] text-[var(--kn-badge-green-ink)] text-[11px] font-bold disabled:opacity-50 transition-opacity hover:opacity-90 kn-press whitespace-nowrap"
                               >
                                 運転再開を報告
                               </button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

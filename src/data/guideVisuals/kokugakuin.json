@@ -1,0 +1,93 @@
+{
+  "id": "kokugakuin",
+  "name": "國學院大學",
+  "summary": "國學院大學（こくがくいんだいがく、英語: Kokugakuin University）は、東京都渋谷区に本部を置く日本の私立大学。略称は國學大（こくがくだい）、國大（こくだい）。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Kokugakuin_university_2021.jpg/960px-Kokugakuin_university_2021.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Kokugakuin_university_2021.jpg/960px-Kokugakuin_university_2021.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "國學院大學 キャンパス風景",
+    "caption": "國學院大學 キャンパス風景",
+    "credit": "しんぎんぐきゃっと · CC BY-SA 4.0",
+    "author": "しんぎんぐきゃっと",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kokugakuin_university_2021.jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+    "width": 960,
+    "height": 640,
+    "alt": "國學院大學 キャンパス施設",
+    "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+    "credit": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Kokugakuin_university_2021.jpg/960px-Kokugakuin_university_2021.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Kokugakuin_university_2021.jpg/960px-Kokugakuin_university_2021.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "國學院大學 キャンパス風景",
+      "caption": "國學院大學 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg/960px-%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "國學院大學 キャンパス施設",
+      "caption": "2009.5日本国内で塾生 (talk)が撮影。",
+      "credit": "No machine-readable author provided. 塾生 assumed (based on copyright claims). · CC BY-SA 3.0",
+      "useInGuide": true,
+      "author": "No machine-readable author provided. 塾生 assumed (based on copyright claims).",
+      "license": "CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9C%AC%E9%A4%A8%E8%87%A8%E5%BA%8A%E8%AC%9B%E5%A0%82%E6%85%B6%E6%87%89%E4%BF%A1%E6%BF%83%E7%94%BA.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia.jpg/960px-El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia.jpg/960px-El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "國學院大學 キャンパス風景",
+      "caption": "Koike Hisako, historiadora del arte occidental, catedrática de literatura de l…",
+      "credit": "Instituto Cervantes de Tokio · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Instituto Cervantes de Tokio",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia_-.jpg/960px-El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia_-.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia_-.jpg/960px-El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia_-.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "國學院大學 キャンパス風景",
+      "caption": "Koike Hisako, historiadora del arte occidental, catedrática de literatura de l…",
+      "credit": "Instituto Cervantes de Tokio · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Instituto Cervantes de Tokio",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:El_arte_de_Toshima_Yasumasa_-_Estrato_de_Existencia_-.jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Kokugakuin_University_-_Shibuya%2C_Tokyo%2C_Japan_-_DSC05537.jpg/960px-Kokugakuin_University_-_Shibuya%2C_Tokyo%2C_Japan_-_DSC05537.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Kokugakuin_University_-_Shibuya%2C_Tokyo%2C_Japan_-_DSC05537.jpg/960px-Kokugakuin_University_-_Shibuya%2C_Tokyo%2C_Japan_-_DSC05537.jpg",
+      "width": 960,
+      "height": 640,
+      "alt": "國學院大學 渋谷キャンパス",
+      "credit": "Daderot · CC0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kokugakuin_University_-_Shibuya,_Tokyo,_Japan_-_DSC05537.jpg",
+      "useInGuide": true,
+      "author": "Daderot",
+      "license": "CC0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

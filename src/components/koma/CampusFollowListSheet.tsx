@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppIcon } from '@/components/AppIcon';
 import { ModalPortal, SheetGrabberBar } from '@/components/ModalPortal';
+import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { UserAvatar } from '@/components/UserAvatar';
 import {
   listCampusFollowsRemote,
@@ -134,8 +135,8 @@ export function CampusFollowListSheet({
 
           <div ref={sheet.scrollRef} className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pt-3 safe-sheet-pb space-y-2 bg-[var(--kn-surface)]">
             {loading ? (
-              <div className="py-10 text-center text-[13px] text-[var(--kn-text-muted)]">
-                読み込み中...
+              <div className="py-1">
+                <SkeletonLoader variant="followList" />
               </div>
             ) : items.length === 0 ? (
               <div className="py-12 text-center space-y-1">

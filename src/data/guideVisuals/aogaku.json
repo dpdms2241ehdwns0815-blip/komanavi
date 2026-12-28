@@ -1,0 +1,93 @@
+{
+  "id": "aogaku",
+  "name": "青山学院大学",
+  "summary": "青山学院大学（あおやまがくいんだいがく、英: Aoyama Gakuin University）は、東京都渋谷区渋谷四丁目4番25号に本部を置く日本の私立大学。1874年創立、1949年大学設置。大学の略称は青学（あおがく）、青学大（あおがくだい）、AGU。",
+  "heroImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg/960px-2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg/960px-2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg",
+    "width": 960,
+    "height": 687,
+    "alt": "青山学院大学 キャンパス風景",
+    "caption": "青山学院大学 キャンパス風景",
+    "credit": "Kakidai · CC BY-SA 4.0",
+    "author": "Kakidai",
+    "license": "CC BY-SA 4.0",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_(4).jpg",
+    "fetchedAt": "2026-12-26"
+  },
+  "secondaryImage": {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg/960px-%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg",
+    "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg/960px-%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg",
+    "width": 960,
+    "height": 720,
+    "alt": "青山学院大学 キャンパス風景",
+    "caption": "青山学院大学 キャンパス風景",
+    "credit": "Wikimedia Commons (CC BY-SA 2.0)"
+  },
+  "photos": [
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg/960px-2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg/960px-2024_Aoyama_Gakuin_University_-_Majima_Memorial_Hall_%284%29.jpg",
+      "width": 960,
+      "height": 687,
+      "alt": "青山学院大学 キャンパス風景",
+      "caption": "青山学院大学 キャンパス風景",
+      "credit": "Wikimedia Commons"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg/960px-%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg/960px-%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_%283209039878%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "青山学院大学 キャンパス風景",
+      "caption": "青山学院大学 キャンパス風景",
+      "credit": "Marufish from Alor Setar, Malaysia · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Marufish from Alor Setar, Malaysia",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E5%85%A8%E5%9B%BD%E5%AD%A6%E9%A3%9F%E3%83%A9%E3%83%B3%E3%82%AD%E3%83%B3%E3%82%B0_(3209039878).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/WarmUNU_Food_%283208194509%29.jpg/960px-WarmUNU_Food_%283208194509%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/WarmUNU_Food_%283208194509%29.jpg/960px-WarmUNU_Food_%283208194509%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "青山学院大学 キャンパス風景",
+      "caption": "青山学院大学 キャンパス風景",
+      "credit": "Marufish from Alor Setar, Malaysia · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Marufish from Alor Setar, Malaysia",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:WarmUNU_Food_(3208194509).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/WarmUNU_Food_%283209045084%29.jpg/960px-WarmUNU_Food_%283209045084%29.jpg",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/WarmUNU_Food_%283209045084%29.jpg/960px-WarmUNU_Food_%283209045084%29.jpg",
+      "width": 960,
+      "height": 720,
+      "alt": "青山学院大学 キャンパス風景",
+      "caption": "青山学院大学 キャンパス風景",
+      "credit": "Marufish from Alor Setar, Malaysia · CC BY-SA 2.0",
+      "useInGuide": true,
+      "author": "Marufish from Alor Setar, Malaysia",
+      "license": "CC BY-SA 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:WarmUNU_Food_(3209045084).jpg",
+      "fetchedAt": "2026-12-26"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Aoyama_Gakuin_University_Building_No._1.JPG/960px-Aoyama_Gakuin_University_Building_No._1.JPG",
+      "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Aoyama_Gakuin_University_Building_No._1.JPG/960px-Aoyama_Gakuin_University_Building_No._1.JPG",
+      "width": 960,
+      "height": 632,
+      "alt": "青山学院大学 青山キャンパスの1号館",
+      "credit": "ペン太 · CC BY-SA 3.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Aoyama_Gakuin_University_Building_No._1.JPG",
+      "useInGuide": true,
+      "author": "ペン太",
+      "license": "CC BY-SA 3.0",
+      "fetchedAt": "2026-12-26"
+    }
+  ]
+}

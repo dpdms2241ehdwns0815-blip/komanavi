@@ -4,8 +4,11 @@ import React from 'react';
 import { FIRST_RELEASE_FEATURE_FLAGS } from '@/config/appMode';
 import { normalizeGradeForUni } from '@/data/constants';
 import { MemberProfilePage, type MemberProfilePageData } from '@/components/MemberProfilePage';
+import { splitFocusAreasToInterestsAndThemes } from '@/components/koma/KomaOnboardingWizard';
 import { getKomaAccountAvatarPhoto } from '@/components/koma/komaShared';
 import type { KomaProfile, UniversityName } from '@/types/komanavi';
+import type { CampusFeedPost } from '@/lib/campusFeed';
+import type { CampusGroupRoom } from '@/lib/campusGroups';
 
 interface KomaProfileDetailModalProps {
   profile: KomaProfile;
@@ -20,10 +23,28 @@ interface KomaProfileDetailModalProps {
   isFollowing?: boolean;
   isGuest?: boolean;
   isSelf?: boolean;
+  isBlocked?: boolean;
   allowDirectChat?: boolean;
   universityName?: UniversityName;
   groupRole?: 'manager' | 'sub_manager' | 'member';
   groupTitle?: string;
+  joinedGroups?: CampusGroupRoom[];
+  authoredFeeds?: CampusFeedPost[];
+  activityLoading?: boolean;
+  feedsError?: boolean;
+  groupsError?: boolean;
+  onRetryActivity?: () => void;
+  initialTab?: 'feeds' | 'groups' | 'info';
+  currentUserId?: string | null;
+  followingIds?: string[];
+  knownUsers?: Array<{ id: string; nickname: string; avatarUrl?: string | null; doodleIdx?: number; faculty?: string; grade?: string }>;
+  onToggleFollowById?: (targetId: string) => Promise<void> | void;
+  onOpenGroup?: (roomId: string) => void;
+  onOpenFeedPost?: (postId: string) => void;
+  bottomChrome?: React.ReactNode;
+  onSwipeToTalk?: () => void;
+  onCreatePost?: () => void;
+  onExploreGroups?: () => void;
   onEditMyProfile?: () => void;
   onToggleFollow?: () => void;
   requestCooldownMessage?: string | null;
@@ -47,10 +68,28 @@ export function KomaProfileDetailModal({
   isFollowing = false,
   isGuest = false,
   isSelf = false,
+  isBlocked = false,
   allowDirectChat = false,
   universityName,
   groupRole,
   groupTitle,
+  joinedGroups,
+  authoredFeeds,
+  activityLoading,
+  feedsError,
+  groupsError,
+  onRetryActivity,
+  initialTab,
+  currentUserId,
+  followingIds,
+  knownUsers,
+  onToggleFollowById,
+  onOpenGroup,
+  onOpenFeedPost,
+  bottomChrome,
+  onSwipeToTalk,
+  onCreatePost,
+  onExploreGroups,
   onEditMyProfile,
   onToggleFollow,
   requestCooldownMessage,
@@ -63,11 +102,9 @@ export function KomaProfileDetailModal({
   onClose,
 }: KomaProfileDetailModalProps) {
   const avatarPhoto = getKomaAccountAvatarPhoto(profile);
-  const formattedFocusAreas = (profile.specs.holiday ?? '')
-    .split(/\s*\|\|\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join('・');
+  const { interests, themes } = splitFocusAreasToInterestsAndThemes(profile.specs.holiday);
+  const formattedInterests = interests.join('、');
+  const formattedThemes = themes.join('、');
 
   const rawGrade =
     profile.showGrade === false
@@ -96,7 +133,8 @@ export function KomaProfileDetailModal({
     groupTitle,
     bio: profile.specs.bio,
     birthplace: profile.specs.birthplace,
-    focusAreas: formattedFocusAreas || undefined,
+    interests: formattedInterests || undefined,
+    themes: formattedThemes || undefined,
     lifeStyle: profile.specs.meetPref,
     photos: profile.photos,
     commonCourses,
@@ -105,6 +143,8 @@ export function KomaProfileDetailModal({
     voiceIntroDurationSec: profile.voiceIntroDurationSec,
     liked: profile.liked,
     matched: profile.matched,
+    showFollowStats: profile.specs.showFollowStats !== false,
+    showGroups: profile.specs.showGroups !== false,
   };
 
   return (
@@ -114,9 +154,26 @@ export function KomaProfileDetailModal({
       isMessagingApproved={isMessagingApproved}
       isFollowing={isFollowing}
       isGuest={isGuest}
-      showRequestFooter={FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (!isSelf && !allowDirectChat)}
+      showRequestFooter={FIRST_RELEASE_FEATURE_FLAGS.enableKomaPersonalRequests && (!isSelf && !allowDirectChat && !isBlocked)}
       requestCooldownMessage={requestCooldownMessage}
       playingVoice={playingVoiceProfId === profile.id}
+      joinedGroups={joinedGroups}
+      authoredFeeds={authoredFeeds}
+      activityLoading={activityLoading}
+      feedsError={feedsError}
+      groupsError={groupsError}
+      onRetryActivity={onRetryActivity}
+      initialTab={initialTab}
+      currentUserId={currentUserId}
+      followingIds={followingIds}
+      knownUsers={knownUsers}
+      onToggleFollowById={onToggleFollowById}
+      onOpenGroup={onOpenGroup}
+      onOpenFeedPost={onOpenFeedPost}
+      bottomChrome={bottomChrome}
+      onSwipeToTalk={onSwipeToTalk}
+      onCreatePost={onCreatePost}
+      onExploreGroups={onExploreGroups}
       onClose={onClose}
       onStartDirectChat={() => onOpenChat(profile)}
       onEditMyProfile={onEditMyProfile}
