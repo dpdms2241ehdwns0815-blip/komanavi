@@ -117,7 +117,10 @@ class TestCloud2TrackV10(unittest.TestCase):
         self.assertIn("default: '5400'", wf)
         self.assertIn("relay_depth:", wf)
         self.assertIn("partial_univs", wf)
-        self.assertIn("AUTO_RELAY_TOKEN", wf)
+        relay_block = wf.split("  auto_relay_partial:", 1)[1]
+        self.assertIn("actions: write", relay_block)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", relay_block)
+        self.assertNotIn("AUTO_RELAY_TOKEN", wf)
         self.assertIn("needs.prepare.outputs.crawl_mode != 'smoke_dry_run'", wf)
         self.assertIn("needs: [prepare, track_a_overseas_10shard, tier0_tsukuba_csv, track_b_jp_proxy]", wf)
         self.assertIn("concurrency:\n  group: komanavi-v2-factory-${{ inputs.academic_year || 'auto' }}", wf)

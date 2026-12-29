@@ -555,11 +555,13 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.outputs.crawl_mode != 'smoke_dry_run' && needs.consolidate_and_audit.outputs.partial_univs != '' && fromJSON(needs.prepare.outputs.relay_depth || '0') < 4 }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
     steps:
-      - name: Dispatch incremental Auto-Relay run or print manual guidance
+      - name: Dispatch incremental Auto-Relay run
         env:
-          HAS_RELAY_TOKEN: ${{ secrets.AUTO_RELAY_TOKEN != '' }}
-          AUTO_RELAY_TOKEN: ${{ secrets.AUTO_RELAY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           YEAR: ${{ needs.prepare.outputs.academic_year }}
           PARTIAL_UNIVS: ${{ needs.consolidate_and_audit.outputs.partial_univs }}
           RELAY_DEPTH: ${{ needs.prepare.outputs.relay_depth || '0' }}
@@ -567,18 +569,7 @@ jobs:
           AUTO_HEAL_MODE: ${{ needs.prepare.outputs.auto_heal_mode }}
         run: |
           next_depth=$((RELAY_DEPTH + 1))
-          if [[ "$HAS_RELAY_TOKEN" != "true" ]]; then
-            {
-              echo "### Auto-Relay Notice (AUTO_RELAY_TOKEN 미설정)"
-              echo "AUTO_RELAY_TOKEN 미설정 — 잔여 대학 수동 재실행 안내:"
-              echo "- \`target_univs=${PARTIAL_UNIVS}\`"
-              echo "- \`crawl_mode=incremental\`"
-              echo "- \`track_b_mode=skip\`"
-              echo "- \`relay_depth=${next_depth}\`"
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          GH_TOKEN="$AUTO_RELAY_TOKEN" gh workflow run komanavi_v2_55univ_factory.yml \
+          gh workflow run komanavi_v2_55univ_factory.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "$GITHUB_REF_NAME" \
             -f academic_year="$YEAR" \
