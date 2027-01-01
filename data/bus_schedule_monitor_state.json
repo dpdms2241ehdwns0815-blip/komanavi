@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-16",
+  "checkedAt": "2027-01-01",
   "urls": {
     "https://chibatech.ac.jp/about/institute/access/": {
       "status": 200,
@@ -18,12 +18,6 @@
       "ok": true,
       "lastModified": "",
       "fingerprint": "89806252c3d798a4"
-    },
-    "https://student-support.doshisha.ac.jp/gakse/page/page_id_13337.html": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "988957af4d65c33c"
     },
     "https://tobus.jp/": {
       "status": 200,
@@ -46,8 +40,8 @@
     "https://www.bus-navi.com/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:30:03 GMT",
-      "fingerprint": "177067eaf49f4e44"
+      "lastModified": "Fri, 01 Jan 2027 00:30:03 GMT",
+      "fingerprint": "2867b2ed79fc1dd8"
     },
     "https://www.chiba-u.ac.jp/": {
       "status": 0,
@@ -58,14 +52,14 @@
     "https://www.chukyo-u.ac.jp/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 07:51:49 GMT",
-      "fingerprint": "50da841d85057aba"
+      "lastModified": "Fri, 25 Dec 2026 06:45:15 GMT",
+      "fingerprint": "d7439791a7cfc47b"
     },
     "https://www.chukyo-u.ac.jp/information/facility/g2.html": {
       "status": 200,
       "ok": true,
       "lastModified": "Tue, 15 Dec 2026 01:16:08 GMT",
-      "fingerprint": "305dd826f9ddf3b5"
+      "fingerprint": "f30776aa0d308902"
     },
     "https://www.chuo-bus.co.jp/highway/": {
       "status": 200,
@@ -73,35 +67,23 @@
       "lastModified": "",
       "fingerprint": "046f993e262e166c"
     },
-    "https://www.chuo-u.ac.jp/access/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "89806252c3d798a4"
-    },
     "https://www.chuo-u.ac.jp/access/tama/": {
       "status": 200,
       "ok": true,
       "lastModified": "",
       "fingerprint": "89806252c3d798a4"
     },
-    "https://www.city.sendai.jp/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:00:02 GMT",
-      "fingerprint": "6a684ab46eda3ab9"
-    },
     "https://www.doshisha.ac.jp/information/campus/access/bus.html": {
       "status": 200,
       "ok": true,
       "lastModified": "",
-      "fingerprint": "988957af4d65c33c"
+      "fingerprint": "c240b341cef26809"
     },
     "https://www.fukuoka-u.ac.jp/help/map/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:19:48 GMT",
-      "fingerprint": "ede828e337789961"
+      "lastModified": "Thu, 31 Dec 2026 16:19:02 GMT",
+      "fingerprint": "2016d7a187b79faf"
     },
     "https://www.gakushuin.ac.jp/": {
       "status": 200,
@@ -109,17 +91,11 @@
       "lastModified": "Thu, 18 Jun 2026 04:01:57 GMT",
       "fingerprint": "d786a732e38b8925"
     },
-    "https://www.hankyubus.co.jp/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "89806252c3d798a4"
-    },
     "https://www.hiroshima-u.ac.jp/access": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:01:39 GMT",
-      "fingerprint": "586e584fc6ea656c"
+      "lastModified": "Thu, 31 Dec 2026 15:02:02 GMT",
+      "fingerprint": "4d86f6be83a6098a"
     },
     "https://www.hit-u.ac.jp/guide/campus/kunitachi.html": {
       "status": 200,
@@ -133,17 +109,11 @@
       "lastModified": "Mon, 31 Aug 2026 00:27:44 GMT",
       "fingerprint": "e7ed5ccc84ea528d"
     },
-    "https://www.hosei.ac.jp/ichigaya/access/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "Tue, 15 Dec 2026 14:36:32 GMT",
-      "fingerprint": "eabb52d4a837d743"
-    },
     "https://www.hosei.ac.jp/tama/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 15 Dec 2026 14:37:12 GMT",
-      "fingerprint": "872de5489cd91bc9"
+      "lastModified": "Thu, 31 Dec 2026 14:42:21 GMT",
+      "fingerprint": "82da62971469ddfa"
     },
     "https://www.icu.ac.jp/about/access/": {
       "status": 200,
@@ -166,22 +136,10 @@
     "https://www.kagoshima-u.ac.jp/about/access.html": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 26 May 2026 07:26:15 GMT",
-      "fingerprint": "959385d6338676a3"
-    },
-    "https://www.kanazawa-u.ac.jp/university/access/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "89806252c3d798a4"
+      "lastModified": "Mon, 21 Dec 2026 07:31:46 GMT",
+      "fingerprint": "c7cc29c3780cd02a"
     },
     "https://www.kantobus.co.jp/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "046f993e262e166c"
-    },
-    "https://www.keihanbus.jp/": {
       "status": 200,
       "ok": true,
       "lastModified": "",
@@ -191,7 +149,7 @@
       "status": 200,
       "ok": true,
       "lastModified": "",
-      "fingerprint": "0da80d5aee216a9c"
+      "fingerprint": "32d8b73bb81b09b6"
     },
     "https://www.kindai.ac.jp/access/": {
       "status": 200,
@@ -202,8 +160,8 @@
     "https://www.kobe-u.ac.jp/ja/site/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:05:57 GMT",
-      "fingerprint": "54b9606f1b098bc8"
+      "lastModified": "Fri, 01 Jan 2027 00:04:29 GMT",
+      "fingerprint": "d8bc1954d79e13b8"
     },
     "https://www.kokugakuin.ac.jp/access": {
       "status": 200,
@@ -227,7 +185,7 @@
       "status": 200,
       "ok": true,
       "lastModified": "Mon, 07 Dec 2026 08:09:46 GMT",
-      "fingerprint": "d116aa4efff14a55"
+      "fingerprint": "a140f92ae496707b"
     },
     "https://www.kumamoto-toshibus.co.jp/": {
       "status": 200,
@@ -238,8 +196,8 @@
     "https://www.kumamoto-u.ac.jp/campusjouhou/access": {
       "status": 200,
       "ok": true,
-      "lastModified": "",
-      "fingerprint": "cf7a4d843eddd540"
+      "lastModified": "Thu, 30 Mar 2023 08:23:36 GMT",
+      "fingerprint": "fe3514881d5ef915"
     },
     "https://www.kwansei.ac.jp/access/": {
       "status": 200,
@@ -256,8 +214,8 @@
     "https://www.kyoto-u.ac.jp/ja/access": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 16:00:16 GMT",
-      "fingerprint": "9003cc3cda10b411"
+      "lastModified": "Fri, 01 Jan 2027 00:35:36 GMT",
+      "fingerprint": "dac24c5697db18e1"
     },
     "https://www.kyotobus.jp/sandai.html": {
       "status": 200,
@@ -280,8 +238,8 @@
     "https://www.meijigakuin.ac.jp/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Mon, 07 Dec 2026 23:53:28 GMT",
-      "fingerprint": "56fe8f77f2b3859f"
+      "lastModified": "Wed, 23 Dec 2026 05:51:10 GMT",
+      "fingerprint": "ea793d1808e2286b"
     },
     "https://www.meijo-u.ac.jp/about/campus/": {
       "status": 200,
@@ -298,14 +256,14 @@
     "https://www.narakotsu.co.jp/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 09:11:12 GMT",
-      "fingerprint": "13248e863ca8b949"
+      "lastModified": "Thu, 31 Dec 2026 22:19:43 GMT",
+      "fingerprint": "cf482300c1f912b4"
     },
     "https://www.nihon-u.ac.jp/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 04:39:06 GMT",
-      "fingerprint": "180b35e960c3edfd"
+      "lastModified": "Thu, 31 Dec 2026 15:04:48 GMT",
+      "fingerprint": "86cc5841bcad4a54"
     },
     "https://www.niigata-kotsu.co.jp/~noriai/route-bus/timetable/": {
       "status": 200,
@@ -319,17 +277,11 @@
       "lastModified": "",
       "fingerprint": "89806252c3d798a4"
     },
-    "https://www.nishitetsu.jp/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:00:04 GMT",
-      "fingerprint": "3a19aed24edbc364"
-    },
     "https://www.nishitetsu.jp/bus/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 15:00:04 GMT",
-      "fingerprint": "06c09be90f3336e7"
+      "lastModified": "Thu, 31 Dec 2026 15:00:03 GMT",
+      "fingerprint": "08cee6738ed75871"
     },
     "https://www.ocha.ac.jp/access/index.html": {
       "status": 200,
@@ -349,12 +301,6 @@
       "lastModified": "Wed, 01 Jul 2026 00:43:18 GMT",
       "fingerprint": "f7b9175a030e9c38"
     },
-    "https://www.osaka-u.ac.jp/ja/access/bus": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "",
-      "fingerprint": "fa55584042b2df0d"
-    },
     "https://www.osaka-u.ac.jp/ja/access/top": {
       "status": 200,
       "ok": true,
@@ -364,20 +310,20 @@
     "https://www.rikkyo.ac.jp/access/ikebukuro/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 15 Sep 2026 06:27:59 GMT",
-      "fingerprint": "abedac15fe2faca9"
+      "lastModified": "Wed, 23 Dec 2026 07:52:31 GMT",
+      "fingerprint": "5127e22b79f44019"
     },
     "https://www.rikkyo.ac.jp/access/niiza/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 08 Dec 2026 04:12:23 GMT",
-      "fingerprint": "fa0d614f660feec1"
+      "lastModified": "Wed, 23 Dec 2026 07:52:31 GMT",
+      "fingerprint": "1327afe8d36f7681"
     },
     "https://www.ritsumei.ac.jp/accessmap/": {
       "status": 200,
       "ok": true,
       "lastModified": "",
-      "fingerprint": "81017cb078700ca7"
+      "fingerprint": "89806252c3d798a4"
     },
     "https://www.ryukoku.ac.jp/about/campus_traffic/": {
       "status": 200,
@@ -400,8 +346,8 @@
     "https://www.seikei.ac.jp/university/aboutus/accessmap.html": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 04:52:47 GMT",
-      "fingerprint": "5d0e4b464cf1a32a"
+      "lastModified": "Fri, 25 Dec 2026 01:30:43 GMT",
+      "fingerprint": "46c00f665167e6ea"
     },
     "https://www.senshu-u.ac.jp/access.html": {
       "status": 200,
@@ -418,8 +364,8 @@
     "https://www.shinkibus.co.jp/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Mon, 30 Nov 2026 04:59:44 GMT",
-      "fingerprint": "16210ea50864d2ed"
+      "lastModified": "Thu, 31 Dec 2026 14:58:39 GMT",
+      "fingerprint": "fa071b286c78f002"
     },
     "https://www.shinshu-u.ac.jp/access/": {
       "status": 200,
@@ -430,14 +376,14 @@
     "https://www.sophia.ac.jp/jpn/aboutsophia/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 15 Dec 2026 20:49:34 GMT",
-      "fingerprint": "e4398897b12447af"
+      "lastModified": "Thu, 31 Dec 2026 21:19:35 GMT",
+      "fingerprint": "eb2b8d6767228153"
     },
     "https://www.sotetsu.co.jp/bus/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 07:53:45 GMT",
-      "fingerprint": "0cca6fd4fe13542e"
+      "lastModified": "Tue, 29 Dec 2026 05:07:16 GMT",
+      "fingerprint": "bb7608720f474bcc"
     },
     "https://www.teikyo-u.ac.jp/campus/access": {
       "status": 200,
@@ -456,12 +402,6 @@
       "ok": true,
       "lastModified": "",
       "fingerprint": "89806252c3d798a4"
-    },
-    "https://www.tohoku.ac.jp/japanese/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 04:21:47 GMT",
-      "fingerprint": "59a3201d605c2b39"
     },
     "https://www.tokyubus.co.jp/": {
       "status": 200,
@@ -490,20 +430,14 @@
     "https://www.tus.ac.jp/access/": {
       "status": 200,
       "ok": true,
-      "lastModified": "Tue, 15 Dec 2026 02:54:59 GMT",
-      "fingerprint": "a9d2dc9f15bee8e9"
+      "lastModified": "",
+      "fingerprint": "89806252c3d798a4"
     },
     "https://www.u-tokyo.ac.jp/ja/about/campus-guide/index.html": {
       "status": 200,
       "ok": true,
       "lastModified": "",
       "fingerprint": "89806252c3d798a4"
-    },
-    "https://www.waseda.jp/top/": {
-      "status": 200,
-      "ok": true,
-      "lastModified": "Wed, 16 Dec 2026 17:35:20 GMT",
-      "fingerprint": "5bcdefbbe7541155"
     },
     "https://www.ynu.ac.jp/access/": {
       "status": 200,
